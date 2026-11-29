@@ -1,4 +1,5 @@
 import { AddRemoteInstance, RemoteUpgradeInstance } from '@api/remoteInstance.api';
+import Credentials from '@helpers/credentials.helper';
 import { services } from '@testdata/externalServices';
 
 const [mysqlService] = services.filter(({ serviceType }) => serviceType === 'mysql');
@@ -70,12 +71,31 @@ export const externalExporter = {
 export const haproxy = { host: 'haproxy_pmm', port: '42100', serviceName: 'haproxy_remote' };
 
 export const rdsMysql57 = {
+  address: process.env.REMOTE_AWS_MYSQL57_HOST ?? '',
   cluster: 'rds57-cluster',
   environment: 'RDS MySQL 5.7',
   password: process.env.REMOTE_AWS_MYSQL_PASSWORD ?? '',
   replicationSet: 'rds57-replication',
   serviceName: 'pmm-qa-rds-mysql-5-7-39',
   username: process.env.REMOTE_AWS_MYSQL_USER ?? '',
+};
+
+export const rdsMysql80 = {
+  address: process.env.REMOTE_AWS_MYSQL80_HOST ?? '',
+  cluster: 'rds80-cluster',
+  environment: 'RDS MySQL 8.0',
+  password: process.env.REMOTE_AWS_MYSQL80_PASSWORD ?? '',
+  replicationSet: 'rds80-replication',
+  serviceName: 'pmm-qa-mysql-8-0-30',
+  username: process.env.REMOTE_AWS_MYSQL80_USER ?? '',
+};
+
+export const rdsMysql84 = {
+  ...new Credentials().rdsMysql84,
+  cluster: 'rds84-cluster',
+  environment: 'RDS MySQL 8.4',
+  replicationSet: 'rds84-replication',
+  serviceName: 'pmm-qa-rds-mysql-8-4',
 };
 
 export const azureCredentials = {
