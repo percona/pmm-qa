@@ -241255,16 +241255,18 @@
         "link": "https://github.com/percona/pmm-qa/pull/1855",
         "by": "Investigator routine",
         "at": "2026-11-30T19:08:52Z"
-      }
-    ],
-    "claims": [
+      },
       {
-        "by": "Investigator routine",
-        "at": "2026-11-30T02:54:33Z",
         "suites": [
           "CLI Integration Compatibility"
-        ]
+        ],
+        "verdict": "test bug",
+        "summary": "CLI compat 3.11.0 MySQL 8.4: PMM-T2531 read the last 20 vm_agent lines whenever logged and failed on a 'skipping unknown file metainfo.json.tmp.3' error vmagent logged during PMM-T2529, before T2531 started (a stale tmp file from an earlier killed vmagent). Did not reproduce on a CHAOS VM (43 passed); the fix checks only vm_agent errors logged after the test's own change, in all 4 specs with the check, 43/43 on the VM.",
+        "link": "https://github.com/percona/pmm-qa/pull/1856",
+        "by": "Investigator routine",
+        "at": "2026-11-30T19:09:06Z"
       }
-    ]
+    ],
+    "claims": []
   }
 ]
