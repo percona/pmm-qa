@@ -99,13 +99,7 @@ pmmTest(
     const labels = editedLabels(rdsMysql57.serviceName, rdsMysql57);
 
     await page.goto(addInstancePage.url);
-    await addInstancePage.discoverRds(awsCredentials.accessKey, awsCredentials.secretKey);
-    await addInstancePage.builders
-      .discoveredInstance(rdsMysql57.serviceName)
-      .click({ timeout: Timeouts.THIRTY_SECONDS });
-    await expect(addInstancePage.inputs.username).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
-    await addInstancePage.selectNode('pmm-server');
-    await addInstancePage.fillDiscoveredInstanceFields(rdsMysql57);
+    await addInstancePage.fillDiscoveredRdsInstance(awsCredentials, rdsMysql57);
     await addInstancePage.configureRemoteInstance('mysql');
     expect((await addInstancePage.addService()).status()).toEqual(200);
     await expect(servicesPage.builders.serviceRow(rdsMysql57.serviceName)).toBeVisible({

@@ -143,9 +143,12 @@ export interface AddRdsParameters {
   address: string;
   awsAccessKey: string;
   awsSecretKey: string;
+  cluster?: string;
+  environment?: string;
   instanceId: string;
   password: string;
   rdsExporter?: boolean;
+  replicationSet?: string;
   serviceName: string;
   username: string;
 }
@@ -163,6 +166,7 @@ export interface RdsExporter {
   aws_access_key?: string;
   aws_role_arn?: string;
   is_aws_secret_key_set?: boolean;
+  push_metrics?: boolean;
   status: string;
 }
 
