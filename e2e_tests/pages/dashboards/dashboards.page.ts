@@ -407,7 +407,7 @@ export default class Dashboards extends BasePage {
 
       const popup = await popupPromise;
 
-      await expect(popup).toHaveURL(expectedUrl, { timeout: Timeouts.THIRTY_SECONDS });
+      await popup.waitForURL(expectedUrl, { timeout: Timeouts.THIRTY_SECONDS });
 
       const url = popup.url();
 
