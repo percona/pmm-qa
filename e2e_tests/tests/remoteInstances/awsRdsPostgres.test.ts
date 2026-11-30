@@ -130,6 +130,11 @@ for (const instance of rdsPostgresqlInstances) {
         });
       });
 
+      await api.grafanaApi.waitForMetric(
+        `pg_up{service_name="${instance.serviceName}"}`,
+        Timeouts.ONE_MINUTE,
+        'now-5m',
+      );
       expect(
         cliHelper
           .execute(
