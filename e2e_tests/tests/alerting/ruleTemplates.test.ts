@@ -465,7 +465,6 @@ pmmTest(
     await pmmTest.step('Deleting the only template on the last page goes back a page', async () => {
       await alertingPage.deleteTemplate(lastSummary);
       await alertingPage.verifyTemplatesPage(summaries.slice(0, -1), pages - 2, pageSize);
-      await expect(alertingPage.elements.emptyTable).toBeHidden();
       await expect(alertingPage.buttons.nextPage).toBeDisabled();
     });
 

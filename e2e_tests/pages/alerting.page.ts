@@ -149,7 +149,6 @@ export default class AlertingPage extends BasePage {
     deleteModalMessage: this.grafanaIframe().getByTestId('modal-content').getByRole('heading', { level: 4 }),
     dialog: this.grafanaIframe().getByRole('dialog'),
     dynamicBadges: this.grafanaIframe().getByTestId('table-tbody').getByText('Dynamic', { exact: true }),
-    emptyTable: this.grafanaIframe().getByTestId('table-no-data'),
     filterRows: this.grafanaIframe().getByTestId('filter-fields-row'),
     groupByContainer: this.grafanaIframe().getByTestId('group-by-container'),
     itemsInterval: this.grafanaIframe().getByTestId('pagination-items-inverval'),
