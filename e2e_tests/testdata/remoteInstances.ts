@@ -98,6 +98,24 @@ export const rdsMysql84 = {
   serviceName: 'pmm-qa-rds-mysql-8-4',
 };
 
+export const rdsPostgresqlInstances = (
+  [
+    ['14', 'pmm-qa-rds-pgsql-14'],
+    ['15', 'pmm-qa-postgres-15-10'],
+    ['16', 'pmm-qa-pgsql-16'],
+    ['17', 'pmm-qa-rds-pgsql-17-1'],
+  ] as const
+).map(([version, serviceName]) => ({
+  address: process.env[`PMM_QA_RDS_PGSQL${version}_HOST`] ?? '',
+  cluster: `rdsPostgres${version}-cluster`,
+  environment: `RDS Postgres${version}`,
+  password: process.env[`PMM_QA_RDS_PGSQL${version}_PASSWORD`] ?? '',
+  replicationSet: `rdsPostgres${version}-replication`,
+  serviceName,
+  tls: Number(version) >= 16,
+  username: process.env[`PMM_QA_RDS_PGSQL${version}_USER`] ?? '',
+}));
+
 export const azureCredentials = {
   clientId: process.env.AZURE_CLIENT_ID ?? '',
   clientSecret: process.env.AZURE_CLIENT_SECRET ?? '',
