@@ -474,6 +474,7 @@ test.describe('pmm-admin inventory change agent for MySQL slowlog', { tag: '@ps-
   });
 
   test('PMM-T2531 - Verify Change agent push metrics for mysqld-exporter', async ({}) => {
+    const logStart = await pmmCli.countLogLines(containerName, pmmAgentLog);
     const output = await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.MysqldExporter, mysqldExporterId, '--push-metrics'));
     await output.assertSuccess();
     await output.outContains('- enabled push metrics');
@@ -483,7 +484,7 @@ test.describe('pmm-admin inventory change agent for MySQL slowlog', { tag: '@ps-
       await metrics.assertSuccess();
       await metrics.outContains('mysql_up');
     }).toPass({ intervals: [2_000], timeout: 30_000 });
-    await (await cli.exec(`docker exec ${containerName} sh -c 'grep type=vm_agent ${pmmAgentLog} | tail -20 | grep -F "\\terror\\t" || true'`)).outEquals('');
+    await (await pmmCli.vmAgentErrorsSince(containerName, logStart, pmmAgentLog)).outEquals('');
     await pmmAdmin.expectAgentsRunning(containerName, [mysqldExporterId], true);
   });
 
