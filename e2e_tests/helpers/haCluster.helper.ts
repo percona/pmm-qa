@@ -1,3 +1,4 @@
+import CliHelper from '@helpers/cli.helper';
 import K8sHelper from '@helpers/k8s.helper';
 import GrafanaHelper from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
@@ -21,10 +22,7 @@ export const defaultReplicas = 3;
 export const clickHouseKeeperReplicas = 3;
 // /v1/version needs credentials even from inside the pod.
 const adminPassword = (): string => process.env.ADMIN_PASSWORD || 'admin';
-// POSIX single-quote escaping, so a password containing a quote cannot end the
-// quoted string: close, escape the quote, reopen.
-const shellQuote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
-const curlCredentials = (): string => shellQuote(`admin:${adminPassword()}`);
+const curlCredentials = (): string => CliHelper.shellQuote(`admin:${adminPassword()}`);
 
 /** The `version` field, or undefined when the body is not the JSON we expect. */
 const parseVersion = (body: string): unknown => {
@@ -216,6 +214,29 @@ export default class HaClusterHelper {
   };
 
   podNames = (): string[] => this.k8sHelper.getPodNames(pmmServerPodSelector).sort();
+
+  /** Like {@link nodesFromPod}, for any call: the pod itself answers, not the leader HAProxy routes to. */
+  requestFromPod = (
+    podName: string,
+    method: 'GET' | 'POST',
+    endpoint: string,
+    body?: object,
+  ): { body: string; status: number } => {
+    const data = body
+      ? ` -H 'Content-Type: application/json' -d ${CliHelper.shellQuote(JSON.stringify(body))}`
+      : '';
+    const lines = this.k8sHelper
+      .execInPod(
+        podName,
+        `curl -sk -X ${method} -w '\\n%{http_code}' -H "Authorization: Basic ${GrafanaHelper.getToken()}"${data} https://127.0.0.1:${pmmServerPort}${endpoint}`,
+        { silent: true },
+      )
+      .assertSuccess()
+      .stdout.trimEnd()
+      .split('\n');
+
+    return { body: lines.slice(0, -1).join('\n'), status: Number(lines.at(-1)) };
+  };
 
   /** @param since server-clock epoch seconds, as `prometheusApi.waitForServerTime()` returns */
   servicesRunningAndReporting = async (api: Api, since: number): Promise<string[]> => {

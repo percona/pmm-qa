@@ -33,8 +33,6 @@ export default class NetworkDetailsDashboard implements DashboardInterface {
   netstatTcp = {
     connectionOpens,
     connectionProblems,
-    established: 'established',
-    establishedLegend: 'established (right y-axis)',
     // 127.0.0.1, not localhost: curl tries ::1 first and doubles the connections.
     localBurst: {
       command: `docker exec pmm-server sh -c 'for i in $(seq 1 ${burstConnections}); do curl -ks -o /dev/null -w "%{http_code}\\n" https://127.0.0.1:8443/; done' | sort | uniq -c`,
@@ -43,15 +41,7 @@ export default class NetworkDetailsDashboard implements DashboardInterface {
     },
     maxProblemRate: 30,
     name: 'Netstat: TCP',
-    rateUnit: 'ops',
     rateValue: /^\d+(\.\d+)? ops\/s$/,
-    rightAxisOverride: {
-      matcher: { id: 'byName', options: 'established' },
-      properties: [
-        { id: 'custom.axisPlacement', value: 'right' },
-        { id: 'custom.axisLabel', value: 'Connections' },
-      ],
-    },
     series: ['established', ...connectionOpens, ...connectionProblems],
     tensOfOpsFrom: 10,
   };

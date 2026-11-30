@@ -92,12 +92,13 @@ pdpgsql_start_node() {
   pdpgsql_ready "$1"
   if [[ -n $pgsm_branch ]]; then
     retry 3 "pg_stat_monitor build tools on $1" docker exec --user root "$1" dnf install -y \
-      --enablerepo=ol9_codeready_builder git gcc make redhat-rpm-config clang llvm "percona-postgresql$version-devel" >/dev/null
+      --enablerepo=ol9_codeready_builder git gcc-toolset-14 make redhat-rpm-config openssl-devel krb5-devel \
+      "percona-postgresql$version-devel" >/dev/null
     must docker exec --user root "$1" sh -ceu "rm -rf /pg_stat_monitor
       git clone --branch '$pgsm_branch' https://github.com/percona/pg_stat_monitor.git /pg_stat_monitor
       cd /pg_stat_monitor
-      make USE_PGXS=1
-      make USE_PGXS=1 install" >/dev/null
+      make USE_PGXS=1 CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc with_llvm=no
+      make USE_PGXS=1 CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc with_llvm=no install" >/dev/null
     pdpgsql_restart "$1"
   fi
 }
@@ -277,7 +278,9 @@ pdpgsql_workload() {
 }
 
 # Certificates are made in the container and copied to
-# tls-ssl-setup/postgres/<version>/, where the tests read them.
+# tls-ssl-setup/postgres/<version>/, where the tests read them. The image's
+# plain host lines are dropped from pg_hba.conf, so every TCP connection needs
+# SSL; the local socket stays trusted for the setup's own psql calls.
 setup_ssl_pdpgsql() {
   local version client container tarball='' suffix=$((RANDOM % 10000))
   version=$(resolved_version PDPGSQL_VERSION SSL_PDPGSQL "$DB_VERSION")
@@ -313,6 +316,7 @@ ssl_pdpgsql_start() {
     cp -a /artifacts/certificates/. $data/
     chown -R postgres:postgres $data
     chmod -R 0700 $data
+    sed -i -E '/^host[[:space:]]/d' $data/pg_hba.conf
     service postgresql start" >/dev/null
   pdpgsql_ready "$container"
 }

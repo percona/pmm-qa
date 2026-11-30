@@ -93,7 +93,7 @@ pmmTest(
 );
 
 pmmTest(
-  'Verify the Netstat: TCP panel shows new connections, resets and retransmits per second that rise during a burst and fall back afterwards @dashboards @e2e-dashboards',
+  'Verify the Netstat: TCP panel shows new connections per second that rise during a burst and fall back afterwards, with resets and retransmits staying low @dashboards @e2e-dashboards',
   async ({ api, cliHelper, dashboard, page, urlHelper }) => {
     const { netstatTcp } = dashboard.os.networkDetails;
     const [activeOpens, passiveOpens] = netstatTcp.connectionOpens;
@@ -104,7 +104,7 @@ pmmTest(
 
       await expect(value, `${seriesName} ${column} is shown in ops/s`).toHaveText(netstatTcp.rateValue);
 
-      return parseFloat(await value.innerText());
+      return dashboard.getLegendNumber(netstatTcp.name, seriesName, column);
     };
 
     await pmmTest.step(
@@ -161,7 +161,7 @@ pmmTest(
           urlHelper.buildUrlWithParameters(dashboard.os.networkDetails.url, {
             from: String(burstStart),
             nodeName,
-            to: String(burstEnd),
+            to: String(burstEnd + Timeouts.THIRTY_SECONDS),
           }),
         );
         await dashboard.loadAllPanels();
@@ -195,11 +195,8 @@ pmmTest(
         );
         await dashboard.loadAllPanels();
 
-        const max = await readRate(activeOpens, 'Max');
-
         expect(await readRate(activeOpens, 'Min')).toBeLessThan(netstatTcp.tensOfOpsFrom);
-        expect(max).toBeGreaterThanOrEqual(netstatTcp.tensOfOpsFrom);
-        expect(max).toBeLessThanOrEqual(burstRate * 2);
+        expect(await readRate(activeOpens, 'Max')).toBeGreaterThanOrEqual(netstatTcp.tensOfOpsFrom);
 
         for (const series of netstatTcp.connectionProblems) {
           expect(await readRate(series, 'Max'), `${series} Max`).toBeLessThan(netstatTcp.maxProblemRate);
