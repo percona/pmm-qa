@@ -732,6 +732,31 @@ recorded_config_dir() {
   grep -Fq 'PBM_MONGODB_URI=mongodb://pbm:pbmpass@rs101:27017,rs102:27017/?replicaSet=rs pbm-external pbm backup' "$DOCKER_CALLS"
 }
 
+@test "the external PBM PITR setting retries while the storage resync runs and stops on any other error" {
+  local calls=$BATS_TEST_TMPDIR/pitr.calls message
+  # shellcheck disable=SC2329,SC2317
+  docker() {
+    [[ $* == *'pbm config --set pitr.enabled=true'* ]] || return 0
+    printf 'x\n' >>"$calls"
+    if (( $(wc -l <"$calls") == 1 )); then
+      printf '%s\n' "$message" >&2
+      return 1
+    fi
+  }
+
+  : >"$calls"
+  message='Error: another operation in progress, Resync storage/6b0daed468b33e5ff2306319 [rs/rs102:27017]'
+  run psmdb_external_pbm 'mongodb://pbm:pbmpass@rs101:27017/?replicaSet=rs' rs101
+  [[ $status -eq 0 ]]
+  [[ $(wc -l <"$calls") -eq 2 ]]
+
+  : >"$calls"
+  message='Error: connect to mongodb: server selection error'
+  run psmdb_external_pbm 'mongodb://pbm:pbmpass@rs101:27017/?replicaSet=rs' rs101
+  [[ $status -ne 0 ]]
+  [[ $(wc -l <"$calls") -eq 1 ]]
+}
+
 @test "the external PBM install retries a dnf metadata lock error and stops on any other" {
   local calls=$BATS_TEST_TMPDIR/install.calls message
   # shellcheck disable=SC2329,SC2317
