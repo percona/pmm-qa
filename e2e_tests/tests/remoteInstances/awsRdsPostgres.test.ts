@@ -130,11 +130,12 @@ for (const instance of rdsPostgresqlInstances) {
         });
       });
 
-      await api.grafanaApi.waitForMetric(
-        `pg_up{service_name="${instance.serviceName}"}`,
-        Timeouts.ONE_MINUTE,
-        'now-5m',
+      const { service_id } = await api.inventoryApi.getServiceDetailsByRegexAndParameters(
+        `^${instance.serviceName}$`,
+        { service_type: ServiceType.postgresql },
       );
+
+      await api.grafanaApi.waitForMetric(`pg_up{service_id="${service_id}"}`, Timeouts.ONE_MINUTE, 'now-5m');
       expect(
         cliHelper
           .execute(
