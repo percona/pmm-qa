@@ -241245,20 +241245,24 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
+    "investigations": [
+      {
+        "suites": [
+          "E2E Tests"
+        ],
+        "verdict": "test bug",
+        "summary": "FB E2E Encryption (both jobs): 10 of 12 @fb-encryption tests fail because pmm-qa#1828 merged specs that expect the unmerged percona/pmm#5595 (tink v2 rotation output, pmm1$ envelopes) while 3-dev-latest still has the old encryption; reproduced on a CHAOS VM (main 10 failed/2 passed, as CI), and restoring the pre-#1828 spec passes 4/4. The new specs belong on FB #4456's pmm-qa branch (#1747).",
+        "link": "https://github.com/percona/pmm-qa/pull/1855",
+        "by": "Investigator routine",
+        "at": "2026-11-30T19:08:52Z"
+      }
+    ],
     "claims": [
       {
         "by": "Investigator routine",
         "at": "2026-11-30T02:54:33Z",
         "suites": [
           "CLI Integration Compatibility"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-11-30T02:54:33Z",
-        "suites": [
-          "E2E Tests"
         ]
       }
     ]
