@@ -2,6 +2,7 @@ import { APIRequestContext, expect } from '@playwright/test';
 import GrafanaHelper from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
 import apiEndpoints from '@helpers/apiEndpoints';
+import InventoryApi from '@api/inventory.api';
 import { AddRdsParameters, AddRdsResponse, AddServiceResponse, RdsExporter } from '@interfaces/inventory';
 
 // The Percona QA RDS instances listen on a non-default port, all in one region.
@@ -18,7 +19,9 @@ export default class ManagementApi {
           address: parameters.address,
           aws_access_key: parameters.awsAccessKey,
           aws_secret_key: parameters.awsSecretKey,
+          cluster: parameters.cluster,
           engine: 'DISCOVER_RDS_ENGINE_MYSQL',
+          environment: parameters.environment,
           instance_id: parameters.instanceId,
           node_name: parameters.serviceName,
           password: parameters.password,
@@ -26,6 +29,7 @@ export default class ManagementApi {
           qan_mysql_perfschema: true,
           rds_exporter: !!parameters.rdsExporter,
           region: rdsRegion,
+          replication_set: parameters.replicationSet,
           service_name: parameters.serviceName,
           tls_skip_verify: true,
           username: parameters.username,
@@ -128,6 +132,23 @@ export default class ManagementApi {
     });
 
     return mysql?.service as { node_id: string; service_id: string };
+  };
+
+  ensureRds = async (
+    instance: Omit<AddRdsParameters, 'awsAccessKey' | 'awsSecretKey' | 'instanceId' | 'rdsExporter'>,
+    awsCredentials: { accessKey: string; secretKey: string },
+  ) => {
+    const { services } = await new InventoryApi(this.request).getServices();
+
+    if (services.some(({ service_name }) => service_name === instance.serviceName)) return;
+
+    await this.addRds({
+      ...instance,
+      awsAccessKey: awsCredentials.accessKey,
+      awsSecretKey: awsCredentials.secretKey,
+      instanceId: instance.serviceName,
+      rdsExporter: true,
+    });
   };
 
   getRdsExporter = async (nodeId: string): Promise<RdsExporter> => {
