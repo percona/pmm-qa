@@ -456,6 +456,29 @@ export default class Dashboards extends BasePage {
     }
   };
 
+  verifyNoDataPanelsAtMost = async (
+    url: string,
+    maxNoDataPanels: number,
+    timeout = Timeouts.FIVE_MINUTES,
+    loadPanels = this.loadAllPanels,
+  ) => {
+    await expect
+      .poll(
+        async () => {
+          await this.page.goto(url);
+          await loadPanels();
+
+          return this.elements.noDataPanelName.count();
+        },
+        {
+          intervals: [Timeouts.TEN_SECONDS],
+          message: `${url} should show at most ${maxNoDataPanels} panels without data`,
+          timeout,
+        },
+      )
+      .toBeLessThanOrEqual(maxNoDataPanels);
+  };
+
   verifyPanelHasDataAfterRefresh = async (panelName: string, timeout: Timeouts) => {
     await expect(this.builders.panelByExactName(panelName)).toBeVisible({
       timeout: Timeouts.FIFTEEN_SECONDS,
@@ -638,29 +661,6 @@ export default class Dashboards extends BasePage {
     });
   };
 
-  waitForNoDataPanelsAtMost = async (
-    url: string,
-    maxNoDataPanels: number,
-    timeout = Timeouts.FIVE_MINUTES,
-    loadPanels = this.loadAllPanels,
-  ) => {
-    await expect
-      .poll(
-        async () => {
-          await this.page.goto(url);
-          await loadPanels();
-
-          return this.elements.noDataPanelName.count();
-        },
-        {
-          intervals: [Timeouts.TEN_SECONDS],
-          message: `${url} should show at most ${maxNoDataPanels} panels without data`,
-          timeout,
-        },
-      )
-      .toBeLessThanOrEqual(maxNoDataPanels);
-  };
-
   waitForPanelsInView = async () => {
     await this.waitForDashboardToLoad();
     await expect(this.elements.panelName).not.toHaveCount(0, { timeout: Timeouts.ONE_MINUTE });
@@ -670,7 +670,14 @@ export default class Dashboards extends BasePage {
   private changeRow = async (locator: Locator, error: string) => {
     let iterator = 0;
 
-    if ((await locator.count()) == 0) throw new Error(`Locator: ${locator} is not visible`);
+    // Grafana renders a row below the fold only once it is scrolled into view.
+    for (let i = 0; (await locator.count()) == 0 && i < (await this.elements.gridItems.count()); i++) {
+      await this.elements.gridItems.nth(i).scrollIntoViewIfNeeded();
+    }
+
+    await expect(locator, `${error}: row is not on the dashboard`).not.toHaveCount(0, {
+      timeout: Timeouts.FIVE_SECONDS,
+    });
 
     while ((await locator.count()) > 0) {
       if (iterator++ == 5) throw new Error(error);
