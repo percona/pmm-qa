@@ -188,7 +188,9 @@ psmdb_external_pbm() {
     must docker exec "$name" systemctl enable --now "pbm-agent@$node"
   done
   retry 60 'the PBM storage configuration' docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm config --file /etc/pbm/minio.yaml >/dev/null
-  must docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm config --set pitr.enabled=true --set pitr.oplogSpanMin=1 >/dev/null
+  # --file starts a storage resync without waiting for it, and PBM refuses any config change while one runs.
+  retry_on 'another operation in progress' 60 'the PBM PITR configuration' \
+    docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm config --set pitr.enabled=true --set pitr.oplogSpanMin=1 >/dev/null
   must docker exec "$name" sh -c "printf '%s\n' 'PBM_MONGODB_URI=$uri' '*/15 * * * * root /usr/bin/pbm backup --type=logical >>/var/log/pbm-external-backup.log 2>&1' >/etc/cron.d/pbm-external-backup"
   must docker exec "$name" systemctl enable --now crond
   # Until every agent passes its storage check PBM nominates no node for it, and a backup started now stalls.
