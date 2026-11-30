@@ -517,6 +517,7 @@ test.describe('PSMDB pmm-admin inventory change agent for mongodb_exporter and Q
   });
 
   test('PMM-T2433 - Verify Change agent push metrics for mongodb-exporter', async ({}) => {
+    const logStart = await pmmCli.countLogLines(containerName);
     await cli.execUntilPersisted([pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.MongodbExporter, exporterId, '--push-metrics')], ['- enabled push metrics'], async () => {
       expect((await pmmApi.getServerAgent(exporterId)).push_metrics_enabled, 'Push metrics was not persisted on the mongodb_exporter agent').toBe(true);
     });
@@ -530,8 +531,7 @@ test.describe('PSMDB pmm-admin inventory change agent for mongodb_exporter and Q
       expect(exporterLine).toContain('push');
     }).toPass({ intervals: [5_000], timeout: 60_000 });
 
-    // Only vmagent's own output: with --client-debug pmm-agent also logs every SetState, which mentions vmagent.
-    await (await cli.exec(`docker exec ${containerName} sh -c 'grep type=vm_agent /var/log/pmm-agent.log | tail -20 | grep -F "\\terror\\t" || true'`)).outEquals('');
+    await (await pmmCli.vmAgentErrorsSince(containerName, logStart)).outEquals('');
   });
 
   test('PMM-T2434 - Verify Change agent max query length for qan-mongodb-profiler-agent', async ({}) => {
