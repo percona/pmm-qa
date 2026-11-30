@@ -4096,5 +4096,21 @@
       "duration_s": null
     }
   ],
-  "investigations": []
+  "investigations": [],
+  "claims": [
+    {
+      "by": "Investigator routine",
+      "at": "2026-11-30T02:54:33Z",
+      "suites": [
+        "CLI Integration Compatibility"
+      ]
+    },
+    {
+      "by": "Investigator routine",
+      "at": "2026-11-30T02:54:33Z",
+      "suites": [
+        "E2E Tests"
+      ]
+    }
+  ]
 }
