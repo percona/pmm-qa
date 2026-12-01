@@ -76,6 +76,8 @@ export default class Dashboards extends BasePage {
       this.builders.panelByExactName(panelName).getByTestId('header-container'),
     panelInfoIconByName: (panelName: string) =>
       this.builders.panelHeaderByName(panelName).getByTestId('icon-info-circle'),
+    panelLegendSeries: (panelName: string) =>
+      this.builders.panelByExactName(panelName).locator('button[class*="LegendLabel"]'),
     panelMenuIconByName: (panelName: string) => this.builders.panelHeaderByName(panelName).getByTitle('menu'),
     panelMenuItemByName: (menuItemName: string) =>
       this.grafanaIframe().getByTestId(`data-testid Panel menu item ${menuItemName}`),
@@ -86,6 +88,8 @@ export default class Dashboards extends BasePage {
         .getByTestId('data-testid template variable')
         .filter({ hasText: variableName })
         .getByRole('button', { name: 'Remove' }),
+    rowTitle: (rowName: string) =>
+      this.grafanaIframe().getByTestId(`data-testid dashboard-row-title-${rowName}`),
     selectedVariableValues: (dropDownName: string) =>
       this.grafanaIframe()
         .getByTestId('data-testid template variable')
@@ -109,6 +113,7 @@ export default class Dashboards extends BasePage {
         .getByTestId('data-testid template variable')
         .filter({ hasText: variableName })
         .getByRole('combobox'),
+    textInDashboard: (text: string) => this.grafanaIframe().getByText(text, { exact: true }),
   };
   buttons = {
     imageRendererDownloadImage: this.grafanaIframe().getByRole('button', { name: 'Download image' }),
@@ -451,6 +456,29 @@ export default class Dashboards extends BasePage {
     }
   };
 
+  verifyNoDataPanelsAtMost = async (
+    url: string,
+    maxNoDataPanels: number,
+    timeout = Timeouts.FIVE_MINUTES,
+    loadPanels = this.loadAllPanels,
+  ) => {
+    await expect
+      .poll(
+        async () => {
+          await this.page.goto(url);
+          await loadPanels();
+
+          return this.elements.noDataPanelName.count();
+        },
+        {
+          intervals: [Timeouts.TEN_SECONDS],
+          message: `${url} should show at most ${maxNoDataPanels} panels without data`,
+          timeout,
+        },
+      )
+      .toBeLessThanOrEqual(maxNoDataPanels);
+  };
+
   verifyPanelHasDataAfterRefresh = async (panelName: string, timeout: Timeouts) => {
     await expect(this.builders.panelByExactName(panelName)).toBeVisible({
       timeout: Timeouts.FIFTEEN_SECONDS,
@@ -489,6 +517,20 @@ export default class Dashboards extends BasePage {
         })
         .toBeTruthy();
     }
+  };
+
+  verifyPanelsWithDataInViewAtMost = async (url: string, maxPanelsWithData: number) => {
+    await this.page.goto(url);
+    await this.waitForPanelsInView();
+    await expect
+      .poll(
+        async () => (await this.elements.panelName.count()) - (await this.elements.noDataPanelName.count()),
+        {
+          message: `${url} should show at most ${maxPanelsWithData} panels with data`,
+          timeout: Timeouts.THIRTY_SECONDS,
+        },
+      )
+      .toBeLessThanOrEqual(maxPanelsWithData);
   };
 
   verifyPanelTextAfterRefresh = async (panelName: string, expected: string | RegExp, timeout: Timeouts) => {
@@ -619,32 +661,23 @@ export default class Dashboards extends BasePage {
     });
   };
 
-  waitForNoDataPanelsAtMost = async (
-    url: string,
-    maxNoDataPanels: number,
-    timeout = Timeouts.FIVE_MINUTES,
-  ) => {
-    await expect
-      .poll(
-        async () => {
-          await this.page.goto(url);
-          await this.loadAllPanels();
-
-          return this.elements.noDataPanelName.count();
-        },
-        {
-          intervals: [Timeouts.TEN_SECONDS],
-          message: `${url} should show at most ${maxNoDataPanels} panels without data`,
-          timeout,
-        },
-      )
-      .toBeLessThanOrEqual(maxNoDataPanels);
+  waitForPanelsInView = async () => {
+    await this.waitForDashboardToLoad();
+    await expect(this.elements.panelName).not.toHaveCount(0, { timeout: Timeouts.ONE_MINUTE });
+    await expect(this.elements.loadingBar).toHaveCount(0, { timeout: Timeouts.ONE_MINUTE });
   };
 
   private changeRow = async (locator: Locator, error: string) => {
     let iterator = 0;
 
-    if ((await locator.count()) == 0) throw new Error(`Locator: ${locator} is not visible`);
+    // Grafana renders a row below the fold only once it is scrolled into view.
+    for (let i = 0; (await locator.count()) == 0 && i < (await this.elements.gridItems.count()); i++) {
+      await this.elements.gridItems.nth(i).scrollIntoViewIfNeeded();
+    }
+
+    await expect(locator, `${error}: row is not on the dashboard`).not.toHaveCount(0, {
+      timeout: Timeouts.FIVE_SECONDS,
+    });
 
     while ((await locator.count()) > 0) {
       if (iterator++ == 5) throw new Error(error);
