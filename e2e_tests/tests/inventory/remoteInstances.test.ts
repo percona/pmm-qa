@@ -33,7 +33,7 @@ const qanFilters = [
 
 pmmTest.describe.configure({ mode: 'default' });
 
-// The CodeceptJS @instances stage of the same Jenkins job leaves some of these nodes registered.
+// An earlier run against the same server can leave some of these nodes registered.
 pmmTest.beforeAll(async ({ api }) => {
   await api.inventoryApi.removeNodesByName(remoteNodeNames);
 });

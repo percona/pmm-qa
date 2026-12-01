@@ -2,7 +2,7 @@
 
 `pmm-framework` provisions databases on prebaked Docker images, installs PMM
 Client in them and registers them with a PMM Server, so CI jobs and local runs
-get the containers and services the CLI, E2E and CodeceptJS tests expect.
+get the containers and services the CLI and E2E tests expect.
 
 > **Changing the code?** See [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -61,6 +61,15 @@ qa-integration/pmm_qa/pmm-framework/pmm-framework \
   --database ps=8.4,SETUP_TYPE=gr \
   --database psmdb=8.0,SETUP_TYPE=sharding,GSSAPI=true \
   --database valkey=8,SETUP_TYPE=sentinel
+```
+
+Add Percona Search for MongoDB (mongot) to a PSMDB 8.3 replica set, with one
+search and one vector index on `search.movies`; `MONGOT_VERSION` picks the
+`percona/percona-search-mongodb` tag:
+
+```bash
+qa-integration/pmm_qa/pmm-framework/pmm-framework \
+  --database psmdb=8.3,MONGOT=true
 ```
 
 Run independent setups concurrently:
