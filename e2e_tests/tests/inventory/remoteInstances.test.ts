@@ -154,10 +154,7 @@ for (const database of azureDatabases) {
 
       await api.settingsApi.changeSettings({ enable_azurediscover: true });
       await page.goto(addInstancePage.url);
-      await addInstancePage.discoverAzure(azureCredentials);
-      await addInstancePage.builders
-        .discoveredInstance(database.instanceToMonitor)
-        .click({ timeout: Timeouts.THIRTY_SECONDS });
+      await addInstancePage.openDiscoveredAzureInstance(azureCredentials, database.instanceToMonitor);
       await expect(addInstancePage.inputs.username).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
       await addInstancePage.selectNode('pmm-server');
       await addInstancePage.fillDiscoveredInstanceFields(database);
