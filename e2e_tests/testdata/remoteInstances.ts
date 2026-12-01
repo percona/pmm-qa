@@ -146,7 +146,7 @@ export const azureDatabases = [
 
 export const auroraInstanceId = 'pmm-qa-aurora3-mysql-instance-1';
 
-export const auroraMysql: AddRemoteInstance = {
+export const auroraMysql = {
   rds: {
     add_node: { node_name: auroraInstanceId, node_type: 'NODE_TYPE_REMOTE_NODE' },
     address: process.env.PMM_QA_AURORA3_MYSQL_HOST ?? '',
@@ -170,7 +170,7 @@ export const auroraMysql: AddRemoteInstance = {
     tls_skip_verify: true,
     username: 'pmm',
   },
-};
+} satisfies AddRemoteInstance;
 
 export const editedLabels = (
   serviceName: string,
