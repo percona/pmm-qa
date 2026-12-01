@@ -201,6 +201,5 @@ For test, page-object, fixture, and helper conventions, see [CONTRIBUTING.md](./
 ## Related Workspaces
 
 - [CLI Tests](../cli/README.md) - focused `pmm-admin` CLI tests.
-- [CodeceptJS E2E Tests](../codeceptjs-e2e/README.md) - existing CodeceptJS tests.
 - [Package Tests](../package_tests/README.md) - PMM client package install and upgrade validation.
 - [QA Integration](../qa-integration/README.md) - database and PMM integration environment setup.
