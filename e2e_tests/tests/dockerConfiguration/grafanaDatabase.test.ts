@@ -157,7 +157,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
 
   pmmTest(
     'PMM-T2917 - Verify restarting PMM Server keeps Grafana data and applies a changed Grafana database password @docker-configuration',
-    async ({ api, cliHelper, grafanaDatabaseHelper }) => {
+    async ({ cliHelper, grafanaDatabaseHelper }) => {
       const passwordA = randomPassword();
       const passwordC = randomPassword();
       const volume = grafanaDatabaseHelper.newVolume('t2917');
@@ -179,7 +179,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
 
       await pmmTest.step('Restart the container and verify Grafana does not exit', async () => {
         cliHelper.execSilent(`docker restart ${grafanaDatabaseServer}`).assertSuccess();
-        await api.serverApi.waitForReady(Timeouts.FIVE_MINUTES);
+        await grafanaDatabaseHelper.waitForServer();
         expect(
           grafanaDatabaseHelper.countInContainer(supervisordLog, supervisordStarted),
           'supervisord must have started twice on the volume',

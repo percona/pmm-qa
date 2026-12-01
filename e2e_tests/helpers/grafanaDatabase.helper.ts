@@ -131,10 +131,8 @@ export default class GrafanaDatabaseHelper {
           .execSilent(`docker exec ${grafanaDatabaseServer} supervisorctl restart grafana`)
           .assertSuccess();
       }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TWO_MINUTES });
-      await this.api.serverApi.waitForReady(Timeouts.FIVE_MINUTES);
+      await this.waitForServer();
     }
-
-    await this.waitForGrafanaDatabase();
 
     const url = await this.seedCanary();
 
@@ -238,7 +236,7 @@ export default class GrafanaDatabaseHelper {
       `--publish ${port}:8443 --volume ${volume}:/srv -e PMM_ENABLE_TELEMETRY=0 ${args} ${image}`,
     );
 
-    if (waitForReady) await this.api.serverApi.waitForReady(Timeouts.FIVE_MINUTES);
+    if (waitForReady) await this.waitForServer();
   };
 
   stopServer = () => {
@@ -258,13 +256,15 @@ export default class GrafanaDatabaseHelper {
     });
   };
 
-  waitForGrafanaDatabase = async (timeout = Timeouts.FIVE_MINUTES) => {
+  /** readyz can answer before Grafana listens, so a login right after it gets a 502 and no session. */
+  waitForServer = async () => {
+    await this.api.serverApi.waitForReady(Timeouts.FIVE_MINUTES);
     await expect(async () => {
       const response = await this.request.get('graph/api/health');
 
       expect(response.status()).toEqual(200);
       expect(((await response.json()) as { database?: string }).database).toEqual('ok');
-    }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout });
+    }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.FIVE_MINUTES });
   };
 
   writePasswordFiles = (files: Record<string, string>) => {
