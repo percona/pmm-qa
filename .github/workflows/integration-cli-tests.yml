@@ -265,7 +265,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pdpgsql'
+      cli_tag: '@pdpgsql|@pdpgsql-change-agent'
       services_list: '--database pdpgsql=14'
       test_name: 'PD PostgreSQL 14'
 
@@ -281,7 +281,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pdpgsql'
+      cli_tag: '@pdpgsql|@pdpgsql-change-agent'
       services_list: '--database pdpgsql=15'
       test_name: 'PD PostgreSQL 15'
 
@@ -313,7 +313,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pdpgsql'
+      cli_tag: '@pdpgsql|@pdpgsql-change-agent'
       services_list: '--database pdpgsql=17'
       test_name: 'PD PostgreSQL 17'
 
@@ -329,7 +329,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pdpgsql'
+      cli_tag: '@pdpgsql|@pdpgsql-change-agent'
       services_list: '--database pdpgsql=18'
       test_name: 'PD PostgreSQL 18'
 
@@ -648,7 +648,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pgsql-pgss'
+      cli_tag: '@pgsql-pgss|@pgsql-pgss-change-agent'
       services_list: '--database pgsql=17'
       test_name: 'PostgreSQL 17'
 
