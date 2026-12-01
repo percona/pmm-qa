@@ -51,9 +51,9 @@ export default class Dashboards extends BasePage {
       this.grafanaIframe().locator(
         `//button[@data-testid="data-testid dashboard-row-title-${rowName}" and starts-with(@aria-label, "Expand row")]`,
       ),
-    // Third cell of the series row: the Max column of a table legend whose calcs are mean, max, min.
     legendEntries: (panelName: string) =>
       this.builders.panelContentByExactName(panelName).locator('tbody').getByRole('button'),
+    // Third cell of the series row: the Max column of a table legend whose calcs are mean, max, min.
     legendMaxValue: (panelName: string, seriesName: string) =>
       this.grafanaIframe()
         .getByRole('cell')
