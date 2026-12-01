@@ -4096,15 +4096,19 @@
       "duration_s": null
     }
   ],
-  "investigations": [],
-  "claims": [
+  "investigations": [
     {
-      "by": "Investigator routine",
-      "at": "2026-12-01T02:57:43Z",
       "suites": [
         "CLI Integration"
-      ]
-    },
+      ],
+      "verdict": "setup bug",
+      "summary": "Valkey 7.x setup died at 'Start and form the cluster': valkey_run calls systemctl before the container's systemd has opened its bus ('Failed to connect to bus'); 1 of 12 Valkey setups, fixed by retrying that error.",
+      "link": "https://github.com/percona/pmm-qa/pull/1863",
+      "by": "Investigator routine",
+      "at": "2026-12-01T03:34:47Z"
+    }
+  ],
+  "claims": [
     {
       "by": "Investigator routine",
       "at": "2026-12-01T02:57:43Z",
