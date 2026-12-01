@@ -5,7 +5,7 @@ import { ServiceType } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 import { auroraPostgresqlInstances, awsCredentials } from '@testdata/remoteInstances';
 
-pmmTest.describe.configure({ mode: 'default' });
+pmmTest.describe.configure({ mode: 'serial' });
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorize();

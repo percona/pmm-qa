@@ -6,7 +6,7 @@ import { auroraInstanceId, auroraMysql } from '@testdata/remoteInstances';
 
 const auroraServiceName = 'aurora3-mysql-t1295';
 
-pmmTest.describe.configure({ mode: 'default' });
+pmmTest.describe.configure({ mode: 'serial' });
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorize();
@@ -70,6 +70,7 @@ pmmTest(
       }),
       0,
     );
+    await dashboard.verifyMetricsPresent(dashboard.mysql.mysqlAmazonAuroraDetails.metrics);
   },
 );
 

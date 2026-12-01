@@ -17,10 +17,12 @@ const azureServices = (
 }));
 const [azureMysql] = azureServices;
 const azureNodeNames = azureServices.map(({ serviceName }) => serviceName);
+let azureDiscoverEnabled: boolean;
 
-pmmTest.describe.configure({ mode: 'default' });
+pmmTest.describe.configure({ mode: 'serial' });
 
 pmmTest.beforeAll(async ({ api }) => {
+  ({ azurediscover_enabled: azureDiscoverEnabled } = (await api.settingsApi.getSettings()).settings);
   await api.inventoryApi.removeNodesByName(azureNodeNames);
 });
 
@@ -30,7 +32,7 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 
 pmmTest.afterAll(async ({ api }) => {
   await api.inventoryApi.removeNodesByName(azureNodeNames);
-  await api.settingsApi.changeSettings({ enable_azurediscover: false });
+  await api.settingsApi.changeSettings({ enable_azurediscover: azureDiscoverEnabled });
 });
 
 for (const database of azureServices) {
