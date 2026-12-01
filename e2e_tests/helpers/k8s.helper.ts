@@ -220,4 +220,20 @@ export default class K8sHelper {
 
   scaleStatefulSet = (name: string, replicas: number): ExecReturn =>
     this.exec(`scale statefulset ${name} --replicas=${replicas}`);
+
+  /** Through a file, so the value reaches neither the command line nor the log. */
+  setSecretValue = (name: string, key: string, value: string): ExecReturn => {
+    const dir = mkdtempSync(join(tmpdir(), 'k8s-'));
+    const file = join(dir, 'patch.json');
+
+    try {
+      writeFileSync(file, JSON.stringify({ data: { [key]: Buffer.from(value).toString('base64') } }), {
+        mode: 0o600,
+      });
+
+      return this.exec(`patch secret ${name} --type=merge --patch-file=${file}`);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  };
 }
