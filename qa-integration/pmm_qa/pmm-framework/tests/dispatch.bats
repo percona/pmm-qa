@@ -468,6 +468,7 @@ stub_prebaked_docker() {
   grep -Fq 'getSiblingDB("$external").createUser({ user: "pmm@PERCONATEST.COM"' "$DOCKER_CALLS"
   [[ $(grep -c '^exec rs10[123] systemctl restart pbm-agent$' "$DOCKER_CALLS") -eq 3 ]]
   [[ $(grep -c '>/etc/systemd/system/pmm-agent.service.d/pmm-qa.conf' "$DOCKER_CALLS") -eq 3 ]]
+  [[ $(grep -c '"\[Service\]" "User=root" "Group=root" ' "$DOCKER_CALLS") -eq 3 ]]
   grep -q '^exec rs101 pbm config --file /etc/pbm/minio.yaml$' "$DOCKER_CALLS"
   [[ $(grep -c 'tr -d - </proc/sys/kernel/random/uuid >/etc/machine-id' "$DOCKER_CALLS") -eq 3 ]]
   grep -Eq '^exec -e PMM_AGENT_SETUP_NODE_ADDRESS=rs102 -e PMM_AGENT_SETUP_NODE_NAME=rs102\._[0-9]+ rs102 pmm-agent setup --config-file=/usr/local/percona/pmm/config/pmm-agent.yaml$' "$DOCKER_CALLS"
