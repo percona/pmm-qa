@@ -153,7 +153,7 @@ twice and declined both times; the reasoning, so it does not need re-deriving:
   Ruff formatter and Biome, with documented conflicts). That is the same drift
   class as the unpinned ruff above, with more tools behind one tag.
 - **It drops three checks we run:** `tsc --noEmit` (it type-checks via eslint
-  only), `docker compose config -q` over the 10 compose files, and the
+  only), `docker compose config -q` over the 11 compose files, and the
   workspace-aware `npm run lint` that resolves each workspace's own plugins.
 
 The tools it would have brought that are worth having were taken directly

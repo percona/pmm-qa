@@ -6,6 +6,8 @@ This workspace contains environment setup assets for PMM. It is used to provisio
 
 [`pmm_qa/pmm-framework/pmm-framework`](pmm_qa/pmm-framework/) is the setup runner used by QA jobs before tests start. GitHub Actions workflows pass setup arguments such as `--database ps`, `--database psmdb,SETUP_TYPE=pss`, or `--database pdpgsql` to this bash CLI. It starts each database on a prebaked image, installs and registers PMM Client, and leaves the containers and services that CLI and E2E tests expect to find. This keeps CI setup consistent: workflows choose what environment they need, and `pmm-framework` knows how to build it. See [pmm_qa/pmm-framework/README.md](pmm_qa/pmm-framework/README.md) and [ARCHITECTURE.md](pmm_qa/pmm-framework/ARCHITECTURE.md) for the CLI reference and internals.
 
+[`ui-tests-env/`](ui-tests-env/README.md) is the separate Docker Compose environment the Jenkins `pmm3-ui-tests` job starts for the Playwright UI tests.
+
 ## Available Setups
 
 The setups below are the QA integration environments registered in [`pmm_qa/pmm-framework/lib/config.sh`](pmm_qa/pmm-framework/lib/config.sh). They do not represent every PMM-supported monitoring target; they are the local provisioning flows this workspace can create for test coverage.
