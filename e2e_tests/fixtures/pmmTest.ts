@@ -196,7 +196,22 @@ const pmmTest = base.extend<{
   dumpPage: async ({ page }, use) => await use(new DumpPage(page)),
   editServicePage: async ({ page }, use) => await use(new EditServicePage(page)),
   externalPostgresHelper: async ({ cliHelper }, use) => await use(new ExternalPostgresHelper(cliHelper)),
-  grafanaDatabaseHelper: async ({ cliHelper }, use) => await use(new GrafanaDatabaseHelper(cliHelper)),
+  grafanaDatabaseHelper: async (
+    { api, cliHelper, dashboard, dockerHelper, grafanaHelper, page, request, usersPage },
+    use,
+  ) =>
+    await use(
+      new GrafanaDatabaseHelper(
+        api,
+        cliHelper,
+        dashboard,
+        dockerHelper,
+        grafanaHelper,
+        page,
+        request,
+        usersPage,
+      ),
+    ),
   grafanaHelper: async ({ page }, use) => {
     const grafanaHelper = new GrafanaHelper(page);
 
