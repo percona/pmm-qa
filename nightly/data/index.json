@@ -245377,16 +245377,19 @@
         "link": "https://github.com/percona/pmm-qa/pull/1863",
         "by": "Investigator routine",
         "at": "2026-12-01T03:34:47Z"
+      },
+      {
+        "suites": [
+          "E2E Tests"
+        ],
+        "verdict": "product bug",
+        "summary": "PMM-T2735 (valkey, @inventory): the Edit service TLS save was rolled back 26 ms later by a concurrent agent status write that saves the whole agent row (updateAgentStatus), so the exporter stayed without TLS; known as PMM-15835.",
+        "link": "https://perconadev.atlassian.net/browse/PMM-15835",
+        "by": "Investigator routine",
+        "at": "2026-12-01T03:34:54Z"
       }
     ],
     "claims": [
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-01T02:57:43Z",
-        "suites": [
-          "E2E Tests"
-        ]
-      },
       {
         "by": "Investigator routine",
         "at": "2026-12-01T02:57:43Z",
