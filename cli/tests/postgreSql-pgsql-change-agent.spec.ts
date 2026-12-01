@@ -84,6 +84,25 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     await pmmApi.waitForServiceStatus(serviceName, 'STATUS_UP', 120_000);
   });
 
+  // Runs before the custom labels change: the unlabelled pg_up series would keep the service UP for the 5-minute lookback.
+  test('PMM-T2273 - Verify Change agent TLS for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
+    test.setTimeout(6 * 60_000);
+
+    try {
+      const tls = await pg.enableServerTls(containerName);
+      await pmmApi.waitForServiceStatus(serviceName, 'STATUS_DOWN', 60_000);
+
+      // Credentials go with the TLS flags: a change saved while an agent restarts can be reverted (PMM-15835).
+      for (const command of change(`--username=${newUsername} --password=${newPassword} --tls --tls-skip-verify --tls-ca-file=${tls.ca} --tls-cert-file=${tls.cert} --tls-key-file=${tls.key}`)) {
+        await (await cli.exec(command)).assertSuccess();
+      }
+
+      await pmmApi.waitForServiceStatus(serviceName, 'STATUS_UP', 120_000);
+    } finally {
+      await pg.restoreHba(containerName);
+    }
+  });
+
   test('PMM-T2271 - Verify Change agent custom labels for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
     await cli.execUntilPersisted(
       change('--custom-labels=env=qa_testing_pgsql'),
@@ -109,24 +128,6 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
 
     for (const command of change('--debug --trace --json')) {
       await (await cli.exec(command)).assertSuccess();
-    }
-  });
-
-  test('PMM-T2273 - Verify Change agent TLS for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
-    test.setTimeout(11 * 60_000);
-
-    try {
-      const tls = await pg.enableServerTls(containerName);
-      await pmmApi.waitForServiceStatus(serviceName, 'STATUS_DOWN', 300_000);
-
-      // Credentials go with the TLS flags: a change saved while an agent restarts can be reverted (PMM-15835).
-      for (const command of change(`--username=${newUsername} --password=${newPassword} --tls --tls-skip-verify --tls-ca-file=${tls.ca} --tls-cert-file=${tls.cert} --tls-key-file=${tls.key}`)) {
-        await (await cli.exec(command)).assertSuccess();
-      }
-
-      await pmmApi.waitForServiceStatus(serviceName, 'STATUS_UP', 300_000);
-    } finally {
-      await pg.restoreHba(containerName);
     }
   });
 
