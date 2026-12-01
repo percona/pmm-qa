@@ -271,6 +271,11 @@ export default class AddInstancePage extends BasePage {
     await this.builders.nodeOption(nodeName).click({ timeout: Timeouts.THIRTY_SECONDS });
   };
 
+  setAutoDiscoveryLimit = async (limit: string) => {
+    await this.builders.radioLabel('Custom').click();
+    await this.inputs.autoDiscoveryLimit.fill(limit);
+  };
+
   verifyPgStatMonitorIsDefault = async () => {
     await expect(this.elements.trackingState).toHaveAttribute('value', 'qan_postgresql_pgstatmonitor_agent');
     await expect(this.elements.pgStatMonitor).toBeChecked();
