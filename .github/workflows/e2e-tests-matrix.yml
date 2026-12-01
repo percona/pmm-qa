@@ -243,7 +243,7 @@ jobs:
       pmm_qa_branch: ${{ github.event_name == 'pull_request' && github.head_ref || (inputs.pmm_qa_branch || 'main') }}
       arch: ${{ inputs.arch }}
       setup_services: '-h'
-      pmm_test_flag: '@e2e-dashboards'
+      pmm_test_flag: '@os-dashboards'
 
   fb_tests:
     name: FB E2E tests
