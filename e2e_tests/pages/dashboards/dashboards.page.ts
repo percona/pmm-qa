@@ -52,6 +52,8 @@ export default class Dashboards extends BasePage {
         `//button[@data-testid="data-testid dashboard-row-title-${rowName}" and starts-with(@aria-label, "Expand row")]`,
       ),
     // Third cell of the series row: the Max column of a table legend whose calcs are mean, max, min.
+    legendEntries: (panelName: string) =>
+      this.builders.panelContentByExactName(panelName).locator('tbody').getByRole('button'),
     legendMaxValue: (panelName: string, seriesName: string) =>
       this.grafanaIframe()
         .getByRole('cell')
@@ -280,6 +282,9 @@ export default class Dashboards extends BasePage {
     return seconds ? Number(seconds[1]) : NaN;
   };
 
+  getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
+    parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
+
   getStatColor = async (panelName: string): Promise<'green' | 'orange' | 'red'> => {
     const background = await this.builders
       .panelContentByExactName(panelName)
@@ -296,9 +301,6 @@ export default class Dashboards extends BasePage {
 
     return green >= 100 ? 'orange' : 'red';
   };
-
-  getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
-    parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
 
   getTableRowsAfterRefresh = async (panelName: string): Promise<Record<string, string>[]> => {
     // The previous rows stay rendered until the loading bar shows, so wait for the refresh's own query.
