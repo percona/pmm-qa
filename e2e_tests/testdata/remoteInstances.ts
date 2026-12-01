@@ -146,7 +146,7 @@ export const azureDatabases = [
 
 export const auroraInstanceId = 'pmm-qa-aurora3-mysql-instance-1';
 
-export const auroraMysql: AddRemoteInstance = {
+export const auroraMysql = {
   rds: {
     add_node: { node_name: auroraInstanceId, node_type: 'NODE_TYPE_REMOTE_NODE' },
     address: process.env.PMM_QA_AURORA3_MYSQL_HOST ?? '',
@@ -170,7 +170,23 @@ export const auroraMysql: AddRemoteInstance = {
     tls_skip_verify: true,
     username: 'pmm',
   },
-};
+} satisfies AddRemoteInstance;
+
+export const auroraPostgresqlInstances = (
+  [
+    ['15', 'pmm-qa-rds-aurora-15-instance-1'],
+    ['16', 'pmm-qa-aurora-postgres-16-6-instance-1'],
+  ] as const
+).map(([version, instanceId]) => ({
+  cluster: `auroraPostgres${version}-cluster`,
+  environment: `Aurora Postgres${version}`,
+  instanceId,
+  password: process.env[`PMM_QA_RDS_AURORA_PGSQL${version}_PASSWORD`] ?? '',
+  replicationSet: `auroraPostgres${version}-replication`,
+  serviceName: `aurora-postgres${version}-t2010`,
+  tls: version === '16',
+  username: process.env[`PMM_QA_RDS_AURORA_PGSQL${version}_USER`] ?? '',
+}));
 
 export const editedLabels = (
   serviceName: string,

@@ -199,17 +199,18 @@ psmdb_external_pbm() {
   retry 60 'the first backup' docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm backup --type=logical --wait >/dev/null
 }
 
-# Install PMM Client and run pmm-agent under systemd, logging to
+# Install PMM Client and run pmm-agent under systemd as root, logging to
 # /var/log/pmm-agent.log with the Kerberos keytab.
 psmdb_client() {
   install_pmm_client "$1" "$client" "$tarball"
-  # The log and keytab go in a drop-in: a package upgrade replaces the unit itself.
+  # The user, log and keytab go in a drop-in: a package upgrade replaces the unit itself.
+  # Root, as in the other setups: the unit's own pmm-agent user exists only where a package created it.
   # shellcheck disable=SC2016 # expanded by the container's shell
   must docker exec "$1" sh -ceu '
     unit=/usr/lib/systemd/system/pmm-agent.service
     [ -f $unit ] || install -D -m 0644 "$(find /tmp/pmm-client -name pmm-agent.service -print -quit)" $unit
     mkdir -p /etc/systemd/system/pmm-agent.service.d
-    printf "%s\n" "[Service]" "StandardError=file:/var/log/pmm-agent.log" \
+    printf "%s\n" "[Service]" "User=root" "Group=root" "StandardError=file:/var/log/pmm-agent.log" \
       "Environment=\"KRB5_CLIENT_KTNAME=/keytabs/mongodb.keytab\"" >/etc/systemd/system/pmm-agent.service.d/pmm-qa.conf
     ln -sf /usr/local/percona/pmm/bin/pmm-agent /usr/sbin/pmm-agent
     ln -sf /usr/local/percona/pmm/bin/pmm-admin /usr/sbin/pmm-admin
