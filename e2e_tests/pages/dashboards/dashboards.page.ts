@@ -62,6 +62,16 @@ export default class Dashboards extends BasePage {
             .getByRole('row')
             .filter({ has: this.page.getByRole('button', { name: seriesName }) }),
         ),
+    legendSeries: (panelName: string, seriesName: string) =>
+      this.builders.panelByExactName(panelName).getByTitle(seriesName, { exact: true }),
+    legendValue: (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
+      this.builders
+        .panelByExactName(panelName)
+        .getByRole('row')
+        .filter({ has: this.grafanaIframe().getByTitle(seriesName, { exact: true }) })
+        .locator(
+          `xpath=td[count(ancestor::table//th[normalize-space(.)="${column}"]/preceding-sibling::th) + 1]`,
+        ),
     noDataMarkerInPanel: (panelName: string) =>
       this.builders.panelByExactName(panelName).locator(noDataMarkerXPath),
     panelByExactName: (panelName: string) =>
@@ -261,6 +271,9 @@ export default class Dashboards extends BasePage {
 
     return seconds ? Number(seconds[1]) : NaN;
   };
+
+  getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
+    parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
 
   getTableRowsAfterRefresh = async (panelName: string): Promise<Record<string, string>[]> => {
     // The previous rows stay rendered until the loading bar shows, so wait for the refresh's own query.

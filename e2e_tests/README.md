@@ -156,6 +156,7 @@ For test, page-object, fixture, and helper conventions, see [CONTRIBUTING.md](./
 - `@nightly`
 - `@nomad`
 - `@not-ui-pipeline`
+- `@os-dashboards`
 - `@pbm-alerting`
 - `@pbm-external`
 - `@pbm-nightly`
