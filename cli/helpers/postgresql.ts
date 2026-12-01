@@ -1,12 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { expect } from '@playwright/test';
 import { ChangeAgentType, inventoryChangeAgent } from '@helpers/pmm-admin';
 import ExecReturn from '@support/types/exec-return.class';
 import * as cli from './cli-helper';
 
 const hbaBackup = '/tmp/pmm-qa-pg_hba.conf.orig';
+const hbaBackupPath = '/tmp/pmm-qa-pg_hba.conf.path';
 
 /**
  * Build the change agent commands applying the same flags to a postgres_exporter and a QAN PostgreSQL agent
@@ -90,26 +91,34 @@ export async function enableServerTls(containerName: string) {
 
   // The PostgreSQL images have no openssl command, so the certificates are made on the host.
   try {
-    await (await cli.exec(`sh -ceu 'cd ${local}
-      openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=pmm-qa-ca -keyout ca.key -out ca.crt
-      openssl req -nodes -newkey rsa:2048 -subj /CN=localhost -keyout server.key -out server.csr
-      openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -set_serial 01 -days 1 -out server.crt
-      openssl req -nodes -newkey rsa:2048 -subj /CN=pmm -keyout client.key -out client.csr
-      openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -set_serial 02 -days 1 -out client.crt' 2>&1`)).assertSuccess();
+    // cli.exec drops newlines, so the steps are chained on one line.
+    await (await cli.exec(`sh -ceu '${[
+      `cd ${local}`,
+      'openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=pmm-qa-ca -keyout ca.key -out ca.crt',
+      'openssl req -nodes -newkey rsa:2048 -subj /CN=localhost -keyout server.key -out server.csr',
+      'openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -set_serial 01 -days 1 -out server.crt',
+      'openssl req -nodes -newkey rsa:2048 -subj /CN=pmm -keyout client.key -out client.csr',
+      'openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -set_serial 02 -days 1 -out client.crt',
+    ].join(' && ')}' 2>&1`)).assertSuccess();
     await (await cli.exec(`docker exec ${containerName} rm -rf ${dir}`)).assertSuccess();
     await (await cli.exec(`docker cp ${local} ${containerName}:${dir}`)).assertSuccess();
   } finally {
     rmSync(local, { recursive: true, force: true });
   }
 
+  // The server's own pair goes to the data directory, so a later run replacing the /tmp files cannot break a restart.
+  const data = posix.dirname(hba);
   await (await cli.exec(`docker exec ${containerName} sh -ceu 'chown -R postgres:postgres ${dir} && chmod 700 ${dir} && chmod 600 ${dir}/*.key'`)).assertSuccess();
+  await (await cli.exec(`docker exec --user postgres ${containerName} cp -p ${dir}/server.crt ${dir}/server.key ${data}/`)).assertSuccess();
   await (await psql(
     containerName,
     'ALTER SYSTEM SET ssl = on',
-    `ALTER SYSTEM SET ssl_cert_file = '${dir}/server.crt'`,
-    `ALTER SYSTEM SET ssl_key_file = '${dir}/server.key'`,
+    `ALTER SYSTEM SET ssl_cert_file = '${data}/server.crt'`,
+    `ALTER SYSTEM SET ssl_key_file = '${data}/server.key'`,
   )).assertSuccess();
-  await (await cli.exec(`docker exec --user postgres ${containerName} sh -ceu 'cp -p ${hba} ${hbaBackup} && sed -i -E "s/^host([[:space:]])/hostssl\\1/" ${hba}'`)).assertSuccess();
+  await (await cli.exec(
+    `docker exec --user postgres ${containerName} sh -ceu 'cp -p ${hba} ${hbaBackup} && echo ${hba} > ${hbaBackupPath} && sed -i -E "s/^host([[:space:]])/hostssl\\1/" ${hba}'`,
+  )).assertSuccess();
   await restartPostgres(containerName);
 
   return {
@@ -123,8 +132,7 @@ export async function enableServerTls(containerName: string) {
  * @param   containerName   docker container running PostgreSQL
  */
 export async function restoreHba(containerName: string) {
-  const hba = await hbaFile(containerName);
-
-  await (await cli.exec(`docker exec --user postgres ${containerName} sh -c 'test ! -f ${hbaBackup} || mv ${hbaBackup} ${hba}'`)).assertSuccess();
+  // The path is read from the file enableServerTls saved, not from psql: the server may be down.
+  await (await cli.exec(`docker exec --user postgres ${containerName} sh -c 'test ! -f ${hbaBackup} || mv ${hbaBackup} "$(cat ${hbaBackupPath})"'`)).assertSuccess();
   await restartPostgres(containerName);
 }

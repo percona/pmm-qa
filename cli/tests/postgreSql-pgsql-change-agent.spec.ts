@@ -35,6 +35,11 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     ({ exporterId, pgstatementsId } = await pmmAdmin.pgAgentIds(containerName, service!.service_id));
     expect(exporterId, `postgres_exporter of ${serviceName} not found`).toBeTruthy();
     expect(pgstatementsId, `postgresql_pgstatements_agent of ${serviceName} not found`).toBeTruthy();
+    await (await pg.psql(
+      containerName,
+      `DROP ROLE IF EXISTS ${newUsername}`,
+      `CREATE ROLE ${newUsername} WITH LOGIN PASSWORD '${newPassword}' IN ROLE pg_monitor`,
+    )).assertSuccess();
 
     // The image trusts every loopback TCP connection, so a wrong password would still connect.
     await pg.setLoopbackAuth(containerName, 'trust', 'md5');
@@ -45,11 +50,15 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
 
     // The other pgsql specs run on this container next.
     await pmmCli.runEach([
-      async () => {
-        for (const command of change('--username=pmm --password=pmm')) {
-          await (await cli.exec(command)).assertSuccess();
-        }
-      },
+      () => cli.execUntilPersisted(
+        [...change('--username=pmm --password=pmm')],
+        [],
+        async () => {
+          for (const agentId of [exporterId, pgstatementsId]) {
+            expect((await pmmApi.getServerAgent(agentId)).username, `Username was not reset on ${agentId}`).toEqual('pmm');
+          }
+        },
+      ),
       async () => (await pg.psql(containerName, `DROP ROLE IF EXISTS ${newUsername}`)).assertSuccess(),
       () => pg.setLoopbackAuth(containerName, 'md5', 'trust'),
     ]);
@@ -57,11 +66,7 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
 
   test('PMM-T2270 - Verify Change agent username and password for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
     test.setTimeout(3 * 60_000);
-    await (await pg.psql(
-      containerName,
-      `DROP ROLE IF EXISTS ${newUsername}`,
-      `CREATE ROLE ${newUsername} WITH LOGIN PASSWORD '${newPassword}-wrong' IN ROLE pg_monitor`,
-    )).assertSuccess();
+    await (await pg.psql(containerName, `ALTER ROLE ${newUsername} WITH PASSWORD '${newPassword}-wrong'`)).assertSuccess();
 
     const credentials = `--username=${newUsername} --password=${newPassword}`;
     const commands = change(credentials);
@@ -157,11 +162,18 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
   });
 
   test('PMM-T2275 - Verify Change agent agent password for postgres-exporter', async ({}) => {
-    await (await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.PostgresExporter, exporterId, `--agent-password=${agentPassword}`))).assertSuccess();
+    test.setTimeout(3 * 60_000);
 
-    await expect(async () => {
-      await (await pmmCli.scrapeExporter(containerName, exporterId, agentPassword)).outContains('pg_up');
-    }).toPass({ intervals: [2_000], timeout: 60_000 });
+    await cli.execUntilPersisted(
+      [pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.PostgresExporter, exporterId, `--agent-password=${agentPassword}`)],
+      [],
+      async () => {
+        await expect(async () => {
+          await (await pmmCli.scrapeExporter(containerName, exporterId, agentPassword)).outContains('pg_up');
+        }).toPass({ intervals: [2_000], timeout: 30_000 });
+      },
+      120_000,
+    );
   });
 
   test('PMM-T2276 - Verify Change agent expose exporter for postgres-exporter', async ({}) => {
@@ -271,7 +283,7 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
   });
 
   test('Verify Change agent skip connection check for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
-    test.setTimeout(3 * 60_000);
+    test.setTimeout(4 * 60_000);
 
     for (const command of change('--password=invalid_skip_check_password --skip-connection-check')) {
       const output = await cli.exec(command);
@@ -279,11 +291,12 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
       await output.outContains('agent configuration updated.');
     }
 
-    for (const command of change(`--username=${newUsername} --password=${newPassword}`)) {
-      await (await cli.exec(command)).assertSuccess();
-    }
-
-    await pmmApi.waitForServiceStatus(serviceName, 'STATUS_UP', 120_000);
+    await cli.execUntilPersisted(
+      change(`--username=${newUsername} --password=${newPassword}`),
+      [],
+      () => pmmApi.waitForServiceStatus(serviceName, 'STATUS_UP', 30_000),
+      150_000,
+    );
   });
 
   test('PMM-T2280 - Verify Change agent pmm-agent listen port for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {

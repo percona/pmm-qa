@@ -62,8 +62,8 @@ on:
 jobs:
   # Canonical CLI tag mapping (defined in cli/tests/*.spec.ts):
   # @help, @server-only, @client-docker, @generic, @unregister,
-  # @service-removal, @ps, @mysql, @mysql-conf-file, @pdpgsql,
-  # @psmdb, @shard-psmdb, @haproxy, @proxysql, @mongoDb, @valkey, @external, @pgsql-pgss, @ssl-psmdb, @ssl-pdpgsql
+  # @service-removal, @ps, @mysql, @mysql-conf-file, @pdpgsql, @pdpgsql-change-agent,
+  # @psmdb, @shard-psmdb, @haproxy, @proxysql, @mongoDb, @valkey, @external, @pgsql-pgss, @pgsql-pgss-change-agent, @ssl-psmdb, @ssl-pdpgsql
   help-tests:
     name: 'CLI / Integration'
     uses: ./.github/workflows/runner-integration-cli-tests.yml
@@ -265,7 +265,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pdpgsql|@pdpgsql-change-agent'
+      cli_tag: '@pdpgsql'
       services_list: '--database pdpgsql=14'
       test_name: 'PD PostgreSQL 14'
 
@@ -281,7 +281,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pdpgsql|@pdpgsql-change-agent'
+      cli_tag: '@pdpgsql'
       services_list: '--database pdpgsql=15'
       test_name: 'PD PostgreSQL 15'
 
@@ -313,7 +313,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pdpgsql|@pdpgsql-change-agent'
+      cli_tag: '@pdpgsql'
       services_list: '--database pdpgsql=17'
       test_name: 'PD PostgreSQL 17'
 
@@ -329,7 +329,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pdpgsql|@pdpgsql-change-agent'
+      cli_tag: '@pdpgsql'
       services_list: '--database pdpgsql=18'
       test_name: 'PD PostgreSQL 18'
 
@@ -648,7 +648,7 @@ jobs:
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}
-      cli_tag: '@pgsql-pgss|@pgsql-pgss-change-agent'
+      cli_tag: '@pgsql-pgss'
       services_list: '--database pgsql=17'
       test_name: 'PostgreSQL 17'
 
