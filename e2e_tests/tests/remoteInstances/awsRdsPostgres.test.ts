@@ -28,8 +28,7 @@ for (const instance of rdsPostgresqlInstances) {
       await addInstancePage.fillRdsInstanceForm(instance);
 
       await pmmTest.step('Add the instance with auto-discovery limit 1', async () => {
-        await addInstancePage.builders.radioLabel('Custom').click();
-        await addInstancePage.inputs.autoDiscoveryLimit.fill('1');
+        await addInstancePage.setAutoDiscoveryLimit('1');
         await addInstancePage.buttons.skipTlsVerify.check({ timeout: Timeouts.THIRTY_SECONDS });
         expect((await addInstancePage.addService()).status()).toEqual(200);
         await expect(servicesPage.builders.serviceRow(instance.serviceName)).toBeVisible({

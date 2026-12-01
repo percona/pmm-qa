@@ -172,6 +172,22 @@ export const auroraMysql = {
   },
 } satisfies AddRemoteInstance;
 
+export const auroraPostgresqlInstances = (
+  [
+    ['15', 'pmm-qa-rds-aurora-15-instance-1'],
+    ['16', 'pmm-qa-aurora-postgres-16-6-instance-1'],
+  ] as const
+).map(([version, instanceId]) => ({
+  cluster: `auroraPostgres${version}-cluster`,
+  environment: `Aurora Postgres${version}`,
+  instanceId,
+  password: process.env[`PMM_QA_RDS_AURORA_PGSQL${version}_PASSWORD`] ?? '',
+  replicationSet: `auroraPostgres${version}-replication`,
+  serviceName: `aurora-postgres${version}-t2010`,
+  tls: version === '16',
+  username: process.env[`PMM_QA_RDS_AURORA_PGSQL${version}_USER`] ?? '',
+}));
+
 export const editedLabels = (
   serviceName: string,
   labels: { cluster?: string; environment?: string; replicationSet?: string },

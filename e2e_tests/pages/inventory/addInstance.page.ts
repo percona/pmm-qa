@@ -251,6 +251,14 @@ export default class AddInstancePage extends BasePage {
     await this.inputs.tlsKey.fill(certificates.key);
   };
 
+  openDiscoveredAzureInstance = async (
+    azureCredentials: Parameters<AddInstancePage['discoverAzure']>[0],
+    instanceId: string,
+  ) => {
+    await this.discoverAzure(azureCredentials);
+    await this.builders.discoveredInstance(instanceId).click({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
   openDiscoveredRdsInstance = async (
     awsCredentials: { accessKey: string; secretKey: string },
     instanceId: string,
@@ -269,6 +277,11 @@ export default class AddInstancePage extends BasePage {
   selectNode = async (nodeName: string) => {
     await this.elements.nodes.click({ timeout: Timeouts.ONE_MINUTE });
     await this.builders.nodeOption(nodeName).click({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
+  setAutoDiscoveryLimit = async (limit: string) => {
+    await this.builders.radioLabel('Custom').click();
+    await this.inputs.autoDiscoveryLimit.fill(limit);
   };
 
   verifyPgStatMonitorIsDefault = async () => {
