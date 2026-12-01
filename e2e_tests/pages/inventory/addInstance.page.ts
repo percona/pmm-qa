@@ -6,6 +6,7 @@ export type RemoteInstanceType = 'external' | 'haproxy' | 'mongodb' | 'mysql' | 
 
 export interface RemoteInstanceFields {
   cluster?: string;
+  database?: string;
   environment?: string;
   host: string;
   metricsPath?: string;
@@ -52,8 +53,11 @@ export default class AddInstancePage extends BasePage {
     useTls: this.grafanaIframe().getByTestId('tls-field-label'),
   };
   elements = {
-    disableCollectorsLabel: this.grafanaIframe().getByTestId('disable_collectors-field-label'),
+    disableCollectorsLabel: this.grafanaIframe().getByTestId(
+      /^(mysql_|postgresql_)?disable_collectors-field-label$/,
+    ),
     nodes: this.grafanaIframe().getByTestId('nodes-selectbox'),
+    noDiscoveryResults: this.grafanaIframe().getByTestId('table-no-data'),
     pgStatMonitor: this.grafanaIframe().getByRole('radio', { name: 'PG Stat Monitor' }),
     rdsHeading: this.grafanaIframe().getByTestId('rds-instance').getByRole('heading'),
     schemaState: this.grafanaIframe().getByTestId('schema-radio-state'),
@@ -62,6 +66,7 @@ export default class AddInstancePage extends BasePage {
   };
   inputs = {
     accessKey: this.grafanaIframe().getByTestId('aws_access_key-text-input'),
+    autoDiscoveryLimit: this.grafanaIframe().getByTestId('autoDiscoveryLimit-number-input'),
     availabilityZone: this.grafanaIframe().getByTestId('az-text-input'),
     azureClientId: this.grafanaIframe().getByTestId('azure_client_id-text-input'),
     azureClientSecret: this.grafanaIframe().getByTestId('azure_client_secret-password-input'),
@@ -70,7 +75,9 @@ export default class AddInstancePage extends BasePage {
     cluster: this.grafanaIframe().getByTestId('cluster-text-input'),
     customLabels: this.grafanaIframe().getByTestId('custom_labels-textarea-input'),
     database: this.grafanaIframe().getByTestId('database-text-input'),
-    disableCollectors: this.grafanaIframe().getByTestId('disable_collectors-text-input'),
+    disableCollectors: this.grafanaIframe().getByTestId(
+      /^(mysql_|postgresql_)?disable_collectors-text-input$/,
+    ),
     environment: this.grafanaIframe().getByTestId('environment-text-input'),
     host: this.grafanaIframe().getByTestId('address-text-input'),
     maxQueryLength: this.grafanaIframe().getByTestId('maxQueryLength-text-input'),
@@ -93,6 +100,9 @@ export default class AddInstancePage extends BasePage {
     username: this.grafanaIframe().getByTestId('username-text-input'),
   };
   messages = {
+    disableCollectorsError: this.grafanaIframe().getByTestId(
+      /^(mysql_|postgresql_)?disable_collectors-field-error-message$/,
+    ),
     hostRequired: this.grafanaIframe().getByTestId('address-field-error-message'),
     maxQueryLengthError: this.grafanaIframe().getByTestId('maxQueryLength-field-error-message'),
     portRequired: this.grafanaIframe().getByTestId('port-field-error-message'),
@@ -181,7 +191,7 @@ export default class AddInstancePage extends BasePage {
   };
 
   fillDiscoveredInstanceFields = async (
-    fields: Required<Omit<RemoteInstanceFields, 'host' | 'metricsPath' | 'port'>>,
+    fields: Required<Omit<RemoteInstanceFields, 'database' | 'host' | 'metricsPath' | 'port'>>,
   ) => {
     await this.inputs.serviceName.fill(fields.serviceName);
     await this.inputs.username.fill(fields.username);
@@ -189,6 +199,24 @@ export default class AddInstancePage extends BasePage {
     await this.inputs.environment.fill(fields.environment);
     await this.inputs.cluster.fill(fields.cluster);
     await this.inputs.replicationSet.fill(fields.replicationSet);
+  };
+
+  fillDiscoveredRdsInstance = async (
+    awsCredentials: { accessKey: string; secretKey: string },
+    fields: Parameters<AddInstancePage['fillRdsInstanceForm']>[0],
+  ) => {
+    await this.openDiscoveredRdsInstance(awsCredentials, fields.serviceName);
+    await this.fillRdsInstanceForm(fields);
+  };
+
+  fillRdsInstanceForm = async (
+    fields: Parameters<AddInstancePage['fillDiscoveredInstanceFields']>[0] & { tls?: boolean },
+  ) => {
+    await this.selectNode('pmm-server');
+
+    if (fields.tls) await this.buttons.useTls.check();
+
+    await this.fillDiscoveredInstanceFields(fields);
   };
 
   fillRemoteDatabase = async (
@@ -213,6 +241,7 @@ export default class AddInstancePage extends BasePage {
 
     if (fields.environment) await this.inputs.environment.fill(fields.environment);
     if (fields.cluster) await this.inputs.cluster.fill(fields.cluster);
+    if (fields.database) await this.inputs.database.fill(fields.database);
   };
 
   fillTlsCertificates = async (certificates: { ca: string; cert: string; key: string }) => {
@@ -220,6 +249,22 @@ export default class AddInstancePage extends BasePage {
     await this.inputs.tlsCa.fill(certificates.ca, { timeout: Timeouts.THIRTY_SECONDS });
     await this.inputs.tlsCert.fill(certificates.cert);
     await this.inputs.tlsKey.fill(certificates.key);
+  };
+
+  openDiscoveredAzureInstance = async (
+    azureCredentials: Parameters<AddInstancePage['discoverAzure']>[0],
+    instanceId: string,
+  ) => {
+    await this.discoverAzure(azureCredentials);
+    await this.builders.discoveredInstance(instanceId).click({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
+  openDiscoveredRdsInstance = async (
+    awsCredentials: { accessKey: string; secretKey: string },
+    instanceId: string,
+  ) => {
+    await this.discoverRds(awsCredentials.accessKey, awsCredentials.secretKey);
+    await this.builders.discoveredInstance(instanceId).click({ timeout: Timeouts.THIRTY_SECONDS });
   };
 
   parseUrl = async (url: string) => {
@@ -232,6 +277,11 @@ export default class AddInstancePage extends BasePage {
   selectNode = async (nodeName: string) => {
     await this.elements.nodes.click({ timeout: Timeouts.ONE_MINUTE });
     await this.builders.nodeOption(nodeName).click({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
+  setAutoDiscoveryLimit = async (limit: string) => {
+    await this.builders.radioLabel('Custom').click();
+    await this.inputs.autoDiscoveryLimit.fill(limit);
   };
 
   verifyPgStatMonitorIsDefault = async () => {
