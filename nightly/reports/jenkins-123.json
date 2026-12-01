@@ -4116,15 +4116,17 @@
       "link": "https://perconadev.atlassian.net/browse/PMM-15835",
       "by": "Investigator routine",
       "at": "2026-12-01T03:34:54Z"
-    }
-  ],
-  "claims": [
+    },
     {
-      "by": "Investigator routine",
-      "at": "2026-12-01T02:57:43Z",
       "suites": [
         "Nightly"
-      ]
+      ],
+      "verdict": "product bug",
+      "summary": "HA nightly PMM-T1226 and PMM-T2007: the pg-db pod's postgres_exporter status write was lost while pg-db restarted during setup, leaving it UNKNOWN with no listen port, so it is never scraped (8 of 9 PostgreSQL services); known as PMM-15716.",
+      "link": "https://perconadev.atlassian.net/browse/PMM-15716",
+      "by": "Investigator routine",
+      "at": "2026-12-01T03:35:00Z"
     }
-  ]
+  ],
+  "claims": []
 }
