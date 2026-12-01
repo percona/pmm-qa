@@ -4,8 +4,19 @@ import { ServiceType } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 import { azureCredentials, azureDatabases } from '@testdata/remoteInstances';
 
-const [azureMysql, azurePostgresql] = azureDatabases;
-const azureNodeNames = azureDatabases.map(({ serviceName }) => serviceName);
+const azureServices = (
+  [
+    [azureDatabases[0], 'azure-mysql-t744', ServiceType.mysql],
+    [azureDatabases[1], 'azure-postgresql-t744', ServiceType.postgresql],
+  ] as const
+).map(([database, serviceName, serviceType]) => ({
+  ...database,
+  environment: `${serviceName} environment`,
+  serviceName,
+  serviceType,
+}));
+const [azureMysql] = azureServices;
+const azureNodeNames = azureServices.map(({ serviceName }) => serviceName);
 
 pmmTest.describe.configure({ mode: 'default' });
 
@@ -22,10 +33,7 @@ pmmTest.afterAll(async ({ api }) => {
   await api.settingsApi.changeSettings({ enable_azurediscover: false });
 });
 
-for (const [database, serviceType] of [
-  [azureMysql, ServiceType.mysql],
-  [azurePostgresql, ServiceType.postgresql],
-] as const) {
+for (const database of azureServices) {
   pmmTest(
     `PMM-T744 + PMM-T746 + PMM-T748 - Verify adding monitoring for Azure @instances | ${database.serviceName}`,
     async ({ addInstancePage, api, page, servicesPage }) => {
@@ -40,7 +48,7 @@ for (const [database, serviceType] of [
         timeout: Timeouts.THIRTY_SECONDS,
       });
       await api.inventoryApi.getServiceDetailsByRegexAndParameters(`^${database.serviceName}$`, {
-        service_type: serviceType,
+        service_type: database.serviceType,
       });
       await expect
         .poll(() => api.inventoryApi.verifyAgentsAreRunning(database.serviceName), {
@@ -58,7 +66,7 @@ for (const metric of ['azure_memory_percent_average', 'mysql_global_status_max_u
     async ({ api }) => {
       const { service_id } = await api.inventoryApi.getServiceDetailsByRegexAndParameters(
         `^${azureMysql.serviceName}$`,
-        { service_type: ServiceType.mysql },
+        { service_type: azureMysql.serviceType },
       );
 
       await api.grafanaApi.waitForMetric(

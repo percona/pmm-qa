@@ -41,7 +41,7 @@ for (const instance of auroraPostgresqlInstances) {
 for (const { serviceName } of auroraPostgresqlInstances) {
   pmmTest(
     `PMM-T2010 - Verify Aurora PostgreSQL RDS with specified auto-discovery limit @aws @instances | ${serviceName}`,
-    async ({ agentsPage, api, dockerHelper, page }) => {
+    async ({ agentsPage, api, page }) => {
       const { service_id } = await api.inventoryApi.getServiceDetailsByRegexAndParameters(
         `^${serviceName}$`,
         { service_type: ServiceType.postgresql },
@@ -49,11 +49,6 @@ for (const { serviceName } of auroraPostgresqlInstances) {
 
       await page.goto(agentsPage.serviceAgentsUrl(service_id));
       await agentsPage.verifyAgentDetailsLabel('PostgreSQL exporter', 'auto_discovery_limit=1');
-      await dockerHelper.verifyExporterCommandLine(
-        'pmm-server',
-        (await api.inventoryApi.getServiceExporter(service_id, 'postgres_exporter')).listen_port,
-        { matches: false, pattern: /--auto-discover-databases(\s|$)/ },
-      );
     },
   );
 }

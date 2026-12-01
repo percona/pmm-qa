@@ -43,6 +43,16 @@ for (const instance of rdsPostgresqlInstances) {
 
       await page.goto(agentsPage.serviceAgentsUrl(service_id));
       await agentsPage.verifyAgentDetailsLabel('PostgreSQL exporter', 'auto_discovery_limit=1');
+      await expect
+        .poll(
+          async () =>
+            (await api.inventoryApi.getServiceExporter(service_id, 'postgres_exporter')).listen_port,
+          {
+            message: `postgres_exporter of ${instance.serviceName} has a listen port`,
+            timeout: Timeouts.ONE_MINUTE,
+          },
+        )
+        .toBeGreaterThan(0);
       await dockerHelper.verifyExporterCommandLine(
         'pmm-server',
         (await api.inventoryApi.getServiceExporter(service_id, 'postgres_exporter')).listen_port,
