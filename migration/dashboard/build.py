@@ -236,6 +236,11 @@ def main():
         'files': rows,
         'jobs': jobs,
     }
+    # Complete once every row is closed and merged and main has no CodeceptJS test left: the last merge
+    # date, and the highest PR merged that day, mark the end.
+    if rows and not remaining and all(r['status'] in ('done', 'retired') and r['merged'] for r in rows):
+        out['completed_at'] = max(r['merged'] for r in rows)
+        out['final_pr'] = max((n for r in rows if r['merged'] == out['completed_at'] for n in r['prs']), default=None)
     with open(a.out, 'w', encoding='utf-8') as f:
         json.dump(out, f, separators=(',', ':'), ensure_ascii=False)
     print(f"{a.out}: {len(rows)} test files, {len(jobs)} jobs, {len(remaining)} CodeceptJS tests left")

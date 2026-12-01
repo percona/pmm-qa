@@ -1,8 +1,9 @@
 # CodeceptJS -> Playwright Migration Tracker
 
-One row per CodeceptJS source test (98 unique files). The daily automation takes the top row whose
-status is `pending`, migrates it per `.claude/skills/codeceptjs-migration/SKILL.md`, live-verifies
-it, and updates the row.
+One row per CodeceptJS source test (98 unique files). The migration is complete: on 2026-12-01
+percona/pmm-qa#1865 retired the last three sources, and every row is closed, 77 `done` and 21
+`retired`. No row is `pending`, so the daily automation, which took the top `pending` row, migrated
+it per `.claude/skills/codeceptjs-migration/SKILL.md` and updated the row, has nothing left to select.
 
 ## How to use this tracker (automation contract)
 

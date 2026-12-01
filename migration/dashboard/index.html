@@ -67,6 +67,12 @@
   .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 16px 18px; min-width: 0; }
   .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 
+  .complete { display: flex; align-items: center; gap: 16px; margin-bottom: 4px; padding: 18px 20px; border: 1px solid color-mix(in srgb, var(--pass) 35%, var(--line)); border-radius: 12px; background: var(--pass-bg); box-shadow: var(--shadow); }
+  .complete[hidden] { display: none; }
+  .complete .mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--pass); color: var(--surface); }
+  .complete h2 { font-size: 18px; letter-spacing: -.01em; }
+  .complete p { margin: 2px 0 0; color: var(--ink-2); }
+
   .kpi .label { color: var(--ink-2); font-size: 13px; }
   .kpi .value { font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; margin-top: 2px; }
   .kpi .value small { font-size: 15px; color: var(--ink-3); font-weight: 500; }
@@ -168,7 +174,9 @@
 </div></header>
 <main class="wrap">
   <h1>CodeceptJS → Playwright migration</h1>
-  <p class="lede">Each CodeceptJS test file in the <code>CodeceptJS-migration</code> tracker, and the nightly jobs that still run CodeceptJS. <span class="meta" id="meta"></span></p>
+  <p class="lede"><span id="ledeText">Each CodeceptJS test file in the <code>CodeceptJS-migration</code> tracker, and the nightly jobs that still run CodeceptJS.</span> <span class="meta" id="meta"></span></p>
+
+  <section class="complete" id="complete" hidden></section>
 
   <div class="grid g4" id="kpis"></div>
 
@@ -178,7 +186,7 @@
       <svg id="pace" role="img"></svg>
     </section>
     <section class="panel">
-      <div class="ph"><h2>Recently migrated</h2><span class="meta">by merge date</span></div>
+      <div class="ph"><h2 id="recentHead">Recently migrated</h2><span class="meta">by merge date</span></div>
       <ul class="recent" id="recent"></ul>
     </section>
   </div>
@@ -188,8 +196,10 @@
       <div class="ph"><h2>Test files by status</h2></div>
       <div class="bar" id="statusBar" role="img"></div>
       <div class="legend" id="statusLegend"></div>
-      <div class="ph" style="margin:20px 0 6px"><h2>Next in the queue</h2><span class="meta">the routine takes them top down</span></div>
-      <ul class="recent" id="nextUp"></ul>
+      <div id="nextWrap">
+        <div class="ph" style="margin:20px 0 6px"><h2 id="nextHead">Next in the queue</h2><span class="meta" id="nextNote">the routine takes them top down</span></div>
+        <ul class="recent" id="nextUp"></ul>
+      </div>
     </section>
     <section class="panel">
       <div class="ph"><h2>By environment bucket</h2><span class="meta">migrated / total</span></div>
@@ -262,14 +272,31 @@ function render(d) {
   const scope = files.filter((f) => f.status !== 'retired').length;
   const done = count('done');
   const ccJobs = d.jobs.filter((j) => (j.codecept_tests ?? 0) > 0);
+  const complete = Boolean(d.completed_at);
+  const finalPr = d.final_pr ? `<a href="${REPO}/pull/${d.final_pr}" target="_blank" rel="noopener">percona/pmm-qa#${d.final_pr}</a>` : '';
   $('meta').textContent = `Data from ${d.generated_at.replace('T', ' ').replace(':00Z', ' UTC').replace(/:\d\dZ$/, ' UTC')}: main ${d.sources.main}, tracker ${d.sources.tracker}.`;
 
-  $('kpis').innerHTML = [
+  if (complete) {
+    const date = new Date(`${d.completed_at}T00:00:00Z`).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    $('ledeText').innerHTML = 'Each CodeceptJS test file in the <code>CodeceptJS-migration</code> tracker, and the nightly jobs that ran CodeceptJS.';
+    $('complete').innerHTML = `<span class="mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <div><h2>Migration complete</h2><p>Completed <time datetime="${esc(d.completed_at)}">${date}</time>. All ${files.length} CodeceptJS test files are closed: ${done} migrated to Playwright and ${count('retired')} retired. No CodeceptJS test is left on main.${finalPr ? ` Final PR: ${finalPr}.` : ''}</p></div>`;
+    $('complete').hidden = false;
+  }
+
+  const prs = new Set(files.flatMap((f) => f.prs));
+  const firstOpened = files.map((f) => f.opened).filter(Boolean).sort()[0];
+  $('kpis').innerHTML = (complete ? [
+    ['Test files migrated', `${done}<small> / ${scope}</small>`, 'every file in scope now runs on Playwright'],
+    ['Test files retired', count('retired'), 'obsolete coverage, closed without a port'],
+    ['Pull requests', prs.size, firstOpened ? `from ${firstOpened} to ${d.completed_at}` : ''],
+    ['CodeceptJS tests on main', d.codecept_remaining.tests, `none selected by the ${d.jobs.length} nightly jobs`],
+  ] : [
     ['Test files migrated', `${done}<small> / ${scope}</small>`, `${Math.round((100 * done) / scope)}% of the files still in scope`],
     ['Test files left', count('pending') + count('in-progress') + count('blocked-infra'), `${count('pending') + count('in-progress')} in the queue, ${count('blocked-infra')} blocked on infra`],
     ['CodeceptJS tests left', d.codecept_remaining.tests, `in ${d.codecept_remaining.files} test files`],
     ['Nightly jobs on CodeceptJS', `${ccJobs.length}<small> / ${d.jobs.length}</small>`, 'jobs whose grep still selects a CodeceptJS test'],
-  ].map(([l, v, s]) => `<div class="panel kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(s)}</div></div>`).join('');
+  ]).map(([l, v, s]) => `<div class="panel kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(s)}</div></div>`).join('');
 
   const bar = $('statusBar');
   bar.setAttribute('aria-label', STATUS.map(([k, l]) => `${l} ${count(k)}`).join(', '));
@@ -282,7 +309,7 @@ function render(d) {
     hoverable(seg, `<b>${l}</b>: ${count(k)} test files (${Math.round((100 * count(k)) / files.length)}%)`);
     bar.append(seg);
   }
-  $('statusLegend').innerHTML = STATUS.map(([k, l, c]) => `<span><span class="sw" style="background:var(${c})"></span>${l} <b>${count(k)}</b></span>`).join('');
+  $('statusLegend').innerHTML = STATUS.filter(([k]) => !complete || count(k)).map(([k, l, c]) => `<span><span class="sw" style="background:var(${c})"></span>${l} <b>${count(k)}</b></span>`).join('');
 
   const envOf = {};
   for (const f of files) envOf[f.bucket] ??= f.env;
@@ -312,29 +339,35 @@ function render(d) {
     $('buckets').append(name, bb, n);
   }
 
+  if (complete) $('recentHead').textContent = 'Last migrated';
   const migrated = files.filter((f) => f.status === 'done' && f.merged).sort((a, b) => b.merged.localeCompare(a.merged) || b.row - a.row);
   $('recent').innerHTML = migrated.slice(0, 8).map((f) => `<li><button type="button" data-row="${f.row}"><span class="d">${f.merged}</span><span class="s mono" title="${esc(f.source)}">${esc(f.source.split('/').pop())}</span><span class="p">${f.prs.map((n) => '#' + n).join(' ')}</span></button></li>`).join('')
     || '<li class="empty">Nothing merged yet.</li>';
   $('recent').addEventListener('click', (e) => { const b = e.target.closest('button[data-row]'); if (b) showFile(byRow[b.dataset.row], d.jobs); });
 
-  const queue = files.filter((f) => f.status === 'pending' || f.status === 'in-progress');
-  $('nextUp').innerHTML = queue.slice(0, 5).map((f) => `<li><button type="button" data-row="${f.row}"><span class="d">#${f.row} · ${f.bucket}</span><span class="s mono" title="${esc(f.source)}">${esc(f.source.split('/').pop())}</span><span class="p">${f.status === 'in-progress' ? badge('in-progress', 'in progress') : esc(f.env)}</span></button></li>`).join('')
+  const queue = complete ? files.filter((f) => f.prs.includes(d.final_pr)) : files.filter((f) => f.status === 'pending' || f.status === 'in-progress');
+  if (complete) {
+    $('nextHead').textContent = 'Closed by the final PR';
+    $('nextNote').innerHTML = `${finalPr} · merged ${esc(d.completed_at)}`;
+    $('nextWrap').hidden = !queue.length;
+  }
+  $('nextUp').innerHTML = queue.slice(0, 5).map((f) => `<li><button type="button" data-row="${f.row}"><span class="d">#${f.row} · ${f.bucket}</span><span class="s mono" title="${esc(f.source)}">${esc(f.source.split('/').pop())}</span><span class="p">${complete ? badge(f.status, f.status) : f.status === 'in-progress' ? badge('in-progress', 'in progress') : esc(f.env)}</span></button></li>`).join('')
     || '<li class="empty">The queue is empty.</li>';
   $('nextUp').addEventListener('click', (e) => { const b = e.target.closest('button[data-row]'); if (b) showFile(byRow[b.dataset.row]); });
 
-  drawPace(migrated);
+  drawPace(migrated, complete ? Date.parse(d.completed_at) : null);
   renderJobs(d.jobs, byRow);
   renderFiles(files, d.jobs);
 }
 
-function drawPace(migrated) {
+function drawPace(migrated, end) {
   const svg = $('pace');
   const pts = [...migrated].sort((a, b) => a.merged.localeCompare(b.merged)).map((f, i) => ({ t: Date.parse(f.merged), n: i + 1, f }));
   if (!pts.length) { svg.outerHTML = '<p class="empty">No merged migrations yet.</p>'; return; }
   const week = pts.filter((p) => p.t >= Date.now() - 7 * 864e5).length;
-  $('paceNote').textContent = `${week} in the last 7 days`;
+  $('paceNote').textContent = end ? `${pts.length} files, ${pts[0].f.merged} to ${pts.at(-1).f.merged}` : `${week} in the last 7 days`;
   const W = svg.clientWidth || 640, H = 180, L = 30, R = 8, T = 8, B = 22;
-  const t0 = pts[0].t, t1 = Math.max(pts.at(-1).t, Date.now());
+  const t0 = pts[0].t, t1 = Math.max(pts.at(-1).t, end ?? Date.now());
   const x = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (W - L - R);
   const ymax = Math.ceil(pts.at(-1).n / 10) * 10;
   const y = (n) => T + (1 - n / ymax) * (H - T - B);
@@ -365,8 +398,9 @@ function drawPace(migrated) {
 const jobState = (j) => (j.framework === 'other' ? 'other' : (j.codecept_tests ?? 0) > 0 ? 'codecept' : 'migrated');
 
 function renderJobs(jobs, byRow) {
-  const filters = [['all', 'All'], ['codecept', 'Still on CodeceptJS'], ['migrated', 'Playwright only'], ['other', 'No UI tests']];
-  let current = 'codecept';
+  const filters = [['all', 'All'], ['codecept', 'Still on CodeceptJS'], ['migrated', 'Playwright only'], ['other', 'No UI tests']]
+    .filter(([k]) => k === 'all' || jobs.some((j) => jobState(j) === k));
+  let current = filters.some(([k]) => k === 'codecept') ? 'codecept' : 'all';
   const fEl = $('jobFilters');
   fEl.innerHTML = filters.map(([k, l]) => `<button class="chip" type="button" data-k="${k}" aria-pressed="${k === current}">${l}<span class="c">${k === 'all' ? jobs.length : jobs.filter((j) => jobState(j) === k).length}</span></button>`).join('');
   const draw = () => {
@@ -425,10 +459,10 @@ function showFile(f) {
 }
 
 function renderFiles(files) {
-  const tabs = [['pending', 'Queue'], ['done', 'Migrated'], ['blocked-infra', 'Blocked'], ['retired', 'Retired'], ['all', 'All']];
-  let tab = 'pending', page = 0;
-  const tEl = $('fileTabs');
   const n = (k) => (k === 'all' ? files.length : k === 'pending' ? files.filter((f) => f.status === 'pending' || f.status === 'in-progress').length : files.filter((f) => f.status === k).length);
+  const tabs = [['pending', 'Queue'], ['done', 'Migrated'], ['blocked-infra', 'Blocked'], ['retired', 'Retired'], ['all', 'All']].filter(([k]) => n(k));
+  let tab = tabs[0][0], page = 0;
+  const tEl = $('fileTabs');
   tEl.innerHTML = tabs.map(([k, l]) => `<button class="chip" role="tab" type="button" data-k="${k}" aria-selected="${k === tab}">${l}<span class="c">${n(k)}</span></button>`).join('');
   const draw = () => {
     const q = $('fileSearch').value.trim().toLowerCase();
