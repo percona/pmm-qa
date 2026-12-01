@@ -9,9 +9,9 @@
 # -- happens here, polling for readiness instead of sleeping 60 s per step.
 #
 # SETUP_TYPE pss/psa is the replica set (COMPOSE_PROFILES=extra adds a second
-# one, rs201-rs203); 'shards' and 'sharding' are the sharded cluster.
-# MONGOT=true runs Percona Search for MongoDB beside rs101-rs103.
+# one, rs201-rs203); 'shards' and 'sharding' are the sharded cluster; 'standalone_no_pbm'
 # is one mongod in its own container, with no replica set and no PBM.
+# MONGOT=true runs Percona Search for MongoDB beside rs101-rs103.
 # QUERY_SOURCE=mongolog makes every mongod and mongos log to a file for QAN to read.
 setup_psmdb() {
   local version ol client setup_type profile gssapi minio mongot mongot_version storage query_source external_pbm tarball='' suffix

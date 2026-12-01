@@ -5,18 +5,7 @@ import { Timeouts } from '@helpers/timeouts';
 
 export default class LeftNavigation extends BasePage {
   mongoHaMenu = ['Cluster', 'ReplSet', 'Router'];
-  mongoMenu = [
-    'Overview',
-    'Summary',
-    'High availability',
-    'Backup status',
-    'Collections',
-    'Unused indexes',
-    'Oplog',
-    'Search health',
-    'Search details',
-    'Other dashboards',
-  ];
+  mongoSearchMenu = ['Search health', 'Search details'];
   builders = {
     selectedTimeZone: (timeZone: string): Locator =>
       this.grafanaIframe().getByRole('region', { name: 'Time zone selection' }).getByText(timeZone),
