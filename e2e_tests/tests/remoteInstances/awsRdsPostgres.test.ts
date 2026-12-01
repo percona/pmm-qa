@@ -28,8 +28,7 @@ for (const instance of rdsPostgresqlInstances) {
       await addInstancePage.fillRdsInstanceForm(instance);
 
       await pmmTest.step('Add the instance with auto-discovery limit 1', async () => {
-        await addInstancePage.builders.radioLabel('Custom').click();
-        await addInstancePage.inputs.autoDiscoveryLimit.fill('1');
+        await addInstancePage.setAutoDiscoveryLimit('1');
         await addInstancePage.buttons.skipTlsVerify.check({ timeout: Timeouts.THIRTY_SECONDS });
         expect((await addInstancePage.addService()).status()).toEqual(200);
         await expect(servicesPage.builders.serviceRow(instance.serviceName)).toBeVisible({
@@ -44,6 +43,16 @@ for (const instance of rdsPostgresqlInstances) {
 
       await page.goto(agentsPage.serviceAgentsUrl(service_id));
       await agentsPage.verifyAgentDetailsLabel('PostgreSQL exporter', 'auto_discovery_limit=1');
+      await expect
+        .poll(
+          async () =>
+            (await api.inventoryApi.getServiceExporter(service_id, 'postgres_exporter')).listen_port,
+          {
+            message: `postgres_exporter of ${instance.serviceName} has a listen port`,
+            timeout: Timeouts.ONE_MINUTE,
+          },
+        )
+        .toBeGreaterThan(0);
       await dockerHelper.verifyExporterCommandLine(
         'pmm-server',
         (await api.inventoryApi.getServiceExporter(service_id, 'postgres_exporter')).listen_port,

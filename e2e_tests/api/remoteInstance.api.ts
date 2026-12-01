@@ -60,6 +60,7 @@ interface RemoteInstanceBody {
     node_name: string;
     node_type: 'NODE_TYPE_REMOTE_NODE';
   };
+  node_name?: string;
   metrics_mode?: number;
   tls?: boolean;
   tls_certificate_file_password?: string;
