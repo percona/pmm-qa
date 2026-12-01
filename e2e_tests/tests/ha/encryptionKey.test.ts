@@ -18,12 +18,21 @@ const verifyMysqlConnected = async (api: Api, serviceName: string, since: number
       agents.find(({ agent_type }) => agent_type === 'mysqld_exporter')?.status,
       'The MySQL exporter must be Running',
     ).toEqual(AgentStatus.running);
+
+    // Without nocache, vmselect serves a cached timestamp() that stops moving.
+    const [latest] = await api.prometheusApi.instantQuery(
+      `max(timestamp(mysql_up{service_name="${serviceName}"}))`,
+      { nocache: '1' },
+    );
+    const values = await api.prometheusApi.instantQuery(`mysql_up{service_name="${serviceName}"}`, {
+      nocache: '1',
+    });
+
+    expect(Number(latest?.value[1]), 'mysql_up must be scraped again').toBeGreaterThan(since);
     expect(
-      await api.prometheusApi.instantQueryValue(
-        `max(timestamp(mysql_up{service_name="${serviceName}"} == 1))`,
-      ),
-      'The exporter must log in to MySQL with the stored password again',
-    ).toBeGreaterThan(since);
+      values.map((sample) => sample.value[1]),
+      'The exporter must log in to MySQL with the stored password',
+    ).toEqual(values.map(() => '1'));
   }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.FIVE_MINUTES });
 };
 
