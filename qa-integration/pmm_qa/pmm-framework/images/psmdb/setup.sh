@@ -199,7 +199,9 @@ psmdb_external_pbm() {
     must docker exec "$name" systemctl enable --now "pbm-agent@$node"
   done
   retry 60 'the PBM storage configuration' docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm config --file /etc/pbm/minio.yaml >/dev/null
-  must docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm config --set pitr.enabled=true --set pitr.oplogSpanMin=1 >/dev/null
+  # --file starts a storage resync without waiting for it, and PBM refuses any config change while one runs.
+  retry_on 'another operation in progress' 60 'the PBM PITR configuration' \
+    docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm config --set pitr.enabled=true --set pitr.oplogSpanMin=1 >/dev/null
   must docker exec "$name" sh -c "printf '%s\n' 'PBM_MONGODB_URI=$uri' '*/15 * * * * root /usr/bin/pbm backup --type=logical >>/var/log/pbm-external-backup.log 2>&1' >/etc/cron.d/pbm-external-backup"
   must docker exec "$name" systemctl enable --now crond
   # Until every agent passes its storage check PBM nominates no node for it, and a backup started now stalls.
@@ -208,17 +210,18 @@ psmdb_external_pbm() {
   retry 60 'the first backup' docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm backup --type=logical --wait >/dev/null
 }
 
-# Install PMM Client and run pmm-agent under systemd, logging to
+# Install PMM Client and run pmm-agent under systemd as root, logging to
 # /var/log/pmm-agent.log with the Kerberos keytab.
 psmdb_client() {
   install_pmm_client "$1" "$client" "$tarball"
-  # The log and keytab go in a drop-in: a package upgrade replaces the unit itself.
+  # The user, log and keytab go in a drop-in: a package upgrade replaces the unit itself.
+  # Root, as in the other setups: the unit's own pmm-agent user exists only where a package created it.
   # shellcheck disable=SC2016 # expanded by the container's shell
   must docker exec "$1" sh -ceu '
     unit=/usr/lib/systemd/system/pmm-agent.service
     [ -f $unit ] || install -D -m 0644 "$(find /tmp/pmm-client -name pmm-agent.service -print -quit)" $unit
     mkdir -p /etc/systemd/system/pmm-agent.service.d
-    printf "%s\n" "[Service]" "StandardError=file:/var/log/pmm-agent.log" \
+    printf "%s\n" "[Service]" "User=root" "Group=root" "StandardError=file:/var/log/pmm-agent.log" \
       "Environment=\"KRB5_CLIENT_KTNAME=/keytabs/mongodb.keytab\"" >/etc/systemd/system/pmm-agent.service.d/pmm-qa.conf
     ln -sf /usr/local/percona/pmm/bin/pmm-agent /usr/sbin/pmm-agent
     ln -sf /usr/local/percona/pmm/bin/pmm-admin /usr/sbin/pmm-admin

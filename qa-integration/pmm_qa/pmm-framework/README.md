@@ -2,7 +2,7 @@
 
 `pmm-framework` provisions databases on prebaked Docker images, installs PMM
 Client in them and registers them with a PMM Server, so CI jobs and local runs
-get the containers and services the CLI, E2E and CodeceptJS tests expect.
+get the containers and services the CLI and E2E tests expect.
 
 > **Changing the code?** See [ARCHITECTURE.md](ARCHITECTURE.md).
 

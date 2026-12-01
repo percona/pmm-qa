@@ -30,12 +30,13 @@ export interface RemoteUpgradeInstance {
 
 export interface QanRemoteInstance {
   cluster: string;
+  database?: string;
   environment: string;
   host: string;
   password: string;
   port?: string;
   serviceName: string;
-  type: 'mongodb' | 'mysql';
+  type: 'mongodb' | 'mysql' | 'postgresql';
   username: string;
 }
 
@@ -45,6 +46,7 @@ interface RemoteInstanceBody {
   pmm_agent_id?: string;
   port?: string;
   cluster?: string;
+  database?: string;
   environment?: string;
   group?: string;
   listen_port?: string;
@@ -58,6 +60,7 @@ interface RemoteInstanceBody {
     node_name: string;
     node_type: 'NODE_TYPE_REMOTE_NODE';
   };
+  node_name?: string;
   metrics_mode?: number;
   tls?: boolean;
   tls_certificate_file_password?: string;
@@ -129,16 +132,20 @@ export default class RemoteInstanceApi {
       environment: instance.environment,
       password: instance.password,
       pmm_agent_id: 'pmm-server',
-      port: instance.port ?? '27017',
+      port: instance.port ?? (instance.type === 'postgresql' ? '5432' : '27017'),
       service_name: instance.serviceName,
       tls_skip_verify: true,
       username: instance.username,
     };
 
     await this.addRemoteInstance(
-      instance.type === 'mysql'
-        ? { mysql: { ...body, qan_mysql_perfschema: true } }
-        : { mongodb: { ...body, qan_mongodb_profiler: true } },
+      {
+        mongodb: { mongodb: { ...body, qan_mongodb_profiler: true } },
+        mysql: { mysql: { ...body, qan_mysql_perfschema: true } },
+        postgresql: {
+          postgresql: { ...body, database: instance.database, qan_postgresql_pgstatmonitor_agent: true },
+        },
+      }[instance.type],
     );
   };
 }

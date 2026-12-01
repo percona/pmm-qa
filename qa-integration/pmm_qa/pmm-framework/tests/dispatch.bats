@@ -468,6 +468,7 @@ stub_prebaked_docker() {
   grep -Fq 'getSiblingDB("$external").createUser({ user: "pmm@PERCONATEST.COM"' "$DOCKER_CALLS"
   [[ $(grep -c '^exec rs10[123] systemctl restart pbm-agent$' "$DOCKER_CALLS") -eq 3 ]]
   [[ $(grep -c '>/etc/systemd/system/pmm-agent.service.d/pmm-qa.conf' "$DOCKER_CALLS") -eq 3 ]]
+  [[ $(grep -c '"\[Service\]" "User=root" "Group=root" ' "$DOCKER_CALLS") -eq 3 ]]
   grep -q '^exec rs101 pbm config --file /etc/pbm/minio.yaml$' "$DOCKER_CALLS"
   [[ $(grep -c 'tr -d - </proc/sys/kernel/random/uuid >/etc/machine-id' "$DOCKER_CALLS") -eq 3 ]]
   grep -Eq '^exec -e PMM_AGENT_SETUP_NODE_ADDRESS=rs102 -e PMM_AGENT_SETUP_NODE_NAME=rs102\._[0-9]+ rs102 pmm-agent setup --config-file=/usr/local/percona/pmm/config/pmm-agent.yaml$' "$DOCKER_CALLS"
@@ -783,6 +784,31 @@ recorded_config_dir() {
   grep -Fq 'PBM_MONGODB_URI=mongodb://pbm:pbmpass@rs101:27017,rs102:27017/?replicaSet=rs pbm-external pbm backup' "$DOCKER_CALLS"
 }
 
+@test "the external PBM PITR setting retries while the storage resync runs and stops on any other error" {
+  local calls=$BATS_TEST_TMPDIR/pitr.calls message
+  # shellcheck disable=SC2329,SC2317
+  docker() {
+    [[ $* == *'pbm config --set pitr.enabled=true'* ]] || return 0
+    printf 'x\n' >>"$calls"
+    if (( $(wc -l <"$calls") == 1 )); then
+      printf '%s\n' "$message" >&2
+      return 1
+    fi
+  }
+
+  : >"$calls"
+  message='Error: another operation in progress, Resync storage/6b0daed468b33e5ff2306319 [rs/rs102:27017]'
+  run psmdb_external_pbm 'mongodb://pbm:pbmpass@rs101:27017/?replicaSet=rs' rs101
+  [[ $status -eq 0 ]]
+  [[ $(wc -l <"$calls") -eq 2 ]]
+
+  : >"$calls"
+  message='Error: connect to mongodb: server selection error'
+  run psmdb_external_pbm 'mongodb://pbm:pbmpass@rs101:27017/?replicaSet=rs' rs101
+  [[ $status -ne 0 ]]
+  [[ $(wc -l <"$calls") -eq 1 ]]
+}
+
 @test "the external PBM install retries a dnf metadata lock error and stops on any other" {
   local calls=$BATS_TEST_TMPDIR/install.calls message
   # shellcheck disable=SC2329,SC2317
@@ -927,6 +953,29 @@ SPECS
   grep -q -- '^exec valkey-replica-5 pmm-admin add valkey --service-name=valkey-replica-5-svc --cluster=valkey-native-cluster --custom-labels=role=replica --environment=valkey-test --username=default --password=VKvl41568AsE --host=valkey-replica-5 --port=6379$' "$DOCKER_CALLS"
 }
 
+@test "Valkey waits for a container's systemd bus before starting the valkey unit" {
+  stub_prebaked_docker
+  eval "stubbed_$(declare -f docker)"
+  # shellcheck disable=SC2329,SC2317
+  sleep() { :; }
+  # shellcheck disable=SC2329,SC2317
+  docker() {
+    if [[ $1 == exec && $* == *'systemctl enable -q --now valkey'* && ! -e $BATS_TEST_TMPDIR/bus.$2 ]]; then
+      : >"$BATS_TEST_TMPDIR/bus.$2"
+      printf '%s\n' "$*" >>"$DOCKER_CALLS"
+      echo 'Failed to connect to bus: No such file or directory' >&2
+      return 1
+    fi
+    stubbed_docker "$@"
+  }
+  parse_database_spec 'valkey=7'
+  run dispatch_setup
+
+  [[ $status -eq 0 ]]
+  [[ $(find "$BATS_TEST_TMPDIR" -maxdepth 1 -name 'bus.valkey-*' | wc -l) -eq 6 ]]
+  [[ $(grep -c 'systemctl enable -q --now valkey' "$DOCKER_CALLS") -eq 12 ]]
+}
+
 @test "Valkey skips encryption on a client older than 3.7 and reports every node" {
   stub_prebaked_docker
   parse_database_spec 'valkey=7,ENCRYPTED_CLIENT_CONFIG=true,CLIENT_VERSION=3.6.0'
@@ -967,11 +1016,12 @@ SPECS
   grep -q '^cp mysql_ssl_8.4:/var/lib/mysql/client-key.pem .*/pmm_qa/tls-ssl-setup/mysql/8.4/client-key.pem$' "$DOCKER_CALLS"
 }
 
-@test "SSL PDPGSQL makes its own certificates, registers over TLS and copies the client certificates out" {
+@test "SSL PDPGSQL makes its own certificates, requires SSL, registers over TLS and copies the client certificates out" {
   stub_prebaked_docker
   parse_database_spec 'ssl_pdpgsql=16'
   dispatch_setup
 
+  grep -Pzq "sed -i -E '/\^host\[\[:space:\]\]/d' /var/lib/pgsql/16/data/pg_hba\.conf\n\s*service postgresql start" "$DOCKER_CALLS"
   grep -q '^network create pdpgsql_pgsm_ssl_16_network$' "$DOCKER_CALLS"
   grep -q -- '^run --detach --name pdpgsql_pgsm_ssl_16 .*--network pdpgsql_pgsm_ssl_16_network --cgroupns=host .* pmm-qa/ssl-pdpgsql:16$' "$DOCKER_CALLS"
   grep -q 'cp -a /artifacts/certificates/. /var/lib/pgsql/16/data/' "$DOCKER_CALLS"
