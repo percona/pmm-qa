@@ -417,6 +417,26 @@ if [ "$PLATFORM" = "openshift" ]; then
     PLATFORM_SET+=(--set nodeExporter.mode=openshift --set prometheus-node-exporter.enabled=false)
 fi
 
+# Chart values, not a kubectl patch: with no haproxy value Helm 4 drops the chart's
+# containerPorts nulls, and a patched LoadBalancer also publishes 80 and the
+# unauthenticated stats port 1024 (PMM-15781). render_argocd_pmm_app sets the same
+# values. Placed before EXTRA_SET so --set still wins.
+HAPROXY_SET=()
+if [ "$EXTERNAL_ACCESS" = "true" ]; then
+    case "$PLATFORM" in
+        eks)
+            HAPROXY_SET+=(
+                --set haproxy.service.type=LoadBalancer
+                --set-string 'haproxy.service.annotations.service\.beta\.kubernetes\.io/aws-load-balancer-type=nlb'
+                --set-string 'haproxy.service.annotations.service\.beta\.kubernetes\.io/aws-load-balancer-scheme=internet-facing'
+            )
+            ;;
+        lke)
+            HAPROXY_SET+=(--set haproxy.service.type=LoadBalancer)
+            ;;
+    esac
+fi
+
 # Argo CD parameters are plain name/value pairs; a value that must stay a string
 # (--set-string, and the image tags, which can look numeric) gets forceString.
 yaml_quote() {
@@ -1387,6 +1407,7 @@ else
         --set "image.tag=${IMAGE##*:}" \
         --set-string pmmEnv.PMM_DEV_TELEMETRY_DISABLE_SEND=1 \
         ${PMM_CHART_ARGS[@]+"${PMM_CHART_ARGS[@]}"} ${PLATFORM_SET[@]+"${PLATFORM_SET[@]}"} \
+        ${HAPROXY_SET[@]+"${HAPROXY_SET[@]}"} \
         ${BACKUP_SET[@]+"${BACKUP_SET[@]}"} ${EXTRA_SET[@]+"${EXTRA_SET[@]}"}
 fi
 
@@ -1417,21 +1438,12 @@ PMM_URL=""
 EXTERNAL_HOST=""
 if [ "$EXTERNAL_ACCESS" = "true" ]; then
     case "$PLATFORM" in
+        # The Service is already a LoadBalancer: HAPROXY_SET (helm) or the Argo CD
+        # parameters set it from chart values.
         eks)
-            # Argo CD sets these from chart values, and self-heal would revert a patch.
-            [ "$INSTALL_METHOD" = "argocd" ] || kubectl patch svc "$HAPROXY_SERVICE" -n "$NAMESPACE" --type=merge -p '{
-                "metadata": {
-                    "annotations": {
-                        "service.beta.kubernetes.io/aws-load-balancer-type": "nlb",
-                        "service.beta.kubernetes.io/aws-load-balancer-scheme": "internet-facing"
-                    }
-                },
-                "spec": { "type": "LoadBalancer" }
-            }'
             INGRESS_PATH='{.status.loadBalancer.ingress[0].hostname}'
             ;;
         lke)
-            kubectl patch svc "$HAPROXY_SERVICE" -n "$NAMESPACE" --type=merge -p '{"spec":{"type":"LoadBalancer"}}'
             INGRESS_PATH='{.status.loadBalancer.ingress[0].ip}'
             ;;
         openshift)
