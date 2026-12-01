@@ -95,7 +95,7 @@ jobs:
       CLIENT_VERSION: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       WIZARD_ARGS: ${{ inputs.setup_services || '' }}
       PMM_TEST_FLAG: ${{ inputs.pmm_test_flag || '@settings-fb' }}
-      ADMIN_PASSWORD: 'admin-password'
+      ADMIN_PASSWORD: 'PMM3testuser!'
 
     steps:
       - name: Create status check
@@ -122,16 +122,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y apt-transport-https ca-certificates dirmngr libaio1 libaio-dev libnuma-dev libncurses6 socat sysbench
-          sudo apt-key adv --keyserver hkp://keyserver.ubuntu.com:80 --recv 8919F6BD2B48D754
-          echo "deb https://packages.clickhouse.com/deb stable main" | sudo tee \
-              /etc/apt/sources.list.d/clickhouse.list
           . /etc/os-release
           echo "deb https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/xUbuntu_${VERSION_ID}/ /" | sudo tee \
               /etc/apt/sources.list.d/devel:kubic:libcontainers:stable.list
           curl -L "https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/xUbuntu_${VERSION_ID}/Release.key" | sudo apt-key add -
           sudo apt-get update
-          sudo apt-get install -y clickhouse-client podman
-          sudo curl -s https://raw.githubusercontent.com/datacharmer/dbdeployer/master/scripts/dbdeployer-install.sh | bash
+          sudo apt-get install -y podman
           ls -la
           pushd ./pmm-qa
           wget https://raw.githubusercontent.com/Percona-QA/percona-qa/master/get_download_link.sh
@@ -140,7 +136,6 @@ jobs:
           sudo sysctl net.ipv4.ip_unprivileged_port_start=80
 
       - name: Setup PMM3-Server
-        working-directory: ./pmm-qa/codeceptjs-e2e
         # yamllint disable rule:line-length
         # ExecStart below is a systemd unit line inside a heredoc, not
         # shell; systemd owns its own continuation syntax.
@@ -213,7 +208,6 @@ jobs:
           # Deliberately unexpanded: the inner bash -c does the expanding, and
           # curl's %{http_code} must reach curl literally.
           timeout 100 bash -c 'while [[ "$(curl -s -o /dev/null -w "%{http_code}" --user "admin:${ADMIN_PASSWORD}" http://127.0.0.1/v1/server/readyz)" != "200" ]]; do sleep 5; done'
-          # bash -x testdata/db_setup.sh
 
         # yamllint enable rule:line-length
       - name: Print Podman logs on failure

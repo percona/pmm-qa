@@ -21,10 +21,13 @@ export default class HomeDashboard extends BasePage implements DashboardInterfac
         .getByTestId('data-testid Panel header Monitored DB Services')
         .getByTestId('data-testid panel content')
         .locator('span'),
+      monitoredServicesPanel: this.grafanaIframe().getByTestId(
+        'data-testid Panel header Monitored DB Services',
+      ),
     };
   }
 
-  metrics = (): GrafanaPanel[] => [{ name: `Failed advisors`, type: 'text' }];
+  metrics = (): GrafanaPanel[] => [{ name: 'Monitored DB Services', type: 'stat' }];
 
   metricsWithData = () => this.metrics().filter((metric) => !this.noDataMetrics.includes(metric.name));
 }

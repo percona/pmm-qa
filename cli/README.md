@@ -42,21 +42,31 @@ Run commands from `cli/`.
 
 - `@arbiter-psmdb`
 - `@client-docker`
+- `@external`
 - `@generic`
 - `@haproxy`
 - `@help-cli`
 - `@mongoDb`
 - `@mysql`
 - `@mysql-conf-file`
+- `@mysql-perfschema-change-agent`
+- `@pbm-arbiter-external`
+- `@pbm-external`
+- `@pbm-metrics-shard`
 - `@pdpgsql`
 - `@percona-server`
 - `@pgsql`
+- `@pgsql-pgss`
 - `@proxysql`
+- `@ps-slowlog-change-agent`
 - `@psmdb`
 - `@server-docker-generic`
 - `@server-only`
 - `@service-removal`
 - `@shard-psmdb`
+- `@ssl-pdpgsql`
+- `@ssl-psmdb`
+- `@standalone-psmdb`
 - `@unregister`
 - `@valkey`
 
@@ -65,6 +75,5 @@ Run commands from `cli/`.
 ## Related Workspaces
 
 - [Playwright E2E Tests](../e2e_tests/README.md) - Playwright web UI and API-assisted E2E tests.
-- [CodeceptJS E2E Tests](../codeceptjs-e2e/README.md) - existing CodeceptJS tests.
 - [Package Tests](../package_tests/README.md) - PMM client package install and upgrade validation.
 - [QA Integration](../qa-integration/README.md) - database and PMM integration environment setup.

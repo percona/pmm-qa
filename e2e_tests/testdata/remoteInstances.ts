@@ -1,4 +1,5 @@
 import { AddRemoteInstance, RemoteUpgradeInstance } from '@api/remoteInstance.api';
+import Credentials from '@helpers/credentials.helper';
 import { services } from '@testdata/externalServices';
 
 const [mysqlService] = services.filter(({ serviceType }) => serviceType === 'mysql');
@@ -70,6 +71,7 @@ export const externalExporter = {
 export const haproxy = { host: 'haproxy_pmm', port: '42100', serviceName: 'haproxy_remote' };
 
 export const rdsMysql57 = {
+  address: process.env.REMOTE_AWS_MYSQL57_HOST ?? '',
   cluster: 'rds57-cluster',
   environment: 'RDS MySQL 5.7',
   password: process.env.REMOTE_AWS_MYSQL_PASSWORD ?? '',
@@ -77,6 +79,42 @@ export const rdsMysql57 = {
   serviceName: 'pmm-qa-rds-mysql-5-7-39',
   username: process.env.REMOTE_AWS_MYSQL_USER ?? '',
 };
+
+export const rdsMysql80 = {
+  address: process.env.REMOTE_AWS_MYSQL80_HOST ?? '',
+  cluster: 'rds80-cluster',
+  environment: 'RDS MySQL 8.0',
+  password: process.env.REMOTE_AWS_MYSQL80_PASSWORD ?? '',
+  replicationSet: 'rds80-replication',
+  serviceName: 'pmm-qa-mysql-8-0-30',
+  username: process.env.REMOTE_AWS_MYSQL80_USER ?? '',
+};
+
+export const rdsMysql84 = {
+  ...new Credentials().rdsMysql84,
+  cluster: 'rds84-cluster',
+  environment: 'RDS MySQL 8.4',
+  replicationSet: 'rds84-replication',
+  serviceName: 'pmm-qa-rds-mysql-8-4',
+};
+
+export const rdsPostgresqlInstances = (
+  [
+    ['14', 'pmm-qa-rds-pgsql-14'],
+    ['15', 'pmm-qa-postgres-15-10'],
+    ['16', 'pmm-qa-pgsql-16'],
+    ['17', 'pmm-qa-rds-pgsql-17-1'],
+  ] as const
+).map(([version, serviceName]) => ({
+  address: process.env[`PMM_QA_RDS_PGSQL${version}_HOST`] ?? '',
+  cluster: `rdsPostgres${version}-cluster`,
+  environment: `RDS Postgres${version}`,
+  password: process.env[`PMM_QA_RDS_PGSQL${version}_PASSWORD`] ?? '',
+  replicationSet: `rdsPostgres${version}-replication`,
+  serviceName,
+  tls: Number(version) >= 16,
+  username: process.env[`PMM_QA_RDS_PGSQL${version}_USER`] ?? '',
+}));
 
 export const azureCredentials = {
   clientId: process.env.AZURE_CLIENT_ID ?? '',
@@ -108,7 +146,7 @@ export const azureDatabases = [
 
 export const auroraInstanceId = 'pmm-qa-aurora3-mysql-instance-1';
 
-export const auroraMysql: AddRemoteInstance = {
+export const auroraMysql = {
   rds: {
     add_node: { node_name: auroraInstanceId, node_type: 'NODE_TYPE_REMOTE_NODE' },
     address: process.env.PMM_QA_AURORA3_MYSQL_HOST ?? '',
@@ -132,7 +170,23 @@ export const auroraMysql: AddRemoteInstance = {
     tls_skip_verify: true,
     username: 'pmm',
   },
-};
+} satisfies AddRemoteInstance;
+
+export const auroraPostgresqlInstances = (
+  [
+    ['15', 'pmm-qa-rds-aurora-15-instance-1'],
+    ['16', 'pmm-qa-aurora-postgres-16-6-instance-1'],
+  ] as const
+).map(([version, instanceId]) => ({
+  cluster: `auroraPostgres${version}-cluster`,
+  environment: `Aurora Postgres${version}`,
+  instanceId,
+  password: process.env[`PMM_QA_RDS_AURORA_PGSQL${version}_PASSWORD`] ?? '',
+  replicationSet: `auroraPostgres${version}-replication`,
+  serviceName: `aurora-postgres${version}-t2010`,
+  tls: version === '16',
+  username: process.env[`PMM_QA_RDS_AURORA_PGSQL${version}_USER`] ?? '',
+}));
 
 export const editedLabels = (
   serviceName: string,

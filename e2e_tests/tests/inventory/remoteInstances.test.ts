@@ -1,4 +1,3 @@
-import Api from '@api/api';
 import pmmTest from '@fixtures/pmmTest';
 import { Timeouts } from '@helpers/timeouts';
 import { expect } from '@playwright/test';
@@ -23,9 +22,9 @@ const remoteNodeNames = [
   rdsMysql57.serviceName,
   auroraInstanceId,
 ];
-type QanRemoteDatabase = Extract<(typeof remoteDatabases)[number], { type: 'mongodb' | 'mysql' }>;
 const qanRemoteDatabases = remoteDatabases.filter(
-  (database): database is QanRemoteDatabase => database.type === 'mysql' || database.type === 'mongodb',
+  (database): database is Extract<(typeof remoteDatabases)[number], { type: 'mongodb' | 'mysql' }> =>
+    database.type === 'mysql' || database.type === 'mongodb',
 );
 const qanFilters = [
   ...qanRemoteDatabases.map(({ environment }) => environment),
@@ -34,22 +33,16 @@ const qanFilters = [
 
 pmmTest.describe.configure({ mode: 'default' });
 
-// The CodeceptJS @instances stage of the same Jenkins job leaves some of these nodes registered.
-pmmTest.beforeAll(async ({ browser }) => {
-  const page = await browser.newPage();
-
-  await new Api(page, page.request).inventoryApi.removeNodesByName(remoteNodeNames);
-  await page.close();
+// An earlier run against the same server can leave some of these nodes registered.
+pmmTest.beforeAll(async ({ api }) => {
+  await api.inventoryApi.removeNodesByName(remoteNodeNames);
 });
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorize();
 });
 
-pmmTest.afterAll(async ({ browser }) => {
-  const page = await browser.newPage();
-  const api = new Api(page, page.request);
-
+pmmTest.afterAll(async ({ api }) => {
   await api.inventoryApi.removeNodesByName(remoteNodeNames);
 
   for (const { service_id } of (await api.inventoryApi.getServices()).services.filter(({ service_name }) =>
@@ -59,7 +52,6 @@ pmmTest.afterAll(async ({ browser }) => {
   }
 
   await api.settingsApi.changeSettings({ enable_azurediscover: false });
-  await page.close();
 });
 
 for (const database of remoteDatabases) {
@@ -69,9 +61,7 @@ for (const database of remoteDatabases) {
       const labels = editedLabels(database.serviceName, database);
 
       await page.goto(addInstancePage.url);
-      await addInstancePage.builders.instanceType(database.type).click({ timeout: Timeouts.THIRTY_SECONDS });
-      await addInstancePage.selectNode('pmm-server');
-      await addInstancePage.fillRemoteFields(database);
+      await addInstancePage.fillRemoteDatabase(database.type, 'pmm-server', database);
 
       if (database.type === 'postgresql') await addInstancePage.verifyPgStatMonitorIsDefault();
 
@@ -109,13 +99,7 @@ pmmTest(
     const labels = editedLabels(rdsMysql57.serviceName, rdsMysql57);
 
     await page.goto(addInstancePage.url);
-    await addInstancePage.discoverRds(awsCredentials.accessKey, awsCredentials.secretKey);
-    await addInstancePage.builders
-      .discoveredInstance(rdsMysql57.serviceName)
-      .click({ timeout: Timeouts.THIRTY_SECONDS });
-    await expect(addInstancePage.inputs.username).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
-    await addInstancePage.selectNode('pmm-server');
-    await addInstancePage.fillDiscoveredInstanceFields(rdsMysql57);
+    await addInstancePage.fillDiscoveredRdsInstance(awsCredentials, rdsMysql57);
     await addInstancePage.configureRemoteInstance('mysql');
     expect((await addInstancePage.addService()).status()).toEqual(200);
     await expect(servicesPage.builders.serviceRow(rdsMysql57.serviceName)).toBeVisible({
@@ -143,6 +127,25 @@ pmmTest(
   },
 );
 
+pmmTest(
+  'PMM-T590 - Verify parsing URL on adding External service page @instances',
+  async ({ addInstancePage, page }) => {
+    const host = process.env.MONITORING_HOST ?? '';
+    const port = process.env.EXTERNAL_EXPORTER_PORT ?? '';
+
+    expect(host, 'MONITORING_HOST must be set').not.toBe('');
+    expect(port, 'EXTERNAL_EXPORTER_PORT must be set').not.toBe('');
+    await page.goto(addInstancePage.url);
+    await addInstancePage.builders.instanceType('external').click({ timeout: Timeouts.THIRTY_SECONDS });
+    await addInstancePage.parseUrl(`https://something:something@${host}:${port}/metrics2`);
+    await expect(addInstancePage.inputs.host).toHaveValue(host);
+    await expect(addInstancePage.inputs.metricsPath).toHaveValue('/metrics2');
+    await expect(addInstancePage.inputs.port).toHaveValue(port);
+    await expect(addInstancePage.inputs.username).toHaveValue('something');
+    await expect(addInstancePage.elements.schemaState).toHaveValue('https');
+  },
+);
+
 for (const database of azureDatabases) {
   pmmTest(
     `PMM-T2340 - Verify adding and editing monitoring for Azure @instances | ${database.serviceName}`,
@@ -151,10 +154,7 @@ for (const database of azureDatabases) {
 
       await api.settingsApi.changeSettings({ enable_azurediscover: true });
       await page.goto(addInstancePage.url);
-      await addInstancePage.discoverAzure(azureCredentials);
-      await addInstancePage.builders
-        .discoveredInstance(database.instanceToMonitor)
-        .click({ timeout: Timeouts.THIRTY_SECONDS });
+      await addInstancePage.openDiscoveredAzureInstance(azureCredentials, database.instanceToMonitor);
       await expect(addInstancePage.inputs.username).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
       await addInstancePage.selectNode('pmm-server');
       await addInstancePage.fillDiscoveredInstanceFields(database);

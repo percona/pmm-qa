@@ -116,5 +116,4 @@ Every container in these workflows runs on podman; none uses Docker. `pmm3-clien
 
 - [CLI Tests](../cli/README.md) - Playwright-based `pmm-admin` CLI tests.
 - [Playwright E2E Tests](../e2e_tests/README.md) - Playwright web UI and API-assisted E2E tests.
-- [CodeceptJS E2E Tests](../codeceptjs-e2e/README.md) - existing CodeceptJS tests.
 - [QA Integration](../qa-integration/README.md) - database and PMM integration environment setup.
