@@ -144,12 +144,14 @@ export interface AddRdsParameters {
   awsAccessKey: string;
   awsSecretKey: string;
   cluster?: string;
+  engine?: 'mysql' | 'postgresql';
   environment?: string;
   instanceId: string;
   password: string;
   rdsExporter?: boolean;
   replicationSet?: string;
   serviceName: string;
+  tls?: boolean;
   username: string;
 }
 
