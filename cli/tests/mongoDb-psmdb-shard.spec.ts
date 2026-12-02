@@ -190,13 +190,22 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics in a sharded cluster',
     await pbm.expectAgentsOk(pbmHost);
     const backup = await pbm.takeBackup(pbmHost);
     const seen = new Map<string, Set<number | undefined>>(views.map((view) => [view.name, new Set()]));
-    const name = await pbm.startOperation(pbmHost, `restore ${backup}`);
-    const finished = async () => (await pbm.describeRestore(pbmHost, name).catch(() => undefined))?.status === 'done';
-
-    for (let attempt = 0; attempt < 300 && !(await finished()); attempt++) {
-      for (const view of views) {
+    let restoring = true;
+    // Once PBM restores the users and roles, a few seconds in, the exporters of the members fail every scrape until they are
+    // restarted (PMM-15914), so each view is sampled on its own from before the restore starts.
+    const sampling = views.map(async (view) => {
+      while (restoring) {
         seen.get(view.name)?.add(await pbm.scrapePbm(view.container).then((series) => pbm.seriesValue(series, restoreStatusMetric), () => undefined));
       }
+    });
+    let name = '';
+
+    try {
+      name = await pbm.startOperation(pbmHost, `restore ${backup}`);
+      await pbm.expectRestoreStatus(pbmHost, name, 'done');
+    } finally {
+      restoring = false;
+      await Promise.all(sampling);
     }
     for (const view of views) {
       expect(seen.get(view.name)?.has(1), `${restoreStatusMetric} seen through ${view.name} while the restore ran: ${[...(seen.get(view.name) ?? [])].join(', ')}`).toBeTruthy();
