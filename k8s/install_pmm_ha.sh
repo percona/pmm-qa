@@ -417,10 +417,7 @@ if [ "$PLATFORM" = "openshift" ]; then
     PLATFORM_SET+=(--set nodeExporter.mode=openshift --set prometheus-node-exporter.enabled=false)
 fi
 
-# Chart values, not a kubectl patch: with no haproxy value Helm 4 drops the chart's
-# containerPorts nulls, and a patched LoadBalancer also publishes 80 and the
-# unauthenticated stats port 1024 (PMM-15781). render_argocd_pmm_app sets the same
-# values. Placed before EXTRA_SET so --set still wins.
+# Chart values, not a kubectl patch (PMM-15781); before EXTRA_SET so a user --set wins.
 HAPROXY_SET=()
 if [ "$EXTERNAL_ACCESS" = "true" ]; then
     case "$PLATFORM" in
@@ -1438,8 +1435,6 @@ PMM_URL=""
 EXTERNAL_HOST=""
 if [ "$EXTERNAL_ACCESS" = "true" ]; then
     case "$PLATFORM" in
-        # The Service is already a LoadBalancer: HAPROXY_SET (helm) or the Argo CD
-        # parameters set it from chart values.
         eks)
             INGRESS_PATH='{.status.loadBalancer.ingress[0].hostname}'
             ;;
