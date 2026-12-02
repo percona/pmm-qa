@@ -133,7 +133,11 @@ pmmTest.describe('MongoDB Search dashboards with mongot', () => {
       await page.goto(urlHelper.buildUrlWithParameters(searchHealth.url, { from: 'now-15m' }));
 
       await pmmTest.step('Open Search details from the mongot2 row', async () => {
-        await dashboard.builders.tableLink(searchHealth.healthTable, mongot2).click();
+        // Hovering the cell shows its filter buttons over its right side, which covers the link's centre
+        // whenever the service name fits the column's 100px width.
+        await dashboard.builders
+          .tableLink(searchHealth.healthTable, mongot2)
+          .click({ position: { x: 2, y: 2 } });
         await expect(dashboard.builders.panelByExactName('mongot Services Down')).toBeVisible();
         await expect(dashboard.builders.selectedVariableValues('Search Service')).toHaveText(mongot2);
         await expect(leftNavigation.elements.timePickerOpenButton).toContainText('Last 15 minutes');
