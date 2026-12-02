@@ -13,7 +13,7 @@ export interface UpdateInfo {
 
 export default class UpdatesPage extends BasePage {
   url = '/pmm-ui/updates';
-  homeUrl = '/pmm-ui/graph/';
+  homeUrl = '/pmm-ui/graph/d/pmm-home/home-dashboard';
   builders = {};
   buttons = {
     checkUpdatesNow: this.page.getByRole('button', { name: 'Check Updates Now' }),
@@ -34,7 +34,10 @@ export default class UpdatesPage extends BasePage {
     upToDate: this.grafanaIframe().getByText('You are up to date'),
   };
   inputs = {};
-  messages = {};
+  messages = {
+    internalServerError: this.page.getByText('Internal server error'),
+    updateCheckFailed: this.page.getByText('Failed to check for PMM Server updates.'),
+  };
 
   clickReleaseNotes = async (link: Locator): Promise<{ href: string | null; newTab: Page }> =>
     await pmmTest.step('Click Release Notes link in update modal', async () => {

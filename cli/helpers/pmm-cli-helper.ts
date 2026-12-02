@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import ExecReturn from '@support/types/exec-return.class';
-import { exec } from '@helpers/cli-helper';
+import { exec, execSilent } from '@helpers/cli-helper';
 import { getAgentPort } from '@helpers/pmm-admin';
 
 /**
@@ -44,7 +44,7 @@ export async function createSelfSignedCertificate(containerName: string, name: s
  * @param   agentPassword   password of the exporter's /metrics endpoint
  */
 export async function scrapeExporterFromPmmServer(containerName: string, agentId: string, agentPassword: string): Promise<ExecReturn> {
-  return exec(`docker exec pmm-server curl -sSf -m 5 -u pmm:${agentPassword} http://${containerName}:${await getAgentPort(containerName, agentId)}/metrics`);
+  return execSilent(`docker exec pmm-server curl -sSf -m 5 -u pmm:${agentPassword} http://${containerName}:${await getAgentPort(containerName, agentId)}/metrics`);
 }
 
 /**
@@ -77,6 +77,30 @@ export async function countAgentRunningReports(containerName: string, agentId: s
   const output = await exec(`docker exec ${containerName} grep -cE 'Sending status: AGENT_STATUS_RUNNING( \\(port [0-9]+\\))?\\." agentID=${agentId}' ${logFile}`);
 
   return Number(output.stdout.trim()) || 0;
+}
+
+/**
+ * Number of lines in pmm-agent's log, to read only what a test logs after this point
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   logFile         pmm-agent's log file in the container
+ */
+export async function countLogLines(containerName: string, logFile = '/var/log/pmm-agent.log'): Promise<number> {
+  const output = await exec(`docker exec ${containerName} sh -c 'wc -l < ${logFile}'`);
+
+  return Number(output.stdout.trim()) || 0;
+}
+
+/**
+ * Error lines vmagent logged after the given line of pmm-agent's log. Only vmagent's own output: with --client-debug
+ * pmm-agent also logs every SetState, which mentions vmagent.
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   fromLine        lines already in the log before the test's action, from {@link countLogLines}
+ * @param   logFile         pmm-agent's log file in the container
+ */
+export async function vmAgentErrorsSince(containerName: string, fromLine: number, logFile = '/var/log/pmm-agent.log'): Promise<ExecReturn> {
+  return exec(`docker exec ${containerName} sh -c 'tail -n +${fromLine + 1} ${logFile} | grep type=vm_agent | grep -F "\\terror\\t" || true'`);
 }
 
 /**

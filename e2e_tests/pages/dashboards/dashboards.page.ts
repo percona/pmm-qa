@@ -54,6 +54,8 @@ export default class Dashboards extends BasePage {
     graphTooltipButton: (buttonName: string) =>
       this.elements.graphTooltip.getByRole('button', { name: buttonName }),
     graphTooltipLink: (linkName: string) => this.elements.graphTooltip.getByRole('link', { name: linkName }),
+    legendEntries: (panelName: string) =>
+      this.builders.panelContentByExactName(panelName).locator('tbody').getByRole('button'),
     // Third cell of the series row: the Max column of a table legend whose calcs are mean, max, min.
     legendMaxValue: (panelName: string, seriesName: string) =>
       this.grafanaIframe()
@@ -64,6 +66,16 @@ export default class Dashboards extends BasePage {
             .panelByExactName(panelName)
             .getByRole('row')
             .filter({ has: this.page.getByRole('button', { name: seriesName }) }),
+        ),
+    legendSeries: (panelName: string, seriesName: string) =>
+      this.builders.panelByExactName(panelName).getByTitle(seriesName, { exact: true }),
+    legendValue: (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
+      this.builders
+        .panelByExactName(panelName)
+        .getByRole('row')
+        .filter({ has: this.grafanaIframe().getByTitle(seriesName, { exact: true }) })
+        .locator(
+          `xpath=td[count(ancestor::table//th[normalize-space(.)="${column}"]/preceding-sibling::th) + 1]`,
         ),
     noDataMarkerInPanel: (panelName: string) =>
       this.builders.panelByExactName(panelName).locator(noDataMarkerXPath),
@@ -121,6 +133,14 @@ export default class Dashboards extends BasePage {
         .getByRole('button', { name: 'Filter for value' }),
     tableCellLink: (panelName: string, rowIndex: number, columnIndex: number) =>
       this.builders.tableCell(panelName, rowIndex, columnIndex).getByRole('link'),
+    tableLink: (panelName: string, linkText: string) =>
+      this.builders.panelContentByExactName(panelName).getByRole('link', { exact: true, name: linkText }),
+    tableRow: (panelName: string, rowText: string) =>
+      this.builders.tableRows(panelName).filter({ hasText: rowText }),
+    tableRowCell: (panelName: string, rowText: string, columnIndex: number) =>
+      this.builders
+        .tableRow(panelName, rowText)
+        .locator(`[role="gridcell"][aria-colindex="${columnIndex + 1}"]`),
     tableRows: (panelName: string) =>
       this.builders.panelContentByExactName(panelName).locator('[role="row"]:has([role="gridcell"])'),
     templateVariableCombobox: (variableName: DropdownName) =>
@@ -299,6 +319,26 @@ export default class Dashboards extends BasePage {
     );
 
     return seconds ? Number(seconds[1]) : NaN;
+  };
+
+  getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
+    parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
+
+  getStatColor = async (panelName: string): Promise<'green' | 'orange' | 'red'> => {
+    const background = await this.builders
+      .panelContentByExactName(panelName)
+      .locator('[style*="background"]')
+      .first()
+      .evaluate((el) => getComputedStyle(el).backgroundImage);
+    const color = /rgba?\((\d+), (\d+)/.exec(background);
+
+    if (!color) throw new Error(`${panelName} has no background color: ${background}`);
+
+    const [red, green] = [Number(color[1]), Number(color[2])];
+
+    if (green > red) return 'green';
+
+    return green >= 100 ? 'orange' : 'red';
   };
 
   getTableRowsAfterRefresh = async (panelName: string): Promise<Record<string, string>[]> => {
@@ -604,6 +644,29 @@ export default class Dashboards extends BasePage {
     }
   };
 
+  verifyNoDataPanelsAtMost = async (
+    url: string,
+    maxNoDataPanels: number,
+    timeout = Timeouts.FIVE_MINUTES,
+    loadPanels = this.loadAllPanels,
+  ) => {
+    await expect
+      .poll(
+        async () => {
+          await this.page.goto(url);
+          await loadPanels();
+
+          return this.elements.noDataPanelName.count();
+        },
+        {
+          intervals: [Timeouts.TEN_SECONDS],
+          message: `${url} should show at most ${maxNoDataPanels} panels without data`,
+          timeout,
+        },
+      )
+      .toBeLessThanOrEqual(maxNoDataPanels);
+  };
+
   verifyPanelHasDataAfterRefresh = async (panelName: string, timeout: Timeouts) => {
     await expect(this.builders.panelByExactName(panelName)).toBeVisible({
       timeout: Timeouts.FIFTEEN_SECONDS,
@@ -814,29 +877,6 @@ export default class Dashboards extends BasePage {
     });
   };
 
-  waitForNoDataPanelsAtMost = async (
-    url: string,
-    maxNoDataPanels: number,
-    timeout = Timeouts.FIVE_MINUTES,
-    loadPanels = this.loadAllPanels,
-  ) => {
-    await expect
-      .poll(
-        async () => {
-          await this.page.goto(url);
-          await loadPanels();
-
-          return this.elements.noDataPanelName.count();
-        },
-        {
-          intervals: [Timeouts.TEN_SECONDS],
-          message: `${url} should show at most ${maxNoDataPanels} panels without data`,
-          timeout,
-        },
-      )
-      .toBeLessThanOrEqual(maxNoDataPanels);
-  };
-
   waitForPanelsInView = async () => {
     await this.waitForDashboardToLoad();
     await expect(this.elements.panelName).not.toHaveCount(0, { timeout: Timeouts.ONE_MINUTE });
@@ -846,7 +886,14 @@ export default class Dashboards extends BasePage {
   private changeRow = async (locator: Locator, error: string) => {
     let iterator = 0;
 
-    if ((await locator.count()) == 0) throw new Error(`Locator: ${locator} is not visible`);
+    // Grafana renders a row below the fold only once it is scrolled into view.
+    for (let i = 0; (await locator.count()) == 0 && i < (await this.elements.gridItems.count()); i++) {
+      await this.elements.gridItems.nth(i).scrollIntoViewIfNeeded();
+    }
+
+    await expect(locator, `${error}: row is not on the dashboard`).not.toHaveCount(0, {
+      timeout: Timeouts.FIVE_SECONDS,
+    });
 
     while ((await locator.count()) > 0) {
       if (iterator++ == 5) throw new Error(error);
