@@ -12,6 +12,8 @@ export type DropdownName =
   | 'Cluster'
   | 'Node'
   | 'Replication Set'
+  | 'Replica Set'
+  | 'MongoDB Node'
   | 'Namespace'
   | 'Source Cluster'
   | 'Target Cluster'
