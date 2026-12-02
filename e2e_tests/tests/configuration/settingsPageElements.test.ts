@@ -303,7 +303,7 @@ pmmTest(
     const { settings } = await api.settingsApi.getSettings();
 
     await page.goto(dashboard.home.url);
-    await expect(leftNavigation.menuItemLocator('apps.backups.allBackups')).toBeAttached({
+    await expect(leftNavigation.menuItemLocator('backups')).toBeVisible({
       timeout: Timeouts.THIRTY_SECONDS,
     });
     expect(settings.backup_management_enabled, 'Backup management should be turned on by default').toBe(true);

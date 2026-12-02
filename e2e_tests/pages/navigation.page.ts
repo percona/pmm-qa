@@ -47,15 +47,12 @@ export default class LeftNavigation extends BasePage {
       shared: { locator: this.page.getByTestId('navitem-dashboards-shared') },
       snapshots: { locator: this.page.getByTestId('navitem-dashboards-snapshots') },
     },
-    apps: {
-      backups: {
-        allBackups: { locator: this.page.getByTestId('navitem-backup-inventory') },
-        locator: this.page.getByTestId('navitem-backups'),
-        restores: { locator: this.page.getByTestId('navitem-restore-history') },
-        scheduledJobs: { locator: this.page.getByTestId('navitem-scheduled-backups') },
-        storageLocation: { locator: this.page.getByTestId('navitem-storage-locations') },
-      },
-      locator: this.page.getByTestId('navitem-apps'),
+    backups: {
+      allBackups: { locator: this.page.getByTestId('navitem-backup-inventory') },
+      locator: this.page.getByTestId('navitem-backups'),
+      restores: { locator: this.page.getByTestId('navitem-restore-history') },
+      scheduledJobs: { locator: this.page.getByTestId('navitem-scheduled-backups') },
+      storageLocation: { locator: this.page.getByTestId('navitem-storage-locations') },
     },
     configuration: {
       locator: this.page.getByTestId('navitem-configuration'),
