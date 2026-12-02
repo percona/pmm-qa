@@ -133,7 +133,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-T2094 Verify MySQL TLS monitoring survives encryption key rotation without corrupting stored certificates @fb-encryption',
+  'PMM-T2935 - Verify MySQL TLS monitoring survives encryption key rotation without corrupting stored certificates @fb-encryption',
   async ({ api, cliHelper, credentials, dockerHelper }) => {
     const serviceName = `mysql_tls_encryption_${Math.floor(Math.random() * 99) + 1}`;
     const dbUser = 'pmm_encryption';
