@@ -269,6 +269,11 @@ pmmTest(
       await addRdsMysql57(addInstancePage, page);
     }
 
+    await api.grafanaApi.waitForMetric(
+      `mysql_up{service_name="${rdsMysql57.serviceName}"}`,
+      Timeouts.TWO_MINUTES,
+      'now-5m',
+    );
     await api.remoteInstanceApi.ensureRemoteInstance(auroraInstanceId, auroraMysql);
     await expect(async () => {
       await page.goto(urlHelper.buildUrlWithParameters(auroraDetails.url, { from: 'now-5m' }));
