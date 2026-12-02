@@ -99,7 +99,7 @@ pmmTest.afterEach(async ({ api, cliHelper, encryptionHelper }) => {
   };
 
   await attempt(() => encryptionHelper.removeServer(volume));
-  await attempt(() => cliHelper.execSilent(`rm -rf ${readOnlyKeyDir}`));
+  await attempt(() => cliHelper.execSilent(`rm -rf ${readOnlyKeyDir}`).assertSuccess());
 
   for (const serviceId of mainServerCleanup.rtaServiceIds.splice(0)) {
     await attempt(async () => {
