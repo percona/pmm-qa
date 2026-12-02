@@ -22,7 +22,10 @@ export default class DockerHelper {
     this.cliHelper.execSilent(`docker exec ${container} md5sum ${path}`).assertSuccess().stdout.split(' ')[0];
 
   fileExists = (container: string, path: string) =>
-    this.cliHelper.execSilent(`docker exec ${container} test -e ${path}`).code === 0;
+    this.cliHelper
+      .execSilent(`docker exec ${container} sh -c 'test -e ${path} && echo yes || echo no'`)
+      .assertSuccess()
+      .stdout.trim() === 'yes';
 
   fileMode = (container: string, path: string) =>
     this.cliHelper.execSilent(`docker exec ${container} stat -c %a ${path}`).assertSuccess().stdout.trim();

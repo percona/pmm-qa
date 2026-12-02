@@ -1,5 +1,6 @@
 import Api from '@api/api';
 import { S3LocationConfig } from '@api/backups.api';
+import { readFileSync } from 'node:fs';
 import CliHelper from '@helpers/cli.helper';
 import DockerHelper from '@helpers/docker.helper';
 import PostgresqlHelper from '@helpers/postgresql.helper';
@@ -12,6 +13,19 @@ interface ValkeyTlsOptions {
   ssl_key: string;
 }
 
+interface DatabaseUser {
+  password: string;
+  username: string;
+}
+
+export interface LifecycleService {
+  agentId: string;
+  kind: keyof typeof exporters;
+  name: string;
+  nodeId: string;
+  serviceId: string;
+}
+
 interface ServerOptions {
   env?: Record<string, string>;
   mounts?: string[];
@@ -21,7 +35,13 @@ interface ServerOptions {
 // pmm-managed stores a secret as this prefix and the base64 of a Tink ciphertext, whose bytes 1-4 are the ID of the
 // key that encrypted it.
 export const encryptedValue = /^pmm1\$[A-Za-z0-9+/]+={0,2}$/;
+export const exporters = {
+  mongodb: { metric: 'mongodb_up', type: 'mongodb_exporter' },
+  mysql: { metric: 'mysql_up', type: 'mysqld_exporter' },
+  postgresql: { metric: 'pg_up', type: 'postgres_exporter' },
+} as const;
 export const lifecycleServer = 'pmm-server-encryption-lifecycle';
+export const nameSuffix = () => `${Math.floor(Math.random() * 9_000) + 1_000}`;
 export const serverKeyPath = '/srv/pmm-encryption.key';
 
 const secretFields = [
@@ -49,6 +69,8 @@ const secretsFingerprintQuery =
   'agent_password, mysql_options, postgresql_options, mongo_options, valkey_options FROM agents) t';
 // Logged only once the migration succeeds; supervisor keeps restarting a refused pmm-managed, which can look RUNNING.
 const migrationCompleted = 'Database migration completed.';
+// grep exits 1 silently when nothing matches; docker exec also exits 1, with an error, when the container is gone.
+const grepFailed = (code: number, stderr: string) => code > 1 || (code === 1 && stderr.trim() !== '');
 
 export default class EncryptionHelper {
   private request?: APIRequestContext;
@@ -58,6 +80,43 @@ export default class EncryptionHelper {
     private readonly dockerHelper: DockerHelper,
     private readonly postgresqlHelper: PostgresqlHelper,
   ) {}
+
+  addMongodbTls = (serverApi: Api, address: string, tlsDir: string) =>
+    this.addService(serverApi, 'mongodb', `mongo_tls_lifecycle_${nameSuffix()}`, 27_017, {
+      address,
+      tls: true,
+      tls_ca: readFileSync(`${tlsDir}/ca.crt`, 'utf8'),
+      tls_certificate_key: readFileSync(`${tlsDir}/client.pem`, 'utf8'),
+    });
+
+  addMysql = (serverApi: Api, address: string, { password, username }: DatabaseUser) =>
+    this.addService(serverApi, 'mysql', `mysql_lifecycle_${nameSuffix()}`, 3_306, {
+      address,
+      password,
+      username,
+    });
+
+  addMysqlTls = (serverApi: Api, address: string, { password, username }: DatabaseUser) => {
+    const { ca, cert, key } = this.cliHelper.readMysqlTlsCertificates(address);
+
+    return this.addService(serverApi, 'mysql', `mysql_tls_lifecycle_${nameSuffix()}`, 3_306, {
+      address,
+      password,
+      tls: true,
+      tls_ca: ca,
+      tls_cert: cert,
+      tls_key: key,
+      tls_skip_verify: true,
+      username,
+    });
+  };
+
+  addPostgresql = (serverApi: Api, address: string, { password, username }: DatabaseUser) =>
+    this.addService(serverApi, 'postgresql', `pg_lifecycle_${nameSuffix()}`, 5_432, {
+      address,
+      password,
+      username,
+    });
 
   connectServer = async () => {
     await this.request?.dispose();
@@ -88,12 +147,11 @@ export default class EncryptionHelper {
 
   logFilesContaining = (container: string, values: string[]) => {
     const patterns = values.map((value) => `-e ${CliHelper.shellQuote(value)}`).join(' ');
-    // grep exits 1 when nothing matches, 2 on an error.
     const { code, stderr, stdout } = this.cliHelper.execSilent(
       `docker exec ${container} grep -rlF ${patterns} /srv/logs`,
     );
 
-    if (code > 1) throw new Error(`Searching the logs of ${container} failed: ${stderr}`);
+    if (grepFailed(code, stderr)) throw new Error(`Searching the logs of ${container} failed: ${stderr}`);
 
     return stdout.trim().split('\n').filter(Boolean);
   };
@@ -104,7 +162,9 @@ export default class EncryptionHelper {
       `docker exec ${container} grep -F ${CliHelper.shellQuote(text)} /srv/logs/pmm-managed.log`,
     );
 
-    if (code > 1) throw new Error(`Searching the pmm-managed log of ${container} failed: ${stderr}`);
+    if (grepFailed(code, stderr)) {
+      throw new Error(`Searching the pmm-managed log of ${container} failed: ${stderr}`);
+    }
 
     return stdout.split('\n').filter(Boolean);
   };
@@ -112,8 +172,9 @@ export default class EncryptionHelper {
   migrationBackups = (container: string) =>
     this.cliHelper
       .execSilent(
-        `docker exec ${container} sh -c 'ls /srv/pmm-encryption-migration-backup-*.json 2>/dev/null'`,
+        `docker exec ${container} sh -c 'ls /srv/pmm-encryption-migration-backup-*.json 2>/dev/null || true'`,
       )
+      .assertSuccess()
       .stdout.split('\n')
       .filter(Boolean);
 
@@ -188,6 +249,22 @@ export default class EncryptionHelper {
       `SELECT valkey_options->>'ssl_ca' AS ssl_ca, valkey_options->>'ssl_cert' AS ssl_cert, valkey_options->>'ssl_key' AS ssl_key FROM agents WHERE service_id = '${serviceId}' AND agent_type = 'valkey_exporter'`,
     );
 
+  waitForExporters = async (serverApi: Api, services: LifecycleService[]) => {
+    for (const { kind, serviceId } of services) {
+      await serverApi.inventoryApi.waitForExporterRunning(serviceId, exporters[kind].type);
+    }
+  };
+
+  waitForMetrics = async (serverApi: Api, services: Pick<LifecycleService, 'kind' | 'name'>[]) => {
+    for (const { kind, name } of services) {
+      await serverApi.prometheusApi.waitForNewValue(
+        `${exporters[kind].metric}{service_name="${name}"}`,
+        1,
+        Timeouts.FIVE_MINUTES,
+      );
+    }
+  };
+
   // Runs the step that starts pmm-managed and returns the refusal it logs.
   waitForRefusal = async (container: string, refusal: string, start: () => void) => {
     const refusals = this.managedLogLines(container, refusal).length;
@@ -221,6 +298,27 @@ export default class EncryptionHelper {
           'cat server.crt server.key > server.pem && cat client.crt client.key > client.pem && chmod 644 *',
       )
       .assertSuccess();
+
+  private addService = async (
+    serverApi: Api,
+    kind: LifecycleService['kind'],
+    name: string,
+    port: number,
+    options: Record<string, unknown>,
+  ): Promise<LifecycleService> => {
+    const { node_id: nodeId, service_id: serviceId } = await serverApi.managementApi.addRemoteDatabase(
+      kind,
+      name,
+      port,
+      options,
+    );
+    const { agent_id: agentId } = await serverApi.inventoryApi.getServiceExporter(
+      serviceId,
+      exporters[kind].type,
+    );
+
+    return { agentId, kind, name, nodeId, serviceId };
+  };
 
   private storedRow = <T>(container: string, query: string) => {
     const [row] = this.postgresqlHelper.queryRows<T>(container, query, 'pmm-managed');

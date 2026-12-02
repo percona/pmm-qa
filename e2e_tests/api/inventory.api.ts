@@ -308,7 +308,6 @@ export default class InventoryApi {
     }
   };
 
-  // A server that is restarting answers with errors, which the poll retries.
   waitForExporterRunning = async (serviceId: string, exporterType: string) => {
     await expect
       .poll(() => this.isExporterRunning(serviceId, exporterType), {

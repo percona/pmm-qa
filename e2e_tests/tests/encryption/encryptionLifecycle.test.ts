@@ -1,11 +1,7 @@
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import pmmTest from '@fixtures/pmmTest';
-import Api from '@api/api';
 import { S3LocationConfig } from '@api/backups.api';
-import Credentials from '@helpers/credentials.helper';
-import CliHelper from '@helpers/cli.helper';
-import { lifecycleServer, serverKeyPath } from '@helpers/encryption.helper';
+import { exporters, lifecycleServer, nameSuffix, serverKeyPath } from '@helpers/encryption.helper';
 import { Timeouts } from '@helpers/timeouts';
 import { expect } from '@playwright/test';
 
@@ -20,6 +16,7 @@ const legacyUnavailable = !!process.env.CI && process.arch === 'arm64';
 const volume = 'pmm-encryption-lifecycle';
 const oldKeyPath = '/srv/pmm-encryption_old.key';
 const mongoContainer = 'mongo-encryption';
+const postgresContainer = 'postgres';
 const mongoTlsDir = 'output/mongo-encryption-tls';
 const readOnlyKeyDir = path.resolve('output/encryption-read-only-key');
 const mysqlTlsUser = { password: 'QA15194-tls-secret', username: 'pmm_encryption_tls' };
@@ -30,11 +27,6 @@ const s3Config: S3LocationConfig = {
   endpoint: 'http://minio-encryption:9000',
   secret_key: 'pmm-encryption-secret',
 };
-const exporters = {
-  mongodb: { metric: 'mongodb_up', type: 'mongodb_exporter' },
-  mysql: { metric: 'mysql_up', type: 'mysqld_exporter' },
-  postgresql: { metric: 'pg_up', type: 'postgres_exporter' },
-} as const;
 const messages = {
   backupStored: 'Stored the pre-migration values of rewritten rows in /srv/pmm-encryption-migration-backup-',
   keyMismatch: `the encryption key at ${serverKeyPath} cannot decrypt stored credentials (`,
@@ -43,94 +35,12 @@ const messages = {
   oldKeyUsed: `Using the previous encryption key at ${oldKeyPath}`,
   valueCorrupted: 'the key file does not match this database, or the values are corrupted',
 };
-
-interface LifecycleService {
-  agentId: string;
-  kind: keyof typeof exporters;
-  name: string;
-  nodeId: string;
-  serviceId: string;
-}
-
 let psContainer = '';
 const mainServerCleanup = {
   locationIds: [] as string[],
   nodeIds: [] as string[],
   rtaServiceIds: [] as string[],
 };
-const suffix = () => `${Math.floor(Math.random() * 9_000) + 1_000}`;
-
-const waitForExporters = async (serverApi: Api, services: LifecycleService[]) => {
-  for (const { kind, serviceId } of services) {
-    await serverApi.inventoryApi.waitForExporterRunning(serviceId, exporters[kind].type);
-  }
-};
-
-const waitForMetrics = async (serverApi: Api, services: Pick<LifecycleService, 'kind' | 'name'>[]) => {
-  for (const { kind, name } of services) {
-    await serverApi.prometheusApi.waitForNewValue(
-      `${exporters[kind].metric}{service_name="${name}"}`,
-      1,
-      Timeouts.FIVE_MINUTES,
-    );
-  }
-};
-
-const addService = async (
-  serverApi: Api,
-  kind: LifecycleService['kind'],
-  name: string,
-  port: number,
-  options: Record<string, unknown>,
-): Promise<LifecycleService> => {
-  const { node_id: nodeId, service_id: serviceId } = await serverApi.managementApi.addRemoteDatabase(
-    kind,
-    name,
-    port,
-    options,
-  );
-  const { agent_id: agentId } = await serverApi.inventoryApi.getServiceExporter(
-    serviceId,
-    exporters[kind].type,
-  );
-
-  return { agentId, kind, name, nodeId, serviceId };
-};
-
-const addMysqlTls = (serverApi: Api, cliHelper: CliHelper) => {
-  const { ca, cert, key } = cliHelper.readMysqlTlsCertificates(psContainer);
-
-  return addService(serverApi, 'mysql', `mysql_tls_lifecycle_${suffix()}`, 3_306, {
-    address: psContainer,
-    password: mysqlTlsUser.password,
-    tls: true,
-    tls_ca: ca,
-    tls_cert: cert,
-    tls_key: key,
-    tls_skip_verify: true,
-    username: mysqlTlsUser.username,
-  });
-};
-
-const addMysql = (serverApi: Api) =>
-  addService(serverApi, 'mysql', `mysql_lifecycle_${suffix()}`, 3_306, {
-    address: psContainer,
-    password: mysqlUser.password,
-    username: mysqlUser.username,
-  });
-const addPostgresql = (serverApi: Api, credentials: Credentials) =>
-  addService(serverApi, 'postgresql', `pg_lifecycle_${suffix()}`, 5_432, {
-    address: 'postgres',
-    password: credentials.postgresContainer.password,
-    username: credentials.postgresContainer.username,
-  });
-const addMongodbTls = (serverApi: Api) =>
-  addService(serverApi, 'mongodb', `mongo_tls_lifecycle_${suffix()}`, 27_017, {
-    address: mongoContainer,
-    tls: true,
-    tls_ca: readFileSync(`${mongoTlsDir}/ca.crt`, 'utf8'),
-    tls_certificate_key: readFileSync(`${mongoTlsDir}/client.pem`, 'utf8'),
-  });
 
 pmmTest.beforeAll(async ({ cliHelper, credentials, dockerHelper, encryptionHelper }) => {
   // encryption.test.ts leaves its second PMM Server running; three at once slow every start here.
@@ -194,17 +104,17 @@ pmmTest.afterEach(async ({ api, cliHelper, encryptionHelper }) => {
 
 pmmTest(
   'PMM-T2936 - Verify an upgrade from 3.11.0 keeps every service connected and stores all credentials encrypted @fb-encryption',
-  async ({ cliHelper, credentials, dockerHelper, encryptionHelper }) => {
+  async ({ credentials, dockerHelper, encryptionHelper }) => {
     encryptionHelper.startServer(releasedImage, volume);
 
     let serverApi = await encryptionHelper.connectServer();
     const services = [
-      await addMysqlTls(serverApi, cliHelper),
-      await addPostgresql(serverApi, credentials),
-      await addMongodbTls(serverApi),
+      await encryptionHelper.addMysqlTls(serverApi, psContainer, mysqlTlsUser),
+      await encryptionHelper.addPostgresql(serverApi, postgresContainer, credentials.postgresContainer),
+      await encryptionHelper.addMongodbTls(serverApi, mongoContainer, mongoTlsDir),
     ];
 
-    await waitForExporters(serverApi, services);
+    await encryptionHelper.waitForExporters(serverApi, services);
 
     const keyChecksum = dockerHelper.fileChecksum(lifecycleServer, serverKeyPath);
 
@@ -215,8 +125,8 @@ pmmTest(
 
     encryptionHelper.startServer(targetImage, volume);
     serverApi = await encryptionHelper.connectServer();
-    await waitForExporters(serverApi, services);
-    await waitForMetrics(serverApi, services);
+    await encryptionHelper.waitForExporters(serverApi, services);
+    await encryptionHelper.waitForMetrics(serverApi, services);
 
     expect(encryptionHelper.managedLogLines(lifecycleServer, messages.backupStored)).toHaveLength(1);
     expect(encryptionHelper.managedLogLines(lifecycleServer, messages.lost)).toEqual([]);
@@ -238,7 +148,7 @@ pmmTest(
     // Agent status saves re-encrypt their rows with a fresh nonce, so a second start is told by the migration alone.
     dockerHelper.supervisorctl('restart', 'pmm-managed', lifecycleServer);
     serverApi = await encryptionHelper.connectServer();
-    await waitForExporters(serverApi, services);
+    await encryptionHelper.waitForExporters(serverApi, services);
 
     expect(encryptionHelper.migrationBackups(lifecycleServer), 'A restart must not migrate again').toEqual(
       backups,
@@ -260,8 +170,8 @@ pmmTest(
     page,
     storageLocationsPage,
   }) => {
-    const mysqlName = `mysql_ui_encryption_${suffix()}`;
-    const locationName = `s3_ui_encryption_${suffix()}`;
+    const mysqlName = `mysql_ui_encryption_${nameSuffix()}`;
+    const locationName = `s3_ui_encryption_${nameSuffix()}`;
 
     expect(dockerHelper.fileMode('pmm-server', serverKeyPath), 'The key file must be owner-only').toBe('600');
     expect(encryptionHelper.keyCheck('pmm-server'), 'The key check must be stored').not.toBe('');
@@ -285,10 +195,10 @@ pmmTest(
     await editServicePage.editConnection({ password: mysqlUser.password, username: mysqlUser.username });
     expect((await editServicePage.saveChanges(mysql.service_id)).status()).toEqual(200);
 
-    const mongo = await addMongodbTls(api);
+    const mongo = await encryptionHelper.addMongodbTls(api, mongoContainer, mongoTlsDir);
 
     mainServerCleanup.nodeIds.push(mongo.nodeId);
-    await waitForExporters(api, [mongo]);
+    await encryptionHelper.waitForExporters(api, [mongo]);
     expect((await api.realTimeAnalyticsApi.startRealTimeAnalytics(mongo.serviceId)).status()).toEqual(200);
     mainServerCleanup.rtaServiceIds.push(mongo.serviceId);
 
@@ -296,15 +206,23 @@ pmmTest(
     await storageLocationsPage.openAddLocationModal();
     await storageLocationsPage.fillS3Location(locationName, s3Config);
     await storageLocationsPage.buttons.addLocation.click();
-    await expect(storageLocationsPage.builders.row(locationName)).toBeVisible({
-      timeout: Timeouts.THIRTY_SECONDS,
-    });
 
-    const location = (await api.backupsApi.getLocations()).find(({ name }) => name === locationName);
+    let locationId = '';
 
-    mainServerCleanup.locationIds.push(location?.location_id ?? '');
+    await expect(async () => {
+      locationId =
+        (await api.backupsApi.getLocations()).find(({ name }) => name === locationName)?.location_id ?? '';
+      expect(locationId, `Location ${locationName} must be saved`).not.toEqual('');
+    }).toPass({ timeout: Timeouts.THIRTY_SECONDS });
+    mainServerCleanup.locationIds.push(locationId);
+    await expect(storageLocationsPage.builders.row(locationName)).toBeVisible();
     await storageLocationsPage.openEditModal(locationName);
     await expect(storageLocationsPage.builders.textInput('accessKey')).toHaveValue(s3Config.access_key);
+
+    const location = (await api.backupsApi.getLocations()).find(
+      ({ location_id }) => location_id === locationId,
+    );
+
     expect(location?.s3_config, 'The locations API must return the keys as entered').toEqual(s3Config);
     expect(encryptionHelper.plaintextSecrets('pmm-server'), 'Every secret must be in pmm1$ format').toEqual(
       [],
@@ -325,9 +243,9 @@ pmmTest(
     encryptionHelper.startServer(targetImage, volume);
 
     let serverApi = await encryptionHelper.connectServer();
-    const mysql = await addMysql(serverApi);
+    const mysql = await encryptionHelper.addMysql(serverApi, psContainer, mysqlUser);
 
-    await waitForExporters(serverApi, [mysql]);
+    await encryptionHelper.waitForExporters(serverApi, [mysql]);
 
     const fingerprint = encryptionHelper.secretsFingerprint(lifecycleServer);
 
@@ -367,7 +285,7 @@ pmmTest(
     query(`UPDATE agents SET username = '${username}' WHERE agent_id = '${mysql.agentId}'`);
     dockerHelper.supervisorctl('restart', 'pmm-managed', lifecycleServer);
     serverApi = await encryptionHelper.connectServer();
-    await waitForExporters(serverApi, [mysql]);
+    await encryptionHelper.waitForExporters(serverApi, [mysql]);
   },
 );
 
@@ -377,14 +295,17 @@ pmmTest(
     encryptionHelper.startServer(targetImage, volume);
 
     let serverApi = await encryptionHelper.connectServer();
-    const services = [await addMysql(serverApi), await addPostgresql(serverApi, credentials)];
+    const services = [
+      await encryptionHelper.addMysql(serverApi, psContainer, mysqlUser),
+      await encryptionHelper.addPostgresql(serverApi, postgresContainer, credentials.postgresContainer),
+    ];
     const locationId = await serverApi.backupsApi.addS3Location(
-      `s3_lifecycle_${suffix()}`,
+      `s3_lifecycle_${nameSuffix()}`,
       'Encryption lifecycle location',
       s3Config,
     );
 
-    await waitForExporters(serverApi, services);
+    await encryptionHelper.waitForExporters(serverApi, services);
     cliHelper
       .execute(
         `docker exec ${lifecycleServer} sh -c 'cp ${serverKeyPath} /srv/key.lost && pmm-encryption-rotation --generate-key > ${serverKeyPath}'`,
@@ -455,16 +376,15 @@ pmmTest(
         .toBe(true);
     }
 
-    // Its QAN agent stays disabled, as QAN for PMM Server is off by default.
-    await waitForMetrics(serverApi, [{ kind: 'postgresql', name: 'pmm-server-postgresql' }]);
+    await encryptionHelper.waitForMetrics(serverApi, [{ kind: 'postgresql', name: 'pmm-server-postgresql' }]);
 
     cliHelper.execute(`docker exec ${lifecycleServer} cp /srv/key.lost ${oldKeyPath}`).assertSuccess();
     encryptionHelper.startServer(targetImage, volume);
     serverApi = await encryptionHelper.connectServer();
 
     expect(encryptionHelper.managedLogLines(lifecycleServer, messages.oldKeyUsed).length).toBeGreaterThan(0);
-    await waitForExporters(serverApi, services);
-    await waitForMetrics(serverApi, services);
+    await encryptionHelper.waitForExporters(serverApi, services);
+    await encryptionHelper.waitForMetrics(serverApi, services);
   },
 );
 
@@ -474,12 +394,15 @@ pmmTest(
     encryptionHelper.startServer(releasedImage, volume);
 
     let serverApi = await encryptionHelper.connectServer();
-    const services = [await addMysql(serverApi), await addPostgresql(serverApi, credentials)];
+    const services = [
+      await encryptionHelper.addMysql(serverApi, psContainer, mysqlUser),
+      await encryptionHelper.addPostgresql(serverApi, postgresContainer, credentials.postgresContainer),
+    ];
 
-    await waitForExporters(serverApi, services);
+    await encryptionHelper.waitForExporters(serverApi, services);
     encryptionHelper.startServer(targetImage, volume);
     serverApi = await encryptionHelper.connectServer();
-    await waitForExporters(serverApi, services);
+    await encryptionHelper.waitForExporters(serverApi, services);
 
     expect(dockerHelper.fileMode(lifecycleServer, serverKeyPath), '3.11.0 left the key world-readable').toBe(
       '644',
@@ -493,7 +416,7 @@ pmmTest(
 
     expect(newKeyId, 'Rotation must name the new key').toBeGreaterThan(0);
     serverApi = await encryptionHelper.connectServer();
-    await waitForExporters(serverApi, services);
+    await encryptionHelper.waitForExporters(serverApi, services);
     expect(
       dockerHelper.fileMode(lifecycleServer, serverKeyPath),
       'Rotation must make the key owner-only',
@@ -516,7 +439,7 @@ pmmTest(
     expect(pruned.code, pruned.stderr).toBe(0);
     expect(pruned.stderr).toMatch(/Removed \d+ retired encryption key\(s\) from the keyset/);
     serverApi = await encryptionHelper.connectServer();
-    await waitForExporters(serverApi, services);
+    await encryptionHelper.waitForExporters(serverApi, services);
     expect(encryptionHelper.plaintextSecrets(lifecycleServer)).toEqual([]);
   },
 );
@@ -532,12 +455,12 @@ pmmTest(
     encryptionHelper.startServer(rotationBugImage, volume, { platform: legacyPlatform });
 
     let serverApi = await encryptionHelper.connectServer();
-    const mysql = await addMysqlTls(serverApi, cliHelper);
+    const mysql = await encryptionHelper.addMysqlTls(serverApi, psContainer, mysqlTlsUser);
     // The client certificate pmm-agent got from pmm-managed, as written for the exporter.
     const exporterCert = () =>
       dockerHelper.readFile(lifecycleServer, `/srv/pmm-agent/tmp/mysqld_exporter/${mysql.agentId}/tlsCert`);
 
-    await waitForExporters(serverApi, [mysql]);
+    await encryptionHelper.waitForExporters(serverApi, [mysql]);
     await expect.poll(exporterCert, { timeout: Timeouts.TWO_MINUTES }).toBe(cert);
     expect(encryptionHelper.rotate(lifecycleServer).code, 'Rotation on 3.9.0 must complete').toBe(0);
     await encryptionHelper.connectServer();
@@ -565,23 +488,23 @@ pmmTest(
         timeout: Timeouts.TWO_MINUTES,
       })
       .toBe(cert);
-    await waitForExporters(serverApi, [mysql]);
-    await waitForMetrics(serverApi, [mysql]);
+    await encryptionHelper.waitForExporters(serverApi, [mysql]);
+    await encryptionHelper.waitForMetrics(serverApi, [mysql]);
     expect(encryptionHelper.plaintextSecrets(lifecycleServer)).toEqual([]);
   },
 );
 
 pmmTest(
   'PMM-T2942 - Verify PMM Server still starts after an upgrade when two old key rotations left credentials no key can read @fb-encryption',
-  async ({ cliHelper, encryptionHelper }) => {
+  async ({ encryptionHelper }) => {
     // eslint-disable-next-line playwright/no-skipped-test -- percona/pmm-server:3.9.0 has no arm64 image.
     pmmTest.skip(legacyUnavailable, `${rotationBugImage} has no arm64 image`);
     encryptionHelper.startServer(rotationBugImage, volume, { platform: legacyPlatform });
 
     let serverApi = await encryptionHelper.connectServer();
-    const mysql = await addMysqlTls(serverApi, cliHelper);
+    const mysql = await encryptionHelper.addMysqlTls(serverApi, psContainer, mysqlTlsUser);
 
-    await waitForExporters(serverApi, [mysql]);
+    await encryptionHelper.waitForExporters(serverApi, [mysql]);
 
     for (const rotation of [1, 2]) {
       expect(
@@ -600,9 +523,9 @@ pmmTest(
 
     await serverApi.inventoryApi.deleteNode(mysql.nodeId, true);
 
-    const readded = await addMysqlTls(serverApi, cliHelper);
+    const readded = await encryptionHelper.addMysqlTls(serverApi, psContainer, mysqlTlsUser);
 
-    await waitForExporters(serverApi, [readded]);
+    await encryptionHelper.waitForExporters(serverApi, [readded]);
     expect(encryptionHelper.plaintextSecrets(lifecycleServer)).toEqual([]);
   },
 );
@@ -623,12 +546,12 @@ pmmTest(
     encryptionHelper.startServer(releasedImage, volume, options);
 
     let serverApi = await encryptionHelper.connectServer();
-    const mysql = await addMysql(serverApi);
+    const mysql = await encryptionHelper.addMysql(serverApi, psContainer, mysqlUser);
 
-    await waitForExporters(serverApi, [mysql]);
+    await encryptionHelper.waitForExporters(serverApi, [mysql]);
     encryptionHelper.startServer(targetImage, volume, options);
     serverApi = await encryptionHelper.connectServer();
-    await waitForExporters(serverApi, [mysql]);
+    await encryptionHelper.waitForExporters(serverApi, [mysql]);
 
     expect(encryptionHelper.migrationBackups(lifecycleServer), 'The backup must land in /srv').toHaveLength(
       1,
