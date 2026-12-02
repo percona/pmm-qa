@@ -76,7 +76,6 @@ export default class LeftNavigation extends BasePage {
     },
     explore: this.page.getByTestId('navitem-explore'),
     help: { locator: this.page.getByTestId('navitem-help') },
-    // The logo is the way home.
     home: { locator: this.page.getByTestId('sidebar-logo-link'), verifyTimeRange: true },
     inventory: {
       addServices: { locator: this.page.getByTestId('navitem-inventory-services-action') },
