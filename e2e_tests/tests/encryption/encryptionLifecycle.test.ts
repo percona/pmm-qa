@@ -193,7 +193,7 @@ pmmTest.afterEach(async ({ api, cliHelper, encryptionHelper }) => {
 });
 
 pmmTest(
-  'Verify an upgrade from 3.11.0 keeps every service connected and stores all credentials encrypted @fb-encryption',
+  'PMM-T2936 - Verify an upgrade from 3.11.0 keeps every service connected and stores all credentials encrypted @fb-encryption',
   async ({ cliHelper, credentials, dockerHelper, encryptionHelper }) => {
     encryptionHelper.startServer(releasedImage, volume);
 
@@ -249,7 +249,7 @@ pmmTest(
 );
 
 pmmTest(
-  'Verify credentials saved on a new server are stored encrypted and never written to the logs @fb-encryption',
+  'PMM-T2937 - Verify credentials saved on a new server are stored encrypted and never written to the logs @fb-encryption',
   async ({
     addInstancePage,
     api,
@@ -317,7 +317,7 @@ pmmTest(
 );
 
 pmmTest(
-  'Verify PMM Server refuses to start with a missing or wrong encryption key and changes no stored credentials @fb-encryption',
+  'PMM-T2938 - Verify PMM Server refuses to start with a missing or wrong encryption key and changes no stored credentials @fb-encryption',
   async ({ cliHelper, dockerHelper, encryptionHelper, postgresqlHelper }) => {
     const query = (sql: string) => postgresqlHelper.query(lifecycleServer, sql, 'pmm-managed');
     const restartManaged = () => encryptionHelper.restartManaged(lifecycleServer);
@@ -372,7 +372,7 @@ pmmTest(
 );
 
 pmmTest(
-  'Verify a server with a lost encryption key starts only when the administrator accepts the loss, and recovers when the old key returns @fb-encryption',
+  'PMM-T2939 - Verify a server with a lost encryption key starts only when the administrator accepts the loss, and recovers when the old key returns @fb-encryption',
   async ({ cliHelper, credentials, encryptionHelper }) => {
     encryptionHelper.startServer(targetImage, volume);
 
@@ -469,7 +469,7 @@ pmmTest(
 );
 
 pmmTest(
-  'Verify key rotation re-encrypts every credential with an owner-only key and old keys are removed only after the key is saved @fb-encryption',
+  'PMM-T2940 - Verify key rotation re-encrypts every credential with an owner-only key and old keys are removed only after the key is saved @fb-encryption',
   async ({ credentials, dockerHelper, encryptionHelper }) => {
     encryptionHelper.startServer(releasedImage, volume);
 
@@ -522,7 +522,7 @@ pmmTest(
 );
 
 pmmTest(
-  'Verify an upgrade repairs MySQL TLS monitoring broken by a key rotation before 3.9.1 @fb-encryption',
+  'PMM-T2941 - Verify an upgrade repairs MySQL TLS monitoring broken by a key rotation before 3.9.1 @fb-encryption',
   async ({ cliHelper, dockerHelper, encryptionHelper }) => {
     // eslint-disable-next-line playwright/no-skipped-test -- percona/pmm-server:3.9.0 has no arm64 image.
     pmmTest.skip(legacyUnavailable, `${rotationBugImage} has no arm64 image`);
@@ -572,7 +572,7 @@ pmmTest(
 );
 
 pmmTest(
-  'Verify PMM Server still starts after an upgrade when two old key rotations left credentials no key can read @fb-encryption',
+  'PMM-T2942 - Verify PMM Server still starts after an upgrade when two old key rotations left credentials no key can read @fb-encryption',
   async ({ cliHelper, encryptionHelper }) => {
     // eslint-disable-next-line playwright/no-skipped-test -- percona/pmm-server:3.9.0 has no arm64 image.
     pmmTest.skip(legacyUnavailable, `${rotationBugImage} has no arm64 image`);
@@ -608,7 +608,7 @@ pmmTest(
 );
 
 pmmTest(
-  'Verify an upgrade with the encryption key on a read-only mount writes the migration backup to the data directory @fb-encryption',
+  'PMM-T2943 - Verify an upgrade with the encryption key on a read-only mount writes the migration backup to the data directory @fb-encryption',
   async ({ cliHelper, encryptionHelper }) => {
     const options = {
       env: { PMM_ENCRYPTION_KEY_PATH: '/keys/pmm-encryption.key' },
