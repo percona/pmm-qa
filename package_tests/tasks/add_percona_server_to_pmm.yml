@@ -63,11 +63,20 @@
     --password={{ mysql_password }} --service-name={{ mysql_service_name }} --query-source=perfschema 
     {{ '' if agent_password is not defined or '/agent_id/' in agent_password else '--agent-password=%s' | format(agent_password) }}
 
+# root logs in there with auth_socket, which only the root OS user passes, so a
+# pmm-agent service that does not run as root needs an account with a password.
+- name: create the pmm MySQL user
+  when: ansible_os_family != "RedHat"
+  command: >-
+    mysql -e "CREATE USER 'pmm'@'localhost' IDENTIFIED BY '{{ mysql_password }}';
+    GRANT SELECT, PROCESS, REPLICATION CLIENT, RELOAD, BACKUP_ADMIN ON *.* TO 'pmm'@'localhost';"
+
 - name: add mysql instance for monitoring via socket
   when: ansible_os_family != "RedHat"
   command: >-
     pmm-admin add mysql {{ port_flag if port_flag is defined else '' }}
-    --socket=/var/run/mysqld/mysqld.sock --service-name={{ mysql_service_name }} --query-source=perfschema
+    --socket=/var/run/mysqld/mysqld.sock --username=pmm --password={{ mysql_password }}
+    --service-name={{ mysql_service_name }} --query-source=perfschema
     {{ '' if agent_password is not defined or '/agent_id/' in agent_password else '--agent-password=%s' | format(agent_password) }}
 
 - name: "Validate pmm-admin list output contains 'MySQL'"
