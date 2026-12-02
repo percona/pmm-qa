@@ -75,6 +75,18 @@ export default class DockerHelper {
     return volume;
   };
 
+  // Only the running Grafana's lines, so a restart earlier on the same server leaves nothing behind to match.
+  getGrafanaLogSinceStart = (container = 'pmm-server') => {
+    const log = this.cliHelper
+      .execSilent(`docker exec ${container} cat /srv/logs/grafana.log`)
+      .assertSuccess().stdout;
+    const start = log.lastIndexOf('msg="Starting Grafana"');
+
+    if (start === -1) throw new Error(`Grafana log in ${container} has no start`);
+
+    return log.slice(start);
+  };
+
   // 000 when nothing answers on the address, as for an exporter listening only on its own host's 127.0.0.1.
   getHttpStatus = (container: string, url: string) =>
     this.cliHelper

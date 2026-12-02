@@ -4,6 +4,7 @@ import { Timeouts } from '@helpers/timeouts';
 export default class UsersPage extends BasePage {
   url = 'graph/admin/users';
   defaultAvatarSrc = '/graph/public/img/user_profile.png';
+  gravatarSrc = /^\/graph\/avatar\/[0-9a-f]+$/;
   builders = {
     accessRoles: (username: string) =>
       this.grafanaIframe()

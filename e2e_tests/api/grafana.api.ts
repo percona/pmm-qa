@@ -202,6 +202,15 @@ export default class GrafanaApi {
     return result.frames[0]?.data.values ?? [];
   };
 
+  waitForHealth = async (timeout: Timeouts = Timeouts.TWO_MINUTES) => {
+    await expect
+      .poll(async () => (await this.request.get('graph/api/health')).status(), {
+        message: 'Timed out waiting for Grafana to report healthy',
+        timeout,
+      })
+      .toBe(200);
+  };
+
   waitForMetric = async (metricName: string, timeout: Timeouts = Timeouts.ONE_MINUTE, from = 'now-1m') => {
     await expect
       .poll(async () => (await this.getMetric(metricName, from)).results.A.frames[0].data.values.length, {

@@ -2,6 +2,12 @@ import BasePage from '@pages/base.page';
 
 export default class ServerAdminSettingsPage extends BasePage {
   url = 'graph/admin/settings';
+  grafanaCallsHomeEnabledSettings = [
+    { key: 'reporting_enabled', section: 'analytics', value: 'true' },
+    { key: 'check_for_plugin_updates', section: 'analytics', value: 'true' },
+    { key: 'check_for_updates', section: 'analytics', value: 'false' },
+    { key: 'disable_gravatar', section: 'security', value: 'false' },
+  ];
   grafanaCallsHomeSettings = [
     { key: 'reporting_enabled', section: 'analytics', value: 'false' },
     { key: 'check_for_plugin_updates', section: 'analytics', value: 'false' },
