@@ -4128,5 +4128,14 @@
       "duration_s": null
     }
   ],
-  "investigations": []
+  "investigations": [],
+  "claims": [
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-02T02:54:31Z",
+      "suites": [
+        "CLI Integration"
+      ]
+    }
+  ]
 }
