@@ -63,6 +63,15 @@ qa-integration/pmm_qa/pmm-framework/pmm-framework \
   --database valkey=8,SETUP_TYPE=sentinel
 ```
 
+Add Percona Search for MongoDB (mongot) to a PSMDB 8.3 replica set, with one
+search and one vector index on `search.movies`; `MONGOT_VERSION` picks the
+`percona/percona-search-mongodb` tag:
+
+```bash
+qa-integration/pmm_qa/pmm-framework/pmm-framework \
+  --database psmdb=8.3,MONGOT=true
+```
+
 Run independent setups concurrently:
 
 ```bash
@@ -158,6 +167,13 @@ turns PITR on (`pitr.oplogSpanMin=1`) and takes a logical backup every 15 minute
 Agents reach mongod over the network, so only logical backups work. It needs `MINIO=true` and a setup with PBM, so not
 `standalone_no_pbm`, and does not support the `extra` compose profile. A version or option not registered there is refused, so a typo
 cannot quietly run a different setup.
+
+On the PSMDB sharded cluster, `HOT_SHARD=rs1` (or `rs2`) adds a write-only
+load that only that shard takes, and `SCAN_SHARD=rs1` (or `rs2`) a load of
+queries on an unindexed field, each examining 20,000 documents to return one.
+Both run on top of the cluster-wide workload, for the per-shard panels of
+MongoDB Sharded Cluster Summary:
+`--database psmdb,SETUP_TYPE=sharding,HOT_SHARD=rs1,SCAN_SHARD=rs2`.
 
 Configuration precedence is:
 
