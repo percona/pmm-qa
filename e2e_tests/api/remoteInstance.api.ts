@@ -130,10 +130,6 @@ export default class RemoteInstanceApi {
   };
 
   ensureRemoteService = async (instance: QanRemoteInstance) => {
-    const { services } = await new InventoryApi(this.request).getServices();
-
-    if (services.some(({ service_name }) => service_name === instance.serviceName)) return;
-
     const body = {
       add_node: { node_name: instance.serviceName, node_type: 'NODE_TYPE_REMOTE_NODE' as const },
       address: instance.host,
@@ -147,7 +143,8 @@ export default class RemoteInstanceApi {
       username: instance.username,
     };
 
-    await this.addRemoteInstance(
+    await this.ensureRemoteInstance(
+      instance.serviceName,
       {
         mongodb: { mongodb: { ...body, qan_mongodb_profiler: true } },
         mysql: { mysql: { ...body, qan_mysql_perfschema: true } },

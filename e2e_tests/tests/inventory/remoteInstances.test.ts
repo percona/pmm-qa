@@ -1,6 +1,7 @@
 import pmmTest from '@fixtures/pmmTest';
 import { Timeouts } from '@helpers/timeouts';
-import { expect } from '@playwright/test';
+import AddInstancePage from '@pages/inventory/addInstance.page';
+import { expect, Page } from '@playwright/test';
 import {
   auroraClusterId,
   auroraInstanceId,
@@ -35,6 +36,13 @@ const qanFilters = [
   ...qanRemoteDatabases.map(({ environment }) => environment),
   ...azureDatabases.map(({ environment }) => environment),
 ];
+
+const addRdsMysql57 = async (addInstancePage: AddInstancePage, page: Page) => {
+  await page.goto(addInstancePage.url);
+  await addInstancePage.fillDiscoveredRdsInstance(awsCredentials, rdsMysql57);
+  await addInstancePage.configureRemoteInstance('mysql');
+  expect((await addInstancePage.addService()).status()).toEqual(200);
+};
 
 pmmTest.describe.configure({ mode: 'default' });
 
@@ -103,10 +111,7 @@ pmmTest(
   async ({ addInstancePage, page, servicesPage }) => {
     const labels = editedLabels(rdsMysql57.serviceName, rdsMysql57);
 
-    await page.goto(addInstancePage.url);
-    await addInstancePage.fillDiscoveredRdsInstance(awsCredentials, rdsMysql57);
-    await addInstancePage.configureRemoteInstance('mysql');
-    expect((await addInstancePage.addService()).status()).toEqual(200);
+    await addRdsMysql57(addInstancePage, page);
     await expect(servicesPage.builders.serviceRow(rdsMysql57.serviceName)).toBeVisible({
       timeout: Timeouts.THIRTY_SECONDS,
     });
@@ -256,8 +261,13 @@ pmmTest(
 
 pmmTest(
   'PMM-T2505 - Verify MySQL Amazon Aurora Details lists Aurora MySQL services without URL variables @instances',
-  async ({ api, dashboard, page, urlHelper }) => {
+  async ({ addInstancePage, api, dashboard, page, urlHelper }) => {
     const auroraDetails = dashboard.mysql.mysqlAmazonAuroraDetails;
+    const { services } = await api.inventoryApi.getServices();
+
+    if (!services.some(({ service_name }) => service_name === rdsMysql57.serviceName)) {
+      await addRdsMysql57(addInstancePage, page);
+    }
 
     await api.remoteInstanceApi.ensureRemoteInstance(auroraInstanceId, auroraMysql);
     await expect(async () => {
@@ -269,7 +279,7 @@ pmmTest(
       expect(serviceNames).not.toContain(rdsMysql57.serviceName);
     }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.TWO_MINUTES });
     await dashboard.selectVariableValue('Service Name', auroraInstanceId);
-    await dashboard.verifyMetricsPresent(auroraDetails.metrics);
+    await dashboard.verifyMetricsPresent([...auroraDetails.metrics, ...auroraDetails.extendedMetrics.panels]);
     await dashboard.verifyAllPanelsHaveData(auroraDetails.noDataMetrics, Timeouts.TWO_MINUTES);
   },
 );
