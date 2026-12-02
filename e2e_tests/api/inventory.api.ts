@@ -10,6 +10,7 @@ import {
   ServiceType,
 } from '@interfaces/inventory';
 import apiEndpoints from '@helpers/apiEndpoints';
+import { Timeouts } from '@helpers/timeouts';
 
 export default class InventoryApi {
   constructor(private request: APIRequestContext) {}
@@ -262,6 +263,9 @@ export default class InventoryApi {
     return service;
   };
 
+  isExporterRunning = async (serviceId: string, exporterType: string) =>
+    (await this.getServiceExporter(serviceId, exporterType)).status === AgentStatus.running;
+
   removeNodesByName = async (names: string[]): Promise<void> => {
     for (const { node_id } of (await this.getAllNodes()).filter(({ node_name }) =>
       names.includes(node_name),
@@ -302,5 +306,15 @@ export default class InventoryApi {
     for (const agent of agents) {
       expect.soft(agent.status, `Wrong status for agent: ${agent.agent_type}`).toEqual(expectedStatus);
     }
+  };
+
+  waitForExporterRunning = async (serviceId: string, exporterType: string) => {
+    await expect
+      .poll(() => this.isExporterRunning(serviceId, exporterType), {
+        intervals: [Timeouts.FIVE_SECONDS],
+        message: `${exporterType} of service ${serviceId} must be running`,
+        timeout: Timeouts.FIVE_MINUTES,
+      })
+      .toBe(true);
   };
 }

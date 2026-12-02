@@ -197,8 +197,8 @@ const pmmTest = base.extend<{
   downloadsPage: async ({ page }, use) => await use(new DownloadsPage(page)),
   dumpPage: async ({ page }, use) => await use(new DumpPage(page)),
   editServicePage: async ({ page }, use) => await use(new EditServicePage(page)),
-  encryptionHelper: async ({ cliHelper, postgresqlHelper }, use) =>
-    await use(new EncryptionHelper(cliHelper, postgresqlHelper)),
+  encryptionHelper: async ({ cliHelper, dockerHelper, postgresqlHelper }, use) =>
+    await use(new EncryptionHelper(cliHelper, dockerHelper, postgresqlHelper)),
   externalPostgresHelper: async ({ cliHelper }, use) => await use(new ExternalPostgresHelper(cliHelper)),
   grafanaHelper: async ({ page }, use) => {
     const grafanaHelper = new GrafanaHelper(page);
