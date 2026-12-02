@@ -4,7 +4,9 @@ This workspace contains environment setup assets for PMM. It is used to provisio
 
 ## Main Framework
 
-[`pmm_qa/pmm-framework/pmm-framework`](pmm_qa/pmm-framework/) is the setup runner used by QA jobs before tests start. GitHub Actions workflows pass setup arguments such as `--database ps`, `--database psmdb,SETUP_TYPE=pss`, or `--database pdpgsql` to this bash CLI. It starts each database on a prebaked image, installs and registers PMM Client, and leaves the containers and services that CLI, E2E, and CodeceptJS tests expect to find. This keeps CI setup consistent: workflows choose what environment they need, and `pmm-framework` knows how to build it. See [pmm_qa/pmm-framework/README.md](pmm_qa/pmm-framework/README.md) and [ARCHITECTURE.md](pmm_qa/pmm-framework/ARCHITECTURE.md) for the CLI reference and internals.
+[`pmm_qa/pmm-framework/pmm-framework`](pmm_qa/pmm-framework/) is the setup runner used by QA jobs before tests start. GitHub Actions workflows pass setup arguments such as `--database ps`, `--database psmdb,SETUP_TYPE=pss`, or `--database pdpgsql` to this bash CLI. It starts each database on a prebaked image, installs and registers PMM Client, and leaves the containers and services that CLI and E2E tests expect to find. This keeps CI setup consistent: workflows choose what environment they need, and `pmm-framework` knows how to build it. See [pmm_qa/pmm-framework/README.md](pmm_qa/pmm-framework/README.md) and [ARCHITECTURE.md](pmm_qa/pmm-framework/ARCHITECTURE.md) for the CLI reference and internals.
+
+[`ui-tests-env/`](ui-tests-env/README.md) is the separate Docker Compose environment the Jenkins `pmm3-ui-tests` job starts for the Playwright UI tests.
 
 ## Available Setups
 
@@ -56,7 +58,8 @@ The setups below are the QA integration environments registered in [`pmm_qa/pmm-
     "setup_type": {
       "psa": "PSA replica set",
       "shards": "sharded setup",
-      "sharding": "sharded setup"
+      "sharding": "sharded setup",
+      "standalone_no_pbm": "standalone mongod without PBM"
     }
   },
   "VALKEY": {
@@ -98,4 +101,3 @@ The setups below are the QA integration environments registered in [`pmm_qa/pmm-
 
 - [CLI Tests](../cli/README.md) - Playwright-based `pmm-admin` CLI tests.
 - [Playwright E2E Tests](../e2e_tests/README.md) - Playwright web UI and API-assisted E2E tests.
-- [CodeceptJS E2E Tests](../codeceptjs-e2e/README.md) - existing CodeceptJS tests.
