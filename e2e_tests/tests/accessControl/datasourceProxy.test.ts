@@ -5,6 +5,7 @@ import { ProxyUserIds } from '@helpers/accessControl.helper';
 import apiEndpoints from '@helpers/apiEndpoints';
 import GrafanaHelper from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
+import { ServiceType } from '@interfaces/inventory';
 import {
   admin,
   canaryMetric,
@@ -413,6 +414,58 @@ pmmTest(
 
     await pmmTest.step('The proxy refused no request', async () => {
       expect(accessControlHelper.countRefusals()).toEqual(refusalsBefore);
+    });
+  },
+);
+
+pmmTest(
+  'PMM-T2933 - Verify metric names, label values and service lists load from the Metrics data source @lbac',
+  async ({ api, dashboard, dataSourcesPage, page }) => {
+    const { service_name: serviceName } = await api.inventoryApi.getServiceDetailsByTypeAndPartialName(
+      ServiceType.mysql,
+      'ps_pmm',
+    );
+    const metric = 'mysql_global_status_uptime';
+
+    await pmmTest.step('Explore offers the metric name', async () => {
+      await page.goto(dataSourcesPage.exploreUrl);
+      await dataSourcesPage.selectExploreDataSource('Metrics');
+      await dataSourcesPage.searchExploreBuilderOptions(
+        dataSourcesPage.inputs.exploreMetricSelect,
+        'mysql_global_status_upt',
+      );
+      await expect(dataSourcesPage.builders.exploreBuilderOption(metric)).toBeVisible({
+        timeout: Timeouts.THIRTY_SECONDS,
+      });
+      await dataSourcesPage.selectExploreBuilderOption(metric);
+    });
+
+    await pmmTest.step('The service_name label offers the Percona Server service', async () => {
+      await dataSourcesPage.searchExploreBuilderOptions(
+        dataSourcesPage.inputs.exploreLabelSelect,
+        'service_name',
+      );
+      await dataSourcesPage.selectExploreBuilderOption('service_name');
+      await dataSourcesPage.inputs.exploreLabelValueSelect.click();
+      await expect(dataSourcesPage.builders.exploreBuilderOption(serviceName)).toBeVisible({
+        timeout: Timeouts.THIRTY_SECONDS,
+      });
+    });
+
+    await pmmTest.step('The query for the service draws its series', async () => {
+      await dataSourcesPage.selectExploreBuilderOption(serviceName);
+      await dataSourcesPage.elements.exploreRunQuery.click();
+      await expect(
+        dataSourcesPage.builders.exploreGraphLegendSeries(`service_name="${serviceName}"`),
+      ).toBeVisible({
+        timeout: Timeouts.THIRTY_SECONDS,
+      });
+      await expect(dataSourcesPage.messages.exploreCrashed).toBeHidden();
+    });
+
+    await pmmTest.step('MySQL Instance Summary lists the service', async () => {
+      await page.goto(dashboard.mysql.mysqlInstanceSummary.url);
+      expect(await dashboard.getVariableValues('Service Name')).toContain(serviceName);
     });
   },
 );

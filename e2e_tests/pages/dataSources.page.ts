@@ -1,3 +1,4 @@
+import { expect, Locator } from '@playwright/test';
 import BasePage from '@pages/base.page';
 import { Timeouts } from '@helpers/timeouts';
 
@@ -7,10 +8,13 @@ export default class DataSourcesPage extends BasePage {
   exploreUrl = 'graph/explore';
   listUrl = 'graph/datasources';
   builders = {
+    exploreBuilderOption: (name: string) => this.grafanaIframe().getByRole('option', { exact: true, name }),
     exploreDataSourceCard: (dataSourceName: string) =>
       this.grafanaIframe().getByTestId('data-source-card').filter({ hasText: dataSourceName }),
     exploreDataSourceName: (dataSourceName: string) =>
       this.grafanaIframe().getByText(dataSourceName, { exact: true }).first(),
+    exploreGraphLegendSeries: (text: string) =>
+      this.elements.exploreGraph.getByTestId(/^data-testid VizLegend series /).filter({ hasText: text }),
     pluginCard: (pluginName: string) =>
       this.grafanaIframe().getByRole('button', { name: `Add new data source ${pluginName}` }),
   };
@@ -31,6 +35,7 @@ export default class DataSourcesPage extends BasePage {
   };
   elements = {
     clickHouseDataSource: this.grafanaIframe().getByRole('heading', { exact: true, name: 'ClickHouse' }),
+    exploreGraph: this.grafanaIframe().getByTestId('data-testid Panel header Graph'),
     exploreQueryEditorModeToggle: this.grafanaIframe().getByTestId('QueryEditorModeToggle'),
     exploreResultRows: this.grafanaIframe().getByRole('row'),
     exploreRunQuery: this.grafanaIframe().getByTestId('data-testid RefreshPicker run button'),
@@ -47,6 +52,9 @@ export default class DataSourcesPage extends BasePage {
     clickHouseServerPort: this.grafanaIframe().getByRole('spinbutton', { exact: true, name: 'Server port' }),
     database: this.grafanaIframe().getByPlaceholder('Database', { exact: true }),
     exploreDataSourcePicker: this.grafanaIframe().getByTestId('data-testid Select a data source'),
+    exploreLabelSelect: this.grafanaIframe().getByTestId('data-testid Select label-input'),
+    exploreLabelValueSelect: this.grafanaIframe().getByTestId('data-testid Select value-input'),
+    exploreMetricSelect: this.grafanaIframe().getByTestId('data-testid metric select'),
     exploreSqlEditor: this.grafanaIframe()
       .getByTestId('data-testid Code editor container')
       .getByRole('textbox'),
@@ -59,6 +67,22 @@ export default class DataSourcesPage extends BasePage {
     exploreAuthenticationFailed: this.grafanaIframe().getByText(
       'Authentication failed: password is incorrect, or there is no user with such name',
     ),
+    exploreCrashed: this.grafanaIframe().getByText('An unexpected error happened'),
+  };
+
+  searchExploreBuilderOptions = async (select: Locator, text: string) => {
+    await select.click({ timeout: Timeouts.THIRTY_SECONDS });
+    await select.pressSequentially(text);
+  };
+
+  // A plain click on an option the pointer has not highlighted crashes Explore with React error #185
+  // (maximum update depth), on Grafana 12.4.14 as well. Hovering first highlights it, and the click then selects it.
+  selectExploreBuilderOption = async (name: string) => {
+    const option = this.builders.exploreBuilderOption(name);
+
+    await option.hover();
+    await option.click();
+    await expect(option).toBeHidden();
   };
 
   selectExploreDataSource = async (dataSourceName: string) => {
