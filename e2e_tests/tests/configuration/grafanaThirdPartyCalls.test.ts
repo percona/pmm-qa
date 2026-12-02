@@ -1,40 +1,30 @@
 import pmmTest from '@fixtures/pmmTest';
-import GrafanaHelper from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
 import { expect } from '@playwright/test';
 
-const grafanaIni = '/etc/grafana/grafana.ini';
-const grafanaIniBackup = '/tmp/grafana.ini.pmm-t2900';
-
-pmmTest.beforeEach(async ({ cliHelper, grafanaHelper, page, updatesPage }) => {
-  cliHelper.execute(`docker exec pmm-server cp ${grafanaIni} ${grafanaIniBackup}`).assertSuccess();
+pmmTest.beforeEach(async ({ dockerHelper, grafanaHelper, page, updatesPage }) => {
+  dockerHelper.backupGrafanaConfig();
   await grafanaHelper.authorize();
   await page.addLocatorHandler(updatesPage.buttons.remindMeLater, async () => {
     await updatesPage.buttons.remindMeLater.click();
   });
 });
 
-pmmTest.afterEach(async ({ api, cliHelper, dockerHelper, request, serverAdminSettingsPage }) => {
-  cliHelper
-    .execute(`docker exec pmm-server sh -c 'cp ${grafanaIniBackup} ${grafanaIni} && rm ${grafanaIniBackup}'`)
-    .assertSuccess();
+pmmTest.afterEach(async ({ api, dockerHelper, serverAdminSettingsPage }) => {
+  dockerHelper.restoreGrafanaConfig();
   dockerHelper.supervisorctl('restart', 'grafana');
   await api.grafanaApi.waitForHealth();
 
-  const response = await request.get('graph/api/admin/settings', { headers: GrafanaHelper.getAuthHeader() });
-
-  expect(response.status(), await response.text()).toEqual(200);
-
-  const settings = (await response.json()) as Record<string, Record<string, string>>;
+  const settings = await api.grafanaApi.getAdminSettings();
 
   for (const { key, section, value } of serverAdminSettingsPage.grafanaCallsHomeSettings) {
-    expect(settings[section][key], `${section}.${key} after restoring ${grafanaIni}`).toEqual(value);
+    expect(settings[section][key], `${section}.${key} after restoring grafana.ini`).toEqual(value);
   }
 });
 
 pmmTest(
   'PMM-T2900 - Verify Grafana in PMM Server does not report usage, check for plugin updates or use Gravatar avatars by default, still lists plugins and their version history, and turns them back on from its configuration @settings',
-  async ({ api, cliHelper, dockerHelper, page, pluginsPage, serverAdminSettingsPage, usersPage }) => {
+  async ({ api, dockerHelper, page, pluginsPage, serverAdminSettingsPage, usersPage }) => {
     await pmmTest.step(
       'Verify usage reporting, update checks, news, reports and Gravatar are off',
       async () => {
@@ -89,17 +79,8 @@ pmmTest(
     await pmmTest.step(
       'Turn usage reporting, plugin update checks and Gravatar on and restart Grafana',
       async () => {
-        cliHelper
-          .execute(
-            `docker exec pmm-server sed -i -e 's/^reporting_enabled = false$/reporting_enabled = true/' -e 's/^check_for_plugin_updates = false$/check_for_plugin_updates = true/' -e 's/^disable_gravatar = true$/disable_gravatar = false/' ${grafanaIni}`,
-          )
-          .assertSuccess();
-        // Grafana downloads Angular patterns at start only when its last download is over a day old.
-        cliHelper
-          .execute(
-            `docker exec pmm-server psql -U postgres -d grafana -c "DELETE FROM kv_store WHERE namespace = 'plugin.angularpatterns' AND key = 'last_updated'"`,
-          )
-          .assertSuccess();
+        dockerHelper.enableGrafanaCallsHome();
+        dockerHelper.resetAngularPatternsDownload();
         dockerHelper.supervisorctl('restart', 'grafana');
         await api.grafanaApi.waitForHealth();
       },

@@ -7,6 +7,8 @@ import { expect } from '@playwright/test';
 
 // Containers keep their name and address for the whole run.
 const containersByAddress = new Map<string, string>();
+const grafanaIni = '/etc/grafana/grafana.ini';
+const grafanaIniBackup = '/tmp/grafana.ini.backup';
 const { perconaServer } = new Credentials();
 // 'qa_slow' gives the PostgreSQL query its own query ID: pmm-framework's load runs pg_sleep() in another
 // database, pg_stat_statements gives both the same ID, and Query Analytics keeps one row per ID.
@@ -17,6 +19,16 @@ const slowQueries: Partial<Record<string, string>> = {
 
 export default class DockerHelper {
   constructor(private readonly cliHelper: CliHelper) {}
+
+  backupGrafanaConfig = (container = 'pmm-server') =>
+    this.cliHelper.execute(`docker exec ${container} cp ${grafanaIni} ${grafanaIniBackup}`).assertSuccess();
+
+  enableGrafanaCallsHome = (container = 'pmm-server') =>
+    this.cliHelper
+      .execute(
+        `docker exec ${container} sed -i -e 's/^reporting_enabled = false$/reporting_enabled = true/' -e 's/^check_for_plugin_updates = false$/check_for_plugin_updates = true/' -e 's/^disable_gravatar = true$/disable_gravatar = false/' ${grafanaIni}`,
+      )
+      .assertSuccess();
 
   getContainerAddress = (container: string) => {
     const address = this.cliHelper
@@ -106,6 +118,21 @@ export default class DockerHelper {
     this.getContainerByAddress(await api.inventoryApi.getNodeAddress(node_id));
 
   // pmm-framework names each client node after its database container.
+  // Grafana downloads Angular patterns at start only when its last download is over a day old.
+  resetAngularPatternsDownload = (container = 'pmm-server') =>
+    this.cliHelper
+      .execute(
+        `docker exec ${container} psql -U postgres -d grafana -c "DELETE FROM kv_store WHERE namespace = 'plugin.angularpatterns' AND key = 'last_updated'"`,
+      )
+      .assertSuccess();
+
+  restoreGrafanaConfig = (container = 'pmm-server') =>
+    this.cliHelper
+      .execute(
+        `docker exec ${container} sh -c 'cp ${grafanaIniBackup} ${grafanaIni} && rm ${grafanaIniBackup}'`,
+      )
+      .assertSuccess();
+
   runSlowQueries = (services: GetService[]) => {
     for (const { node_name, service_type } of services) {
       const query = slowQueries[service_type];
