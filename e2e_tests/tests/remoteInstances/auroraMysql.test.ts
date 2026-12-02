@@ -68,7 +68,7 @@ pmmTest(
         serviceName: auroraServiceName,
         to: 'now',
       }),
-      0,
+      dashboard.mysql.mysqlAmazonAuroraDetails.noDataMetrics.length,
     );
     await dashboard.verifyMetricsPresent(dashboard.mysql.mysqlAmazonAuroraDetails.metrics);
   },
