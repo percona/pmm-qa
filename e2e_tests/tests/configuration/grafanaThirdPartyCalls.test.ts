@@ -10,7 +10,10 @@ pmmTest.beforeEach(async ({ dockerHelper, grafanaHelper, page, updatesPage }) =>
   });
 });
 
-pmmTest.afterEach(async ({ api, dockerHelper, serverAdminSettingsPage }) => {
+pmmTest.afterEach(async ({ api, dockerHelper, serverAdminSettingsPage }, testInfo) => {
+  // A version-gated skip still runs afterEach but not beforeEach, so there is no backup to restore.
+  if (testInfo.expectedStatus === 'skipped') return;
+
   dockerHelper.restoreGrafanaConfig();
   dockerHelper.supervisorctl('restart', 'grafana');
   await api.grafanaApi.waitForHealth();
