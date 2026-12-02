@@ -203,11 +203,11 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics in a sharded cluster',
     } finally {
       for (const view of views) {
         seen.set(view.name, await pbm.stopSampling(view.container));
+        await pbm.recoverExporter(view.container);
       }
     }
     for (const view of views) {
       expect(seen.get(view.name), `${restoreStatusMetric} seen through ${view.name} while the restore ran`).toContain(1);
-      await pbm.recoverExporter(view.container);
     }
 
     for (const view of views) {
