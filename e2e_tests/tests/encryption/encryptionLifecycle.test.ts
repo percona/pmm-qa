@@ -88,20 +88,38 @@ pmmTest.beforeEach(async ({ encryptionHelper }) => {
 });
 
 pmmTest.afterEach(async ({ api, cliHelper, encryptionHelper }) => {
-  await encryptionHelper.removeServer(volume);
-  cliHelper.execSilent(`rm -rf ${readOnlyKeyDir}`);
+  const errors: unknown[] = [];
+
+  const attempt = async (step: () => unknown) => {
+    try {
+      await step();
+    } catch (error) {
+      errors.push(error);
+    }
+  };
+
+  await attempt(() => encryptionHelper.removeServer(volume));
+  await attempt(() => cliHelper.execSilent(`rm -rf ${readOnlyKeyDir}`));
 
   for (const serviceId of mainServerCleanup.rtaServiceIds.splice(0)) {
-    expect((await api.realTimeAnalyticsApi.stopRealTimeAnalytics(serviceId)).status()).toEqual(200);
+    await attempt(async () => {
+      expect((await api.realTimeAnalyticsApi.stopRealTimeAnalytics(serviceId)).status()).toEqual(200);
+    });
   }
 
   const locationNames = mainServerCleanup.locationNames.splice(0);
 
-  for (const { location_id, name } of locationNames.length ? await api.backupsApi.getLocations() : []) {
-    if (locationNames.includes(name)) await api.backupsApi.removeLocation(location_id, true);
+  await attempt(async () => {
+    for (const { location_id, name } of locationNames.length ? await api.backupsApi.getLocations() : []) {
+      if (locationNames.includes(name)) await api.backupsApi.removeLocation(location_id, true);
+    }
+  });
+
+  for (const nodeId of mainServerCleanup.nodeIds.splice(0)) {
+    await attempt(() => api.inventoryApi.deleteNode(nodeId, true));
   }
 
-  for (const nodeId of mainServerCleanup.nodeIds.splice(0)) await api.inventoryApi.deleteNode(nodeId, true);
+  if (errors.length) throw errors[0];
 });
 
 pmmTest(
