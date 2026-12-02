@@ -1,7 +1,6 @@
 import pmmTest from '@fixtures/pmmTest';
 import { Timeouts } from '@helpers/timeouts';
-import AddInstancePage from '@pages/inventory/addInstance.page';
-import { expect, Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   auroraClusterId,
   auroraInstanceId,
@@ -36,13 +35,6 @@ const qanFilters = [
   ...qanRemoteDatabases.map(({ environment }) => environment),
   ...azureDatabases.map(({ environment }) => environment),
 ];
-
-const addRdsMysql57 = async (addInstancePage: AddInstancePage, page: Page) => {
-  await page.goto(addInstancePage.url);
-  await addInstancePage.fillDiscoveredRdsInstance(awsCredentials, rdsMysql57);
-  await addInstancePage.configureRemoteInstance('mysql');
-  expect((await addInstancePage.addService()).status()).toEqual(200);
-};
 
 pmmTest.describe.configure({ mode: 'default' });
 
@@ -111,7 +103,10 @@ pmmTest(
   async ({ addInstancePage, page, servicesPage }) => {
     const labels = editedLabels(rdsMysql57.serviceName, rdsMysql57);
 
-    await addRdsMysql57(addInstancePage, page);
+    await page.goto(addInstancePage.url);
+    await addInstancePage.fillDiscoveredRdsInstance(awsCredentials, rdsMysql57);
+    await addInstancePage.configureRemoteInstance('mysql');
+    expect((await addInstancePage.addService()).status()).toEqual(200);
     await expect(servicesPage.builders.serviceRow(rdsMysql57.serviceName)).toBeVisible({
       timeout: Timeouts.THIRTY_SECONDS,
     });
@@ -261,14 +256,27 @@ pmmTest(
 
 pmmTest(
   'PMM-T2505 - Verify MySQL Amazon Aurora Details lists Aurora MySQL services without URL variables @instances',
-  async ({ addInstancePage, api, dashboard, page, urlHelper }) => {
+  async ({ api, dashboard, page, urlHelper }) => {
     const auroraDetails = dashboard.mysql.mysqlAmazonAuroraDetails;
-    const { services } = await api.inventoryApi.getServices();
+    const rds = await api.remoteInstanceApi.discoverRdsInstance(awsCredentials, rdsMysql57.serviceName);
 
-    if (!services.some(({ service_name }) => service_name === rdsMysql57.serviceName)) {
-      await addRdsMysql57(addInstancePage, page);
-    }
-
+    await api.remoteInstanceApi.ensureRemoteInstance(rdsMysql57.serviceName, {
+      rds: {
+        add_node: { node_name: rdsMysql57.serviceName, node_type: 'NODE_TYPE_REMOTE_NODE' },
+        address: rds.address,
+        aws_access_key: awsCredentials.accessKey,
+        aws_secret_key: awsCredentials.secretKey,
+        az: rds.az,
+        engine: rds.engine,
+        instance_id: rds.instance_id,
+        password: rdsMysql57.password,
+        pmm_agent_id: 'pmm-server',
+        port: String(rds.port),
+        region: rds.region,
+        service_name: rdsMysql57.serviceName,
+        username: rdsMysql57.username,
+      },
+    });
     await api.grafanaApi.waitForMetric(
       `mysql_up{service_name="${rdsMysql57.serviceName}"}`,
       Timeouts.TWO_MINUTES,

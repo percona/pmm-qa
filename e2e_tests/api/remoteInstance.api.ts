@@ -28,6 +28,15 @@ export interface RemoteUpgradeInstance {
   upgradeService: string;
 }
 
+interface DiscoveredRdsInstance {
+  address: string;
+  az: string;
+  engine: 'DISCOVER_RDS_ENGINE_MYSQL' | 'DISCOVER_RDS_ENGINE_POSTGRESQL';
+  instance_id: string;
+  port: number;
+  region: string;
+}
+
 export interface QanRemoteInstance {
   cluster: string;
   database?: string;
@@ -119,6 +128,22 @@ export default class RemoteInstanceApi {
       default:
         throw new Error(`Unknown remote instance type: ${instance.serviceType}`);
     }
+  };
+
+  discoverRdsInstance = async (credentials: { accessKey: string; secretKey: string }, instanceId: string) => {
+    const response = await this.request.post(apiEndpoints.management.discoverRds, {
+      data: { aws_access_key: credentials.accessKey, aws_secret_key: credentials.secretKey },
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status()).toEqual(200);
+
+    const { rds_instances }: { rds_instances: DiscoveredRdsInstance[] } = await response.json();
+    const instance = rds_instances.find(({ instance_id }) => instance_id === instanceId);
+
+    if (!instance) throw new Error(`RDS discovery did not return instance ${instanceId}`);
+
+    return instance;
   };
 
   ensureRemoteInstance = async (serviceName: string, remoteInstance: AddRemoteInstance) => {
