@@ -5,6 +5,7 @@ import GrafanaHelper from '@helpers/grafana.helper';
 import QanStoredMetrics from '@pages/qan/storedMetrics/storedMetrics.page';
 import CliHelper from '@helpers/cli.helper';
 import DockerHelper from '@helpers/docker.helper';
+import EncryptionHelper from '@helpers/encryption.helper';
 import AccessControlHelper from '@helpers/accessControl.helper';
 import AccessRolesPage from '@pages/accessRoles.page';
 import ArgoCdHelper from '@helpers/argocd.helper';
@@ -30,6 +31,7 @@ import NodesPage from '@pages/inventory/nodes.page';
 import MongoDBHelper from '@helpers/mongodb.helper';
 import PostgresqlHelper from '@helpers/postgresql.helper';
 import PcsmHelper from '@helpers/pcsm.helper';
+import MongotHelper from '@helpers/mongot.helper';
 import K8sHelper from '@helpers/k8s.helper';
 import HaBackupHelper from '@helpers/haBackup.helper';
 import HaClickHouseHelper from '@helpers/haClickHouse.helper';
@@ -91,6 +93,7 @@ const pmmTest = base.extend<{
   dataSourcesPage: DataSourcesPage;
   dumpPage: DumpPage;
   editServicePage: EditServicePage;
+  encryptionHelper: EncryptionHelper;
   externalPostgresHelper: ExternalPostgresHelper;
   grafanaHelper: GrafanaHelper;
   haBackupHelper: HaBackupHelper;
@@ -115,6 +118,7 @@ const pmmTest = base.extend<{
   pageNotFoundPage: PageNotFoundPage;
   pcsmHelper: PcsmHelper;
   pluginsPage: PluginsPage;
+  mongotHelper: MongotHelper;
   portalRemoval: PortalRemoval;
   queryAnalytics: QueryAnalytics;
   nodesPage: NodesPage;
@@ -195,6 +199,8 @@ const pmmTest = base.extend<{
   downloadsPage: async ({ page }, use) => await use(new DownloadsPage(page)),
   dumpPage: async ({ page }, use) => await use(new DumpPage(page)),
   editServicePage: async ({ page }, use) => await use(new EditServicePage(page)),
+  encryptionHelper: async ({ cliHelper, postgresqlHelper }, use) =>
+    await use(new EncryptionHelper(cliHelper, postgresqlHelper)),
   externalPostgresHelper: async ({ cliHelper }, use) => await use(new ExternalPostgresHelper(cliHelper)),
   grafanaHelper: async ({ page }, use) => {
     const grafanaHelper = new GrafanaHelper(page);
@@ -233,6 +239,7 @@ const pmmTest = base.extend<{
 
     await use(mongoDbHelper);
   },
+  mongotHelper: async ({ cliHelper }, use) => await use(new MongotHelper(cliHelper)),
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
   pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),

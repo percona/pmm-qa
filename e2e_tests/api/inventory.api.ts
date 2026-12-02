@@ -25,6 +25,15 @@ export default class InventoryApi {
     return ((await response.json()) as { generic: { node_id: string } }).generic.node_id;
   };
 
+  changeAgent = async (agentId: string, change: object) => {
+    const response = await this.request.put(`${apiEndpoints.inventory.agents}/${agentId}`, {
+      data: change,
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status(), await response.text()).toEqual(200);
+  };
+
   deleteNode = async (nodeId: string, force: boolean): Promise<void> => {
     const response = await this.request.delete(`${apiEndpoints.management.nodes}/${nodeId}?force=${force}`, {
       headers: GrafanaHelper.getAuthHeader(),
@@ -70,6 +79,18 @@ export default class InventoryApi {
     if (!service || service.length === 0) throw new Error(`Service matching regex: ${regex} is not present`);
 
     return service;
+  };
+
+  getAllServicesByReplicationSet = async (cluster: string, replicationSet: string): Promise<GetService[]> => {
+    const services = (await this.getServices()).services.filter(
+      (service: GetService) => service.cluster === cluster && service.replication_set === replicationSet,
+    );
+
+    if (services.length === 0) {
+      throw new Error(`No service of cluster ${cluster} in replication set ${replicationSet} is present`);
+    }
+
+    return services;
   };
 
   getAllServicesDetailsByPartialName = async (partialServiceName: string): Promise<GetService[]> => {
@@ -203,6 +224,9 @@ export default class InventoryApi {
 
     return exporter;
   };
+
+  getServiceNamesByRegex = async (regexString: string): Promise<string[]> =>
+    (await this.getAllServiceDetailsByRegex(regexString)).map((service) => service.service_name).sort();
 
   getServices = async (): Promise<GetServices> => {
     const authToken = GrafanaHelper.getToken();

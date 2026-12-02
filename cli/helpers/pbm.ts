@@ -121,6 +121,41 @@ export async function exporterPort(container: string, serviceName: string): Prom
   return exporter?.port ?? 0;
 }
 
+const samplesPath = '/tmp/pbm-metric-samples.txt';
+
+/**
+ * Scrape one unlabelled metric of a service's exporter in a loop inside its container until stopSampling, for at most 15 minutes.
+ * cli.exec blocks the test while a command runs, so a loop in the test would scrape only between its other commands.
+ *
+ * @param   container   docker container running pmm-agent
+ * @param   metric      name of the metric
+ * @param   service     name of the MongoDB service, or a part of it
+ */
+export async function startSampling(container: string, metric: string, service: string = container) {
+  const port = await exporterPort(container, service);
+
+  await (await cli.exec(`docker exec ${container} rm -f ${samplesPath} ${samplesPath}.stop ${samplesPath}.done`)).assertSuccess();
+  await (await cli.exec(
+    `docker exec -d ${container} timeout 900 sh -c 'until [ -e ${samplesPath}.stop ]; do `
+    + `curl -sf -m 5 -u pmm:${exporterPassword} http://127.0.0.1:${port}/metrics | grep "^${metric} " >> ${samplesPath}; sleep 0.2; done; `
+    + `touch ${samplesPath}.done'`,
+  )).assertSuccess();
+}
+
+/**
+ * Stop the loop startSampling began in a container, waiting up to 10 seconds for the scrape it may be in to end
+ *
+ * @return  the values the metric had, each once, in the order they were first seen; a failed scrape adds none
+ */
+export async function stopSampling(container: string): Promise<number[]> {
+  await (await cli.exec(
+    `docker exec ${container} sh -c 'touch ${samplesPath}.stop; for i in $(seq 50); do [ -e ${samplesPath}.done ] && break; sleep 0.2; done'`,
+  )).assertSuccess();
+  const output = await cli.exec(`docker exec ${container} sh -c 'cat ${samplesPath} 2>/dev/null; true'`);
+
+  return [...new Set(output.stdout.split('\n').filter(Boolean).map((line) => Number(line.split(' ')[1])))];
+}
+
 export interface SpawnedScrape {
   scrapes: string[];
   log: string;
@@ -145,7 +180,7 @@ export async function spawnScrape(
   const credentials = options.user ? `-e EXPORTER_USER=${options.user} -e EXPORTER_PASSWORD=${options.password}` : '';
 
   await (await cli.exec(`docker cp ./test-data/spawn-exporter-scrape.sh ${container}:/tmp/spawn-exporter-scrape.sh`)).assertSuccess();
-  const output = await cli.exec(`docker exec ${credentials} ${container} bash /tmp/spawn-exporter-scrape.sh ${binary} ${port} ${options.scrapes ?? 1}`);
+  const output = await cli.execSilent(`docker exec ${credentials} ${container} bash /tmp/spawn-exporter-scrape.sh ${binary} ${port} ${options.scrapes ?? 1}`);
   await output.assertSuccess();
 
   const [scrapeText, log] = output.stdout.split('---LOG---\n');
@@ -385,6 +420,9 @@ async function resyncWith(container: string, args: string) {
 
     expect(ended, `no resync has ended since pbm ${args}; PBM logged for it:\n${entries.map(formatLogEntry).join('\n') || 'nothing'}`).toBeTruthy();
   }).toPass({ intervals: [2_000], timeout: 120_000 });
+  // pbm-agent drops, without a word in its log, a command of the same type stamped with the same second as the one it took last,
+  // and a resync often ends within the second it was sent in, so the next one waits for the next second.
+  await new Promise((resolve) => { setTimeout(resolve, 1_000 - (Date.now() % 1_000)); });
 }
 
 /**

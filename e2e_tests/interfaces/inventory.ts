@@ -7,6 +7,7 @@ export interface NodeAgent {
 
 export interface InventoryAgent {
   agent_id: string;
+  connected?: boolean;
   process_exec_path?: string;
   service_id?: string;
 }
@@ -142,10 +143,15 @@ export interface AddRdsParameters {
   address: string;
   awsAccessKey: string;
   awsSecretKey: string;
+  cluster?: string;
+  engine?: 'mysql' | 'postgresql';
+  environment?: string;
   instanceId: string;
   password: string;
   rdsExporter?: boolean;
+  replicationSet?: string;
   serviceName: string;
+  tls?: boolean;
   username: string;
 }
 
@@ -153,6 +159,7 @@ export interface AddServiceResponse {
   mongodb?: { service: { node_id: string; service_id: string } };
   mysql?: { service: { node_id: string; service_id: string } };
   postgresql?: { service: { node_id: string; service_id: string } };
+  valkey?: { service: { node_id: string; service_id: string } };
 }
 
 export interface RdsExporter {
@@ -161,6 +168,7 @@ export interface RdsExporter {
   aws_access_key?: string;
   aws_role_arn?: string;
   is_aws_secret_key_set?: boolean;
+  push_metrics?: boolean;
   status: string;
 }
 
