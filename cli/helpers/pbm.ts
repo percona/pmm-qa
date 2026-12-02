@@ -134,20 +134,23 @@ const samplesPath = '/tmp/pbm-metric-samples.txt';
 export async function startSampling(container: string, metric: string, service: string = container) {
   const port = await exporterPort(container, service);
 
-  await (await cli.exec(`docker exec ${container} rm -f ${samplesPath} ${samplesPath}.stop`)).assertSuccess();
+  await (await cli.exec(`docker exec ${container} rm -f ${samplesPath} ${samplesPath}.stop ${samplesPath}.done`)).assertSuccess();
   await (await cli.exec(
     `docker exec -d ${container} timeout 900 sh -c 'until [ -e ${samplesPath}.stop ]; do `
-    + `curl -sf -m 5 -u pmm:${exporterPassword} http://127.0.0.1:${port}/metrics | grep "^${metric} " >> ${samplesPath}; sleep 0.2; done'`,
+    + `curl -sf -m 5 -u pmm:${exporterPassword} http://127.0.0.1:${port}/metrics | grep "^${metric} " >> ${samplesPath}; sleep 0.2; done; `
+    + `touch ${samplesPath}.done'`,
   )).assertSuccess();
 }
 
 /**
- * Stop the loop startSampling began in a container
+ * Stop the loop startSampling began in a container, waiting up to 10 seconds for the scrape it may be in to end
  *
  * @return  the values the metric had, each once, in the order they were first seen; a failed scrape adds none
  */
 export async function stopSampling(container: string): Promise<number[]> {
-  await (await cli.exec(`docker exec ${container} touch ${samplesPath}.stop`)).assertSuccess();
+  await (await cli.exec(
+    `docker exec ${container} sh -c 'touch ${samplesPath}.stop; for i in $(seq 50); do [ -e ${samplesPath}.done ] && break; sleep 0.2; done'`,
+  )).assertSuccess();
   const output = await cli.exec(`docker exec ${container} sh -c 'cat ${samplesPath} 2>/dev/null; true'`);
 
   return [...new Set(output.stdout.split('\n').filter(Boolean).map((line) => Number(line.split(' ')[1])))];
