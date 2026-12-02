@@ -249531,15 +249531,18 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
-    "claims": [
+    "investigations": [
       {
-        "by": "Investigator routine",
-        "at": "2026-12-02T02:54:31Z",
         "suites": [
           "CLI Integration"
-        ]
+        ],
+        "verdict": "test bug",
+        "summary": "PMM-T2851 (PBM external sharded cluster) began scraping only after pbm restore returned, then scraped mongos, rs101 and rscfg01 in turn; ~4 s into the restore PBM restores users and roles and rs101's exporter fails every scrape (PMM-15914), so on a busy runner it never saw 1 through the shard member. Reproduced 3/3 under 12 CPU hogs on a CHAOS VM; the fix samples each view inside its container from before the restore (5/5 green under the same load).",
+        "link": "https://github.com/percona/pmm-qa/pull/1877",
+        "by": "Investigator routine",
+        "at": "2026-12-02T04:51:10Z"
       }
-    ]
+    ],
+    "claims": []
   }
 ]
