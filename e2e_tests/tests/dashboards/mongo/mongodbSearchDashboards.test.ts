@@ -105,7 +105,7 @@ pmmTest.describe('MongoDB Search dashboards with mongot', () => {
         await expect
           .poll(
             async () =>
-              (await dashboard.builders.legendSeries(trend).allTextContents()).map((s) => s.trim()).sort(),
+              (await dashboard.builders.legendEntries(trend).allTextContents()).map((s) => s.trim()).sort(),
             {
               message: `${trend} must have one line per mongot service`,
             },
@@ -170,7 +170,7 @@ pmmTest.describe('MongoDB Search dashboards with mongot', () => {
       await dashboard.verifyAllPanelsHaveData(searchDetails.noDataMetrics);
       await expect
         .poll(
-          async () => dashboard.builders.legendSeries(searchDetails.searchStagesGraph).allTextContents(),
+          async () => dashboard.builders.legendEntries(searchDetails.searchStagesGraph).allTextContents(),
           {
             message: `${searchDetails.searchStagesGraph} must have a line for ${rs101}`,
           },
@@ -184,7 +184,7 @@ pmmTest.describe('MongoDB Search dashboards with mongot', () => {
         await expect
           .poll(
             async () =>
-              (await dashboard.builders.legendSeries(graph).allTextContents()).map((s) => s.trim()).sort(),
+              (await dashboard.builders.legendEntries(graph).allTextContents()).map((s) => s.trim()).sort(),
             {
               message: `${graph} must have one line per mongot service`,
               timeout: Timeouts.THIRTY_SECONDS,
