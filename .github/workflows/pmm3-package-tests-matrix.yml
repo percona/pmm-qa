@@ -45,7 +45,7 @@ on:
       pmm_version:
         description: 'Version the playbook asserts, or a pmm-server tag that names it
           (3.9.1-rc); it must match what install_repo ships. Empty, or a tag naming no
-          version (3-dev-latest), reads it from pmm-submodules v3 (dev-latest) or the
+          version (3-dev-latest), reads it from the pmm-submodules default branch (dev-latest) or the
           newest percona/pmm-client tag (release). release candidate has no source: set it.'
         default: ''
       metrics_mode:
@@ -221,7 +221,7 @@ jobs:
           if [ -z "$VERSION" ]; then
             case "$INSTALL_REPO" in
               dev-latest)
-                VERSION=$(curl -fsS --retry 3 https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/v3/VERSION) ;;
+                VERSION=$(curl -fsS --retry 3 https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/HEAD/VERSION) ;;
               release)
                 VERSION=$(skopeo list-tags --retry-times 3 docker://docker.io/percona/pmm-client \
                   | jq -r '.Tags[]' | grep -E '^3\.[0-9]+\.[0-9]+$' | sort -V | tail -n1) ;;

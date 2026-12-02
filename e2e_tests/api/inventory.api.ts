@@ -81,6 +81,18 @@ export default class InventoryApi {
     return service;
   };
 
+  getAllServicesByReplicationSet = async (cluster: string, replicationSet: string): Promise<GetService[]> => {
+    const services = (await this.getServices()).services.filter(
+      (service: GetService) => service.cluster === cluster && service.replication_set === replicationSet,
+    );
+
+    if (services.length === 0) {
+      throw new Error(`No service of cluster ${cluster} in replication set ${replicationSet} is present`);
+    }
+
+    return services;
+  };
+
   getAllServicesDetailsByPartialName = async (partialServiceName: string): Promise<GetService[]> => {
     const services = await this.getServices();
     const filteredServices = services.services.filter((service: GetService) =>
@@ -212,6 +224,9 @@ export default class InventoryApi {
 
     return exporter;
   };
+
+  getServiceNamesByRegex = async (regexString: string): Promise<string[]> =>
+    (await this.getAllServiceDetailsByRegex(regexString)).map((service) => service.service_name).sort();
 
   getServices = async (): Promise<GetServices> => {
     const authToken = GrafanaHelper.getToken();
