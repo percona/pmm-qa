@@ -37,7 +37,7 @@ const messages = {
 };
 let psContainer = '';
 const mainServerCleanup = {
-  locationIds: [] as string[],
+  locationNames: [] as string[],
   nodeIds: [] as string[],
   rtaServiceIds: [] as string[],
 };
@@ -95,8 +95,10 @@ pmmTest.afterEach(async ({ api, cliHelper, encryptionHelper }) => {
     expect((await api.realTimeAnalyticsApi.stopRealTimeAnalytics(serviceId)).status()).toEqual(200);
   }
 
-  for (const locationId of mainServerCleanup.locationIds.splice(0)) {
-    await api.backupsApi.removeLocation(locationId, true);
+  const locationNames = mainServerCleanup.locationNames.splice(0);
+
+  for (const { location_id, name } of locationNames.length ? await api.backupsApi.getLocations() : []) {
+    if (locationNames.includes(name)) await api.backupsApi.removeLocation(location_id, true);
   }
 
   for (const nodeId of mainServerCleanup.nodeIds.splice(0)) await api.inventoryApi.deleteNode(nodeId, true);
@@ -205,6 +207,7 @@ pmmTest(
     await storageLocationsPage.open();
     await storageLocationsPage.openAddLocationModal();
     await storageLocationsPage.fillS3Location(locationName, s3Config);
+    mainServerCleanup.locationNames.push(locationName);
     await storageLocationsPage.buttons.addLocation.click();
 
     let locationId = '';
@@ -214,7 +217,6 @@ pmmTest(
         (await api.backupsApi.getLocations()).find(({ name }) => name === locationName)?.location_id ?? '';
       expect(locationId, `Location ${locationName} must be saved`).not.toEqual('');
     }).toPass({ timeout: Timeouts.THIRTY_SECONDS });
-    mainServerCleanup.locationIds.push(locationId);
     await expect(storageLocationsPage.builders.row(locationName)).toBeVisible();
     await storageLocationsPage.openEditModal(locationName);
     await expect(storageLocationsPage.builders.textInput('accessKey')).toHaveValue(s3Config.access_key);
