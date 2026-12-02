@@ -18,6 +18,18 @@ const slowQueries: Partial<Record<string, string>> = {
 export default class DockerHelper {
   constructor(private readonly cliHelper: CliHelper) {}
 
+  fileChecksum = (container: string, path: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} md5sum ${path}`).assertSuccess().stdout.split(' ')[0];
+
+  fileExists = (container: string, path: string) =>
+    this.cliHelper
+      .execSilent(`docker exec ${container} sh -c 'test -e ${path} && echo yes || echo no'`)
+      .assertSuccess()
+      .stdout.trim() === 'yes';
+
+  fileMode = (container: string, path: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} stat -c %a ${path}`).assertSuccess().stdout.trim();
+
   getContainerAddress = (container: string) => {
     const address = this.cliHelper
       .execSilent(`docker inspect -f '{{(index .NetworkSettings.Networks "pmm-qa").IPAddress}}' ${container}`)
@@ -92,6 +104,10 @@ export default class DockerHelper {
 
   getServiceContainer = async (api: Api, { node_id }: GetService) =>
     this.getContainerByAddress(await api.inventoryApi.getNodeAddress(node_id));
+
+  // Empty while the file does not exist.
+  readFile = (container: string, path: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} cat ${path}`).stdout.trim();
 
   // pmm-framework names each client node after its database container.
   runSlowQueries = (services: GetService[]) => {
