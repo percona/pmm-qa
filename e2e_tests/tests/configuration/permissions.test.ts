@@ -69,6 +69,9 @@ for (const role of ['viewer', 'editor'] as const) {
   }
 }
 
+// pt-summary needs the Editor role; for a Viewer the panel shows the error instead.
+const ptSummaryText = { editor: 'System Summary Report', viewer: 'Access denied' } as const;
+
 for (const role of ['editor', 'viewer'] as const) {
   pmmTest(
     `PMM-T334 + PMM-T420 + PMM-T1726 - Verify Home dashboard and the pt-summary with viewer or editor role @permissions-nightly @gssapi-nightly @grafana-pr | ${users[role]}`,
@@ -85,10 +88,12 @@ for (const role of ['editor', 'viewer'] as const) {
         }
       });
 
-      await pmmTest.step('Verify the pt-summary is displayed on the Node Summary dashboard', async () => {
+      await pmmTest.step('Verify the pt-summary panel on the Node Summary dashboard', async () => {
         await page.goto(dashboard.os.nodeSummary.url);
         await dashboard.loadAllPanels();
-        await expect(dashboard.elements.summaryFingerprint).toBeVisible({ timeout: Timeouts.ONE_MINUTE });
+        await expect(dashboard.elements.summaryFingerprint).toContainText(ptSummaryText[role], {
+          timeout: Timeouts.ONE_MINUTE,
+        });
       });
     },
   );
