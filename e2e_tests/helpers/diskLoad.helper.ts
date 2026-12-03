@@ -67,14 +67,26 @@ export const combinePhysicalDisks = (iostat: Record<string, IostatRow>): Combine
 };
 
 export default class DiskLoadHelper {
-  // Disk A holds the root filesystem; disk B is the separate disk a GitHub runner mounts at /mnt.
-  readonly workDirs = {
-    lvmAndRaid: '/mnt/pmm-io-lvm-raid',
-    twoDisksA: '/var/tmp/pmm-io-two-disks',
-    twoDisksB: '/mnt/pmm-io-two-disks',
-  };
+  readonly workDirs = { lvmAndRaid: '/var/tmp/pmm-io-lvm-raid', twoDisks: '/var/tmp/pmm-io-two-disks' };
 
   constructor(private readonly cliHelper: CliHelper) {}
+
+  // A second disk, which a GitHub runner lacks: a network block device backed by a file in workDir, recorded in workDir/nbd.
+  // node_exporter collects nbd devices, unlike loop devices. Returns its path, such as /dev/nbd0.
+  attachNbdDisk = (workDir: string) => {
+    this.cliHelper
+      .execute(
+        'sudo modprobe nbd max_part=0 2>/dev/null || { sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linux-modules-extra-$(uname -r) && sudo modprobe nbd max_part=0; }',
+      )
+      .assertSuccess();
+    this.cliHelper
+      .execute(
+        `truncate -s 2G ${workDir}/b.img && for nbd in /sys/block/nbd*; do [ -e $nbd/pid ] || { echo /dev/\${nbd##*/} > ${workDir}/nbd; break; }; done && sudo qemu-nbd --connect=$(cat ${workDir}/nbd) --format=raw --cache=none ${workDir}/b.img && for i in $(seq 20); do [ -e /sys/block/$(basename $(cat ${workDir}/nbd))/pid ] && break; sleep 0.5; done`,
+      )
+      .assertSuccess();
+
+    return this.cliHelper.execSilent(`cat ${workDir}/nbd`).assertSuccess().stdout.trim();
+  };
 
   // An LVM volume striped over two loop disks and a RAID 0 array over two more, backed by files in workDir.
   createLvmAndRaid = (workDir: string) => {
@@ -101,6 +113,12 @@ export default class DiskLoadHelper {
     return { lv: `/dev/${lvmAndRaidName}/lv`, md: raidDevice };
   };
 
+  // Safe when nothing was attached.
+  detachNbdDisk = (workDir: string) =>
+    this.cliHelper
+      .execute(`[ ! -f ${workDir}/nbd ] || sudo qemu-nbd --disconnect $(cat ${workDir}/nbd)`)
+      .assertSuccess();
+
   // The whole disk under the filesystem holding dir: sda for /dev/sda1, nbd0 for an unpartitioned /dev/nbd0.
   diskOf = (dir: string) =>
     this.cliHelper
@@ -113,7 +131,7 @@ export default class DiskLoadHelper {
   installTools = () =>
     this.cliHelper
       .execute(
-        'for tool in fio iostat lvcreate mdadm; do command -v $tool >/dev/null || missing=1; done; [ -z "$missing" ] || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq fio sysstat lvm2 mdadm; }',
+        'for tool in fio iostat lvcreate mdadm qemu-nbd; do command -v $tool >/dev/null || missing=1; done; [ -z "$missing" ] || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq fio sysstat lvm2 mdadm qemu-utils; }',
       )
       .assertSuccess();
 

@@ -215,30 +215,32 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
   let nodeName: string;
 
   pmmTest.beforeAll(async ({ api, diskLoadHelper }) => {
-    const { twoDisksA, twoDisksB } = diskLoadHelper.workDirs;
-    const { jobs, prepare } = diskLoadHelper.twoDiskLoad(`${twoDisksA}/a.dat`, `${twoDisksB}/b.dat`);
+    const { twoDisks } = diskLoadHelper.workDirs;
 
     nodeName = await api.haApi.getPmmServerNodeName();
     diskLoadHelper.installTools();
-    diskLoadHelper.makeWorkDir(twoDisksA);
-    diskLoadHelper.makeWorkDir(twoDisksB);
-    disks.a = diskLoadHelper.diskOf(twoDisksA);
-    disks.b = diskLoadHelper.diskOf(twoDisksB);
-    expect(disks.b, `${twoDisksA} and ${twoDisksB} are on different disks`).not.toBe(disks.a);
-    diskLoadHelper.startAlignedLoad(twoDisksA, jobs, prepare);
+    diskLoadHelper.makeWorkDir(twoDisks);
+
+    const deviceB = diskLoadHelper.attachNbdDisk(twoDisks);
+    const { jobs, prepare } = diskLoadHelper.twoDiskLoad(`${twoDisks}/a.dat`, deviceB);
+
+    disks.a = diskLoadHelper.diskOf(twoDisks);
+    disks.b = deviceB.replace('/dev/', '');
+    diskLoadHelper.startAlignedLoad(twoDisks, jobs, prepare);
     await expect
-      .poll(() => diskLoadHelper.isLoadFinished(twoDisksA), {
+      .poll(() => diskLoadHelper.isLoadFinished(twoDisks), {
         intervals: [Timeouts.THIRTY_SECONDS],
         message: 'fio and iostat on both disks finish',
         timeout: Timeouts.TWENTY_MINUTES,
       })
       .toBe(true);
-    load = diskLoadHelper.readLoadWindow(twoDisksA);
+    load = diskLoadHelper.readLoadWindow(twoDisks);
   });
 
   pmmTest.afterAll(async ({ diskLoadHelper }) => {
     diskLoadHelper.stopLoad();
-    diskLoadHelper.removeWorkDirs(diskLoadHelper.workDirs.twoDisksA, diskLoadHelper.workDirs.twoDisksB);
+    diskLoadHelper.detachNbdDisk(diskLoadHelper.workDirs.twoDisks);
+    diskLoadHelper.removeWorkDirs(diskLoadHelper.workDirs.twoDisks);
   });
 
   pmmTest(
