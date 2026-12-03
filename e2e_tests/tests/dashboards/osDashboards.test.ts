@@ -612,7 +612,7 @@ pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
       }
 
       await pmmTest.step('Open Home at the end of the iostat window', async () => {
-        await page.goto(urlHelper.buildUrlWithParameters(dashboard.home.url, window));
+        await page.goto(urlHelper.buildUrlWithParameters(dashboard.home.url, { ...window, nodeName }));
         await dashboard.loadAllPanels();
       });
 
