@@ -28,6 +28,7 @@ import RealTimeAnalyticsPage from '@pages/qan/rta/realTimeAnalytics.page';
 import RemoteDatabasesHelper from '@helpers/remoteDatabases.helper';
 import NodesPage from '@pages/inventory/nodes.page';
 import MongoDBHelper from '@helpers/mongodb.helper';
+import MySQLHelper from '@helpers/mysql.helper';
 import PostgresqlHelper from '@helpers/postgresql.helper';
 import PcsmHelper from '@helpers/pcsm.helper';
 import MongotHelper from '@helpers/mongot.helper';
@@ -103,6 +104,7 @@ const pmmTest = base.extend<{
   k8sHelper: K8sHelper;
   mongoDbHelper: MongoDBHelper;
   postgresqlHelper: PostgresqlHelper;
+  mySqlDbHelper: MySQLHelper;
   api: Api;
   qanStoredMetrics: QanStoredMetrics;
   scheduledBackupsPage: ScheduledBackupsPage;
@@ -238,6 +240,18 @@ const pmmTest = base.extend<{
     await use(mongoDbHelper);
   },
   mongotHelper: async ({ cliHelper }, use) => await use(new MongotHelper(cliHelper)),
+  mySqlDbHelper: async ({ credentials }, use) => {
+    const mySqlDbHelper = new MySQLHelper({
+      database: 'mysql',
+      host: '127.0.0.1',
+      password: credentials.perconaServer.password,
+      port: 3_306,
+      username: credentials.perconaServer.username,
+    });
+
+    await use(mySqlDbHelper);
+    await mySqlDbHelper.close();
+  },
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
   pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),
