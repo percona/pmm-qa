@@ -7,6 +7,8 @@ import { expect } from '@playwright/test';
 
 // Containers keep their name and address for the whole run.
 const containersByAddress = new Map<string, string>();
+const grafanaIni = '/etc/grafana/grafana.ini';
+const grafanaIniBackup = '/tmp/grafana.ini.backup';
 const { perconaServer } = new Credentials();
 // 'qa_slow' gives the PostgreSQL query its own query ID: pmm-framework's load runs pg_sleep() in another
 // database, pg_stat_statements gives both the same ID, and Query Analytics keeps one row per ID.
@@ -17,6 +19,28 @@ const slowQueries: Partial<Record<string, string>> = {
 
 export default class DockerHelper {
   constructor(private readonly cliHelper: CliHelper) {}
+
+  backupGrafanaConfig = (container = 'pmm-server') =>
+    this.cliHelper.execute(`docker exec ${container} cp ${grafanaIni} ${grafanaIniBackup}`).assertSuccess();
+
+  enableGrafanaCallsHome = (container = 'pmm-server') =>
+    this.cliHelper
+      .execute(
+        `docker exec ${container} sed -i -e 's/^reporting_enabled = false$/reporting_enabled = true/' -e 's/^check_for_plugin_updates = false$/check_for_plugin_updates = true/' -e 's/^disable_gravatar = true$/disable_gravatar = false/' ${grafanaIni}`,
+      )
+      .assertSuccess();
+
+  fileChecksum = (container: string, path: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} md5sum ${path}`).assertSuccess().stdout.split(' ')[0];
+
+  fileExists = (container: string, path: string) =>
+    this.cliHelper
+      .execSilent(`docker exec ${container} sh -c 'test -e ${path} && echo yes || echo no'`)
+      .assertSuccess()
+      .stdout.trim() === 'yes';
+
+  fileMode = (container: string, path: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} stat -c %a ${path}`).assertSuccess().stdout.trim();
 
   getContainerAddress = (container: string) => {
     const address = this.cliHelper
@@ -68,6 +92,19 @@ export default class DockerHelper {
     return container;
   };
 
+  getContainerVolume = (container: string, destination: string) => {
+    const volume = this.cliHelper
+      .execSilent(
+        `docker inspect -f '{{range .Mounts}}{{if eq .Destination "${destination}"}}{{.Name}}{{end}}{{end}}' ${container}`,
+      )
+      .assertSuccess()
+      .stdout.trim();
+
+    if (!volume) throw new Error(`Container ${container} has no volume on ${destination}`);
+
+    return volume;
+  };
+
   // A pmm-framework service's node, with the container it runs in and that container's hostname.
   getFrameworkNode = async (api: Api, serviceRegex: string) => {
     const service = await api.inventoryApi.getServiceDetailsByRegex(serviceRegex);
@@ -82,6 +119,18 @@ export default class DockerHelper {
       nodeName: service.node_name,
       service,
     };
+  };
+
+  // Only the running Grafana's lines, so a restart earlier on the same server leaves nothing behind to match.
+  getGrafanaLogSinceStart = (container = 'pmm-server') => {
+    const log = this.cliHelper
+      .execSilent(`docker exec ${container} cat /srv/logs/grafana.log`)
+      .assertSuccess().stdout;
+    const start = log.lastIndexOf('msg="Starting Grafana"');
+
+    if (start === -1) throw new Error(`Grafana log in ${container} has no start`);
+
+    return log.slice(start);
   };
 
   // 000 when nothing answers on the address, as for an exporter listening only on its own host's 127.0.0.1.
@@ -99,10 +148,40 @@ export default class DockerHelper {
       .getStdOutLines()
       .find((line) => matches.every((match) => line.includes(match)));
 
+  // The first line of `docker port` is the IPv4 binding, as 127.0.0.1:<port> or 0.0.0.0:<port>.
+  getPublishedPort = (container: string, port: number) =>
+    Number(
+      this.cliHelper
+        .execSilent(`docker port ${container} ${port}/tcp`)
+        .assertSuccess()
+        .getStdOutLines()[0]
+        .split(':')
+        .at(-1),
+    );
+
   getServiceContainer = async (api: Api, { node_id }: GetService) =>
     this.getContainerByAddress(await api.inventoryApi.getNodeAddress(node_id));
 
+  // Empty while the file does not exist.
+  readFile = (container: string, path: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} cat ${path}`).stdout.trim();
+
   // pmm-framework names each client node after its database container.
+  // Grafana downloads Angular patterns at start only when its last download is over a day old.
+  resetAngularPatternsDownload = (container = 'pmm-server') =>
+    this.cliHelper
+      .execute(
+        `docker exec ${container} psql -U postgres -d grafana -c "DELETE FROM kv_store WHERE namespace = 'plugin.angularpatterns' AND key = 'last_updated'"`,
+      )
+      .assertSuccess();
+
+  restoreGrafanaConfig = (container = 'pmm-server') =>
+    this.cliHelper
+      .execute(
+        `docker exec ${container} sh -c 'cp ${grafanaIniBackup} ${grafanaIni} && rm ${grafanaIniBackup}'`,
+      )
+      .assertSuccess();
+
   runSlowQueries = (services: GetService[]) => {
     for (const { node_name, service_type } of services) {
       const query = slowQueries[service_type];

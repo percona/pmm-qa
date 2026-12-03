@@ -125,6 +125,16 @@ export default class GrafanaApi {
     return (await response.json()).data.activeTargets;
   };
 
+  getAdminSettings = async (): Promise<Record<string, Record<string, string>>> => {
+    const response = await this.request.get(apiEndpoints.grafana.adminSettings, {
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status(), await response.text()).toEqual(200);
+
+    return response.json();
+  };
+
   getDataSourceByName = async (name = 'Metrics') => {
     const dataSources = await this.request.get(apiEndpoints.grafana.datasources, {
       headers: GrafanaHelper.getAuthHeader(),
@@ -202,9 +212,18 @@ export default class GrafanaApi {
     return result.frames[0]?.data.values ?? [];
   };
 
-  waitForMetric = async (metricName: string, timeout: Timeouts = Timeouts.ONE_MINUTE) => {
+  waitForHealth = async (timeout: Timeouts = Timeouts.TWO_MINUTES) => {
     await expect
-      .poll(async () => (await this.getMetric(metricName)).results.A.frames[0].data.values.length, {
+      .poll(async () => (await this.request.get(apiEndpoints.grafana.health)).status(), {
+        message: 'Timed out waiting for Grafana to report healthy',
+        timeout,
+      })
+      .toBe(200);
+  };
+
+  waitForMetric = async (metricName: string, timeout: Timeouts = Timeouts.ONE_MINUTE, from = 'now-1m') => {
+    await expect
+      .poll(async () => (await this.getMetric(metricName, from)).results.A.frames[0].data.values.length, {
         message: `Timed out waiting for metric data for metric: ${metricName}`,
         timeout,
       })
