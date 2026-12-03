@@ -1,0 +1,215 @@
+import fs from 'node:fs';
+import CliHelper from '@helpers/cli.helper';
+
+export type IostatRow = Record<string, number>;
+
+export interface DiskLoadWindow {
+  // End of the iostat window, on a 5-minute boundary so Grafana's 5m step has a point exactly there.
+  end: number;
+  fioJobsRunning: number;
+  iostat: Record<string, IostatRow>;
+}
+
+export interface CombinedIostat {
+  bandwidth: number;
+  devices: string[];
+  latency: number;
+  maxUtilPercent: number;
+  queue: number;
+  readLatency: number;
+  readLoad: number;
+  readMergeRatio: number;
+  readOps: number;
+  readSize: number;
+  writeLatency: number;
+  writeLoad: number;
+  writeMergeRatio: number;
+  writeOps: number;
+  writeSize: number;
+}
+
+// node_exporter's default --collector.diskstats.device-exclude: these never reach PMM.
+const ignoredByNodeExporter = /^(z?ram|loop|fd|(h|s|v|xv)d[a-z]|nvme\d+n\d+p)\d+$/;
+const stackedDevice = /^(dm-|md)/;
+const fioJobPrefix = 'pmm-io-';
+const lvmAndRaidName = 'pmm_disk_io';
+const raidDevice = `/dev/md/${lvmAndRaidName}`;
+const sum = (rows: IostatRow[], column: string) => rows.reduce((total, row) => total + row[column], 0);
+
+// What the dashboards add up: every device PMM collects, except LVM (dm-*) and software RAID (md*).
+export const combinePhysicalDisks = (iostat: Record<string, IostatRow>): CombinedIostat => {
+  const devices = Object.keys(iostat).filter(
+    (device) => !ignoredByNodeExporter.test(device) && !stackedDevice.test(device),
+  );
+  const rows = devices.map((device) => iostat[device]);
+  const readOps = sum(rows, 'r/s');
+  const writeOps = sum(rows, 'w/s');
+  const readTime = rows.reduce((total, row) => total + row['r/s'] * row['r_await'], 0) / 1_000;
+  const writeTime = rows.reduce((total, row) => total + row['w/s'] * row['w_await'], 0) / 1_000;
+
+  return {
+    bandwidth: (sum(rows, 'rkB/s') + sum(rows, 'wkB/s')) * 1_024,
+    devices,
+    latency: (readTime + writeTime) / (readOps + writeOps),
+    maxUtilPercent: Math.max(...rows.map((row) => row['%util'])),
+    queue: sum(rows, 'aqu-sz'),
+    readLatency: readTime / readOps,
+    readLoad: readTime,
+    readMergeRatio: 1 + sum(rows, 'rrqm/s') / readOps,
+    readOps,
+    readSize: (sum(rows, 'rkB/s') * 1_024) / readOps,
+    writeLatency: writeTime / writeOps,
+    writeLoad: writeTime,
+    writeMergeRatio: 1 + sum(rows, 'wrqm/s') / writeOps,
+    writeOps,
+    writeSize: (sum(rows, 'wkB/s') * 1_024) / writeOps,
+  };
+};
+
+export default class DiskLoadHelper {
+  // Disk A holds the root filesystem; disk B is the separate disk a GitHub runner mounts at /mnt.
+  readonly workDirs = {
+    lvmAndRaid: '/mnt/pmm-io-lvm-raid',
+    twoDisksA: '/var/tmp/pmm-io-two-disks',
+    twoDisksB: '/mnt/pmm-io-two-disks',
+  };
+
+  constructor(private readonly cliHelper: CliHelper) {}
+
+  // An LVM volume striped over two loop disks and a RAID 0 array over two more, backed by files in workDir.
+  createLvmAndRaid = (workDir: string) => {
+    this.makeWorkDir(workDir);
+
+    const loops = [1, 2, 3, 4].map((index) =>
+      this.cliHelper
+        .execute(
+          `truncate -s 512M ${workDir}/pv${index}.img && sudo losetup --find --show --direct-io=on ${workDir}/pv${index}.img`,
+        )
+        .assertSuccess()
+        .stdout.trim(),
+    );
+
+    this.cliHelper
+      .execute(
+        `sudo pvcreate -y ${loops[0]} ${loops[1]} && sudo vgcreate ${lvmAndRaidName} ${loops[0]} ${loops[1]} && sudo lvcreate -y -i2 -I64k -l 100%FREE -n lv ${lvmAndRaidName}`,
+      )
+      .assertSuccess();
+    this.cliHelper
+      .execute(`sudo mdadm --create ${raidDevice} --run --level=0 --raid-devices=2 ${loops[2]} ${loops[3]}`)
+      .assertSuccess();
+
+    return { lv: `/dev/${lvmAndRaidName}/lv`, md: raidDevice };
+  };
+
+  // The whole disk under the filesystem holding dir: sda for /dev/sda1, nbd0 for an unpartitioned /dev/nbd0.
+  diskOf = (dir: string) =>
+    this.cliHelper
+      .execSilent(
+        `lsblk -nro MAJ:MIN,NAME,PKNAME | awk -v dev="$(findmnt -no MAJ:MIN -T ${dir} | tr -d " ")" '$1 == dev { print ($3 == "" ? $2 : $3) }'`,
+      )
+      .assertSuccess()
+      .stdout.trim();
+
+  installTools = () =>
+    this.cliHelper
+      .execute(
+        'for tool in fio iostat lvcreate mdadm; do command -v $tool >/dev/null || missing=1; done; [ -z "$missing" ] || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq fio sysstat lvm2 mdadm; }',
+      )
+      .assertSuccess();
+
+  isLoadFinished = (workDir: string) => this.cliHelper.execSilent(`test -f ${workDir}/done`).code === 0;
+
+  // Kernel names of a device and of the devices it is built on: dm-0 with loop0 and loop1 for /dev/vg/lv.
+  kernelNames = (devicePath: string) => {
+    const name = this.cliHelper
+      .execSilent(`basename "$(readlink -f ${devicePath})"`)
+      .assertSuccess()
+      .stdout.trim();
+
+    return {
+      members: this.cliHelper.execSilent(`ls /sys/block/${name}/slaves`).assertSuccess().getStdOutLines(),
+      name,
+    };
+  };
+
+  makeWorkDir = (workDir: string) =>
+    this.cliHelper.execute(`sudo mkdir -p ${workDir} && sudo chmod 777 ${workDir}`).assertSuccess();
+
+  readLoadWindow = (workDir: string): DiskLoadWindow => {
+    const read = (file: string) =>
+      this.cliHelper.execSilent(`cat ${workDir}/${file}`).assertSuccess().stdout.trim();
+    const lines = read('iostat.txt').split('\n');
+    const header = lines.find((line) => line.startsWith('Device'))?.split(/\s+/) ?? [];
+    const iostat: Record<string, IostatRow> = {};
+
+    for (const fields of lines.map((line) => line.trim().split(/\s+/))) {
+      if (fields.length === header.length && fields[0] !== 'Device') {
+        iostat[fields[0]] = Object.fromEntries(
+          header.slice(1).map((column, i) => [column, Number(fields[i + 1])]),
+        );
+      }
+    }
+
+    return {
+      end: Math.floor(Number(read('iostat_end')) / 300) * 300,
+      fioJobsRunning: Number(read('fio_jobs_running')),
+      iostat,
+    };
+  };
+
+  // Safe when nothing was created: every step skips what is not there.
+  removeLvmAndRaid = (workDir: string) => {
+    this.cliHelper.execute(`sudo mdadm --stop ${raidDevice} 2>/dev/null || true`);
+    this.cliHelper.execute(`sudo vgremove -y ${lvmAndRaidName} 2>/dev/null; sudo udevadm settle || true`);
+    this.cliHelper
+      .execute(
+        `for img in ${workDir}/pv*.img; do [ -e "$img" ] || continue; for loop in $(losetup -nO NAME -j "$img"); do sudo pvremove -y "$loop" 2>/dev/null; sudo mdadm --zero-superblock "$loop" 2>/dev/null; sudo losetup -d "$loop"; done; done; true`,
+      )
+      .assertSuccess();
+  };
+
+  removeWorkDirs = (...workDirs: string[]) => {
+    for (const workDir of workDirs) this.cliHelper.execute(`sudo rm -rf ${workDir}`).assertSuccess();
+  };
+
+  // Steady fio load for 10 minutes: 3 minutes to settle, then iostat over the 5 minutes that end on a 5-minute boundary.
+  // Runs detached from workDir; isLoadFinished turns true when fio ends, 2 minutes after the iostat window.
+  startAlignedLoad = (workDir: string, fioJobs: Record<string, string>, prepare: string[] = []) => {
+    const script = [
+      'set -u',
+      `cd ${workDir}`,
+      ...prepare,
+      'sync; sleep 20',
+      'while [ $(( ($(date +%s) + 180) % 300 )) -ne 0 ]; do sleep 1; done',
+      'date +%s > fio_start',
+      ...Object.entries(fioJobs).map(
+        ([name, args]) =>
+          `fio --name=${fioJobPrefix}${name} ${args} --ioengine=libaio --time_based --runtime=600 --output=fio-${name}.txt &`,
+      ),
+      'sleep 5; jobs -rp | wc -l > fio_jobs_running',
+      'while [ $(( $(date +%s) % 300 )) -ne 0 ]; do sleep 0.2; done',
+      'iostat -dxyt 300 1 > iostat.txt',
+      'date +%s > iostat_end',
+      'wait',
+      'touch done',
+    ];
+
+    this.makeWorkDir(workDir);
+    fs.writeFileSync(`${workDir}/load.sh`, `${script.join('\n')}\n`);
+    this.cliHelper
+      .execute(`sudo setsid nohup bash ${workDir}/load.sh > ${workDir}/load.log 2>&1 < /dev/null &`)
+      .assertSuccess();
+  };
+
+  // The bracket keeps pkill from matching the shell that runs it.
+  stopLoad = () => {
+    this.cliHelper.execute(
+      `sudo pkill -f '[p]mm-io-.*/load.sh' || true; sudo pkill -f '[i]ostat -dxyt 300 1' || true`,
+    );
+    this.cliHelper
+      .execute(
+        `sudo pkill -f -- '--name=[p]mm-io-' || true; for i in $(seq 30); do pgrep -f -- '--name=[p]mm-io-' >/dev/null || break; sleep 1; done; ! pgrep -f -- '--name=[p]mm-io-'`,
+      )
+      .assertSuccess();
+  };
+}

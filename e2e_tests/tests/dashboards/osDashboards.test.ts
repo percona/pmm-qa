@@ -1,6 +1,7 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
+import { combinePhysicalDisks, DiskLoadWindow } from '@helpers/diskLoad.helper';
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorize();
@@ -205,3 +206,314 @@ pmmTest(
     );
   },
 );
+
+pmmTest.describe('Disk I/O panels on a node with two disks', () => {
+  pmmTest.describe.configure({ mode: 'serial', timeout: Timeouts.THIRTY_MINUTES });
+
+  const disks = { a: '', b: '' };
+  let load: DiskLoadWindow;
+  let nodeName: string;
+
+  pmmTest.beforeAll(async ({ api, dashboard, diskLoadHelper }) => {
+    const { twoDisksA, twoDisksB } = diskLoadHelper.workDirs;
+    const { jobs, prepare } = dashboard.os.diskDetails.twoDiskLoad(
+      `${twoDisksA}/a.dat`,
+      `${twoDisksB}/b.dat`,
+    );
+
+    nodeName = await api.haApi.getPmmServerNodeName();
+    diskLoadHelper.installTools();
+    diskLoadHelper.makeWorkDir(twoDisksA);
+    diskLoadHelper.makeWorkDir(twoDisksB);
+    disks.a = diskLoadHelper.diskOf(twoDisksA);
+    disks.b = diskLoadHelper.diskOf(twoDisksB);
+    expect(disks.b, `${twoDisksA} and ${twoDisksB} are on different disks`).not.toBe(disks.a);
+    diskLoadHelper.startAlignedLoad(twoDisksA, jobs, prepare);
+    await expect
+      .poll(() => diskLoadHelper.isLoadFinished(twoDisksA), {
+        intervals: [Timeouts.THIRTY_SECONDS],
+        message: 'fio and iostat on both disks finish',
+        timeout: Timeouts.TWENTY_MINUTES,
+      })
+      .toBe(true);
+    load = diskLoadHelper.readLoadWindow(twoDisksA);
+  });
+
+  pmmTest.afterAll(async ({ diskLoadHelper }) => {
+    diskLoadHelper.stopLoad();
+    diskLoadHelper.removeWorkDirs(diskLoadHelper.workDirs.twoDisksA, diskLoadHelper.workDirs.twoDisksB);
+  });
+
+  pmmTest(
+    'PMM-T2944 - Verify Disk Details combines disks correctly on a host with two disks @os-dashboards',
+    async ({ dashboard, page, urlHelper }) => {
+      const { diskDetails } = dashboard.os;
+      const { ioSize, latency, mergeRatio, operations, queueDepth, utilization } = diskDetails.multiDisk;
+      const iostat = combinePhysicalDisks(load.iostat);
+      const legendMean = (panelName: string, series: string) =>
+        dashboard.builders.legendValue(panelName, series, 'Mean');
+
+      await pmmTest.step(
+        'Verify fio ran on both disks and iostat shows them with different latency and size',
+        async () => {
+          expect(load.fioJobsRunning, 'fio jobs running').toBe(2);
+
+          for (const column of ['r_await', 'w_await', 'rareq-sz', 'wareq-sz']) {
+            expect(load.iostat[disks.b]?.[column], `${column} of ${disks.a} and ${disks.b}`).not.toBe(
+              load.iostat[disks.a]?.[column],
+            );
+          }
+        },
+      );
+
+      await pmmTest.step('Open Disk Details at the end of the iostat window', async () => {
+        await page.goto(
+          urlHelper.buildUrlWithParameters(diskDetails.url, {
+            from: String(load.end * 1_000),
+            interval: '5m',
+            nodeName,
+            to: String((load.end + 60) * 1_000),
+          }),
+        );
+        await dashboard.loadAllPanels();
+      });
+
+      await dashboard.verifyReadingNear(
+        legendMean(latency.name, latency.read),
+        iostat.readLatency,
+        'Read latency',
+      );
+      await dashboard.verifyReadingNear(
+        legendMean(latency.name, latency.write),
+        iostat.writeLatency,
+        'Write latency',
+      );
+      await dashboard.verifyReadingNear(legendMean(ioSize.name, ioSize.read), iostat.readSize, 'Read size');
+      await dashboard.verifyReadingNear(
+        legendMean(ioSize.name, ioSize.write),
+        iostat.writeSize,
+        'Write size',
+      );
+      await dashboard.verifyReadingNear(
+        legendMean(mergeRatio.name, mergeRatio.read),
+        iostat.readMergeRatio,
+        'Read merge ratio',
+      );
+      await dashboard.verifyReadingNear(
+        legendMean(mergeRatio.name, mergeRatio.write),
+        iostat.writeMergeRatio,
+        'Write merge ratio',
+      );
+
+      const utilizationPercent =
+        (await dashboard.getReading(legendMean(utilization.name, utilization.series))) * 100;
+
+      expect(
+        Math.abs(utilizationPercent - iostat.maxUtilPercent),
+        `Utilization ${utilizationPercent}% vs the busiest disk's ${iostat.maxUtilPercent}%`,
+      ).toBeLessThanOrEqual(5);
+      expect(utilizationPercent, 'Utilization never goes above 100%').toBeLessThanOrEqual(100);
+      await dashboard.verifyReadingNear(
+        legendMean(operations.name, operations.read),
+        iostat.readOps,
+        'Read operations',
+      );
+      await dashboard.verifyReadingNear(
+        legendMean(operations.name, operations.write),
+        iostat.writeOps,
+        'Write operations',
+      );
+      await expect(
+        legendMean(queueDepth(disks.a).name, queueDepth(disks.a).series),
+        `${disks.a} queue depth is a plain number, not bytes per second`,
+      ).toHaveText(diskDetails.multiDisk.queueDepthValue);
+    },
+  );
+
+  pmmTest(
+    'PMM-T2945 - Verify Nodes Overview disk panels count reads and writes of every disk @os-dashboards',
+    async ({ dashboard, page, urlHelper }) => {
+      const { diskIo, url } = dashboard.os.nodesOverview;
+      const iostat = combinePhysicalDisks(load.iostat);
+
+      await pmmTest.step('Open Nodes Overview at the end of the iostat window', async () => {
+        await page.goto(
+          urlHelper.buildUrlWithParameters(url, {
+            from: String(load.end * 1_000),
+            interval: '5m',
+            nodeName,
+            to: String((load.end + 60) * 1_000),
+          }),
+        );
+        await dashboard.loadAllPanels();
+      });
+
+      for (const [panels, expected, description] of [
+        [diskIo.bandwidth, iostat.bandwidth, 'read plus write bandwidth of both disks'],
+        [diskIo.latency, iostat.latency, 'combined read and write latency'],
+      ] as const) {
+        await dashboard.verifyReadingNear(
+          dashboard.builders.panelContentByExactName(panels.stat),
+          expected,
+          `${panels.stat}: ${description}`,
+        );
+        await dashboard.verifyReadingNear(
+          dashboard.builders.legendValue(panels.top5, nodeName, 'Mean'),
+          expected,
+          `${panels.top5}: ${description}`,
+        );
+        await dashboard.verifyReadingNear(
+          dashboard.builders.polystatValue(panels.polystat, nodeName),
+          expected,
+          `${panels.polystat}: ${description}`,
+        );
+      }
+
+      await dashboard.verifyReadingNear(
+        dashboard.builders.panelContentByExactName(diskIo.operations.stat),
+        iostat.readOps + iostat.writeOps,
+        `${diskIo.operations.stat}: reads plus writes of both disks`,
+      );
+    },
+  );
+});
+
+pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
+  pmmTest.describe.configure({ mode: 'serial', timeout: Timeouts.THIRTY_MINUTES });
+
+  let disk: string;
+  let load: DiskLoadWindow;
+  let nodeName: string;
+  let stacked: { members: string[]; name: string }[];
+
+  pmmTest.beforeAll(async ({ api, dashboard, diskLoadHelper }) => {
+    const { lvmAndRaid } = diskLoadHelper.workDirs;
+
+    nodeName = await api.haApi.getPmmServerNodeName();
+    diskLoadHelper.installTools();
+
+    const { lv, md } = diskLoadHelper.createLvmAndRaid(lvmAndRaid);
+
+    disk = diskLoadHelper.diskOf(lvmAndRaid);
+    stacked = [diskLoadHelper.kernelNames(lv), diskLoadHelper.kernelNames(md)];
+    diskLoadHelper.startAlignedLoad(lvmAndRaid, dashboard.os.nodesOverview.lvmAndRaidLoad(lv, md));
+    await expect
+      .poll(() => diskLoadHelper.isLoadFinished(lvmAndRaid), {
+        intervals: [Timeouts.THIRTY_SECONDS],
+        message: 'fio and iostat on the LVM volume and the RAID array finish',
+        timeout: Timeouts.TWENTY_MINUTES,
+      })
+      .toBe(true);
+    load = diskLoadHelper.readLoadWindow(lvmAndRaid);
+  });
+
+  pmmTest.afterAll(async ({ diskLoadHelper }) => {
+    diskLoadHelper.stopLoad();
+    diskLoadHelper.removeLvmAndRaid(diskLoadHelper.workDirs.lvmAndRaid);
+    diskLoadHelper.removeWorkDirs(diskLoadHelper.workDirs.lvmAndRaid);
+  });
+
+  pmmTest(
+    "PMM-T2946 - Verify node disk panels don't count LVM and software RAID I/O twice @os-dashboards",
+    async ({ dashboard, page, urlHelper }) => {
+      const { diskIo: overview } = dashboard.os.nodesOverview;
+      const { diskIo: summary } = dashboard.os.nodeSummary;
+      const iostat = combinePhysicalDisks(load.iostat);
+      const window = { from: String(load.end * 1_000), interval: '5m', to: String((load.end + 60) * 1_000) };
+      const bandwidth = (device: string) => load.iostat[device]['rkB/s'] + load.iostat[device]['wkB/s'];
+
+      await pmmTest.step(
+        'Verify iostat shows the LVM volume, the RAID array and the disks under them with similar I/O',
+        async () => {
+          expect(load.fioJobsRunning, 'fio jobs running').toBe(2);
+
+          for (const { members, name } of stacked) {
+            const memberBandwidth = members.reduce((total, member) => total + bandwidth(member), 0);
+
+            expect(bandwidth(name), `${name} bandwidth`).toBeGreaterThan(0);
+            expect(
+              Math.abs(memberBandwidth - bandwidth(name)) / bandwidth(name),
+              `${name} vs ${members.join(' + ')} bandwidth`,
+            ).toBeLessThanOrEqual(0.05);
+          }
+
+          expect(iostat.devices, 'physical disks PMM collects').toContain(disk);
+        },
+      );
+
+      await pmmTest.step('Open Nodes Overview at the end of the iostat window', async () => {
+        await page.goto(
+          urlHelper.buildUrlWithParameters(dashboard.os.nodesOverview.url, { ...window, nodeName }),
+        );
+        await dashboard.loadAllPanels();
+      });
+
+      await dashboard.verifyReadingNear(
+        dashboard.builders.panelContentByExactName(overview.bandwidth.stat),
+        iostat.bandwidth,
+        `${overview.bandwidth.stat} of the physical disks`,
+      );
+      await dashboard.verifyReadingNear(
+        dashboard.builders.panelContentByExactName(overview.operations.stat),
+        iostat.readOps + iostat.writeOps,
+        `${overview.operations.stat} of the physical disks`,
+      );
+      await dashboard.verifyReadingNear(
+        dashboard.builders.panelContentByExactName(overview.load.stat),
+        iostat.queue,
+        `${overview.load.stat} of the physical disks`,
+      );
+      await dashboard.verifyReadingNear(
+        dashboard.builders.polystatValue(overview.load.polystat, nodeName),
+        iostat.queue,
+        `${overview.load.polystat} of the physical disks`,
+      );
+
+      await pmmTest.step('Open Node Summary at the end of the iostat window', async () => {
+        await page.goto(
+          urlHelper.buildUrlWithParameters(dashboard.os.nodeSummary.url, { ...window, nodeName }),
+        );
+        await dashboard.loadAllPanels();
+      });
+
+      for (const [series, expected] of [
+        [summary.load.read, iostat.readLoad],
+        [summary.load.write, iostat.writeLoad],
+        [summary.load.total, iostat.queue],
+      ] as const) {
+        await dashboard.verifyReadingNear(
+          dashboard.builders.legendValue(summary.load.name, series, 'Mean'),
+          expected,
+          `${summary.load.name} ${series} of the physical disks`,
+        );
+      }
+
+      for (const [series, expected] of [
+        [summary.latency.read, iostat.readLatency],
+        [summary.latency.write, iostat.writeLatency],
+      ] as const) {
+        await dashboard.verifyReadingNear(
+          dashboard.builders.legendValue(summary.latency.name, series, 'Mean'),
+          expected,
+          `${summary.latency.name} ${series} of the physical disks`,
+        );
+      }
+
+      await pmmTest.step('Open Home at the end of the iostat window', async () => {
+        await page.goto(urlHelper.buildUrlWithParameters(dashboard.home.url, window));
+        await dashboard.loadAllPanels();
+      });
+
+      for (const panelName of dashboard.home.diskLatency.panels) {
+        await expect(dashboard.builders.legendSeries(panelName, `${nodeName} ${disk}`)).toBeVisible();
+
+        for (const series of await dashboard.builders.legendEntries(panelName).allInnerTexts()) {
+          expect(
+            series.trim(),
+            `${panelName} series is labelled with node and device, not dm-* or md*`,
+          ).toMatch(dashboard.home.diskLatency.series);
+        }
+      }
+    },
+  );
+});

@@ -3,6 +3,7 @@ import { GrafanaPanel } from '@interfaces/grafanaPanel';
 import { GetService } from '@interfaces/inventory';
 import apiEndpoints from '@helpers/apiEndpoints';
 import { replaceWildcards } from '@helpers/metrics.helper';
+import { grafanaValuePattern, parseGrafanaValue } from '@helpers/grafanaValue.helper';
 import { Timeouts } from '@helpers/timeouts';
 import BasePage, { DropdownName } from '@pages/base.page';
 import { ValkeyDashboards, ValkeyDashboardsType } from '@valkey';
@@ -108,6 +109,11 @@ export default class Dashboards extends BasePage {
       this.grafanaIframe().getByTestId(`data-testid Panel menu item ${menuItemName}`),
     panelPlotByName: (panelName: string) =>
       this.builders.panelContentByExactName(panelName).locator('.u-over'),
+    // A polystat hexagon draws its label and value as sibling SVG texts, with no test id or role.
+    polystatValue: (panelName: string, label: string) =>
+      this.builders
+        .panelContentByExactName(panelName)
+        .locator(`text.toplabel:text-is("${label}") + text[class^="valueLabel"]`),
     removeAdHocFilter: (key: string) =>
       this.grafanaIframe().getByRole('button', { name: `Remove filter with key ${key}` }),
     removeSelectedVariableValue: (variableName: DropdownName) =>
@@ -323,6 +329,13 @@ export default class Dashboards extends BasePage {
 
   getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
     parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
+
+  // A stat, legend or polystat value in base units (seconds, bytes, bytes/s, ops/s, a fraction for %).
+  getReading = async (reading: Locator) => {
+    await expect(reading).toHaveText(grafanaValuePattern);
+
+    return parseGrafanaValue(await reading.innerText());
+  };
 
   getStatColor = async (panelName: string): Promise<'green' | 'orange' | 'red'> => {
     const background = await this.builders
@@ -800,6 +813,16 @@ export default class Dashboards extends BasePage {
       await expect(this.builders.graphTooltipButton('Add annotation')).toBeVisible();
       await expect(this.builders.graphTooltipButton('Close')).toBeVisible();
     });
+  };
+
+  verifyReadingNear = async (reading: Locator, expected: number, description: string, tolerance = 0.05) => {
+    const actual = await this.getReading(reading);
+
+    expect(expected, `${description}: expected value from iostat`).toBeGreaterThan(0);
+    expect(
+      Math.abs(actual - expected) / expected,
+      `${description}: ${actual} on the dashboard vs ${expected} from iostat`,
+    ).toBeLessThanOrEqual(tolerance);
   };
 
   verifyRowMetricsPresent = async (
