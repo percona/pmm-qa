@@ -8,11 +8,24 @@ import { expect } from '@playwright/test';
 const serviceName = `rta-rds-${Date.now()}`;
 let rds: MySQLHelper | undefined;
 
+// Every step runs even when an earlier one fails, so a failed stop cannot leave the RDS service added.
 pmmTest.afterEach(async ({ api }) => {
-  await api.realTimeAnalyticsApi.stopAllSessions();
-  await rds?.close();
+  const failures: string[] = [];
+
+  const attempt = async (step: string, cleanup: () => Promise<unknown>) => {
+    try {
+      await cleanup();
+    } catch (error) {
+      failures.push(`${step}: ${error}`);
+    }
+  };
+
+  await attempt('stop sessions', () => api.realTimeAnalyticsApi.stopAllSessions());
+  await attempt('close connections', async () => rds?.close());
   // addRds names the node after the service; deleting it removes the service and agents too.
-  await api.inventoryApi.removeNodesByName([serviceName]);
+  await attempt(`remove ${serviceName}`, () => api.inventoryApi.removeNodesByName([serviceName]));
+
+  if (failures.length > 0) throw new Error(`Cleanup failed:\n${failures.join('\n')}`);
 });
 
 pmmTest(

@@ -30,20 +30,26 @@ export default class MySQLHelper {
   close = async () => {
     this.closed = true;
 
-    if (this.openConnections.length === 0) {
+    const connections = this.openConnections.splice(0);
+
+    if (connections.length === 0) {
       return;
     }
 
-    // Killed on the server, so their statements do not linger in the next test's RTA view.
-    const admin = await mysql.createConnection(this.config);
+    try {
+      // Killed on the server, so their statements do not linger in the next test's RTA view.
+      const admin = await mysql.createConnection(this.config);
 
-    for (const connection of this.openConnections) {
-      await admin.query('KILL ?', [connection.threadId]).catch(() => undefined);
-      connection.destroy();
+      try {
+        for (const connection of connections) {
+          await admin.query('KILL ?', [connection.threadId]).catch(() => undefined);
+        }
+      } finally {
+        await admin.end();
+      }
+    } finally {
+      for (const connection of connections) connection.destroy();
     }
-
-    this.openConnections = [];
-    await admin.end();
   };
 
   /** A connection that close() kills, for statements that must run in one session. */

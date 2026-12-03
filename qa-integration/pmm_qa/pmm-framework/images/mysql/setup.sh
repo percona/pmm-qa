@@ -47,6 +47,8 @@ setup_mysql_family() {
   suffix=$(((RANDOM << 15 | RANDOM) % 100000 + 1))
 
   [[ $nodes =~ ^[1-9][0-9]*$ ]] || die "$type NODES_COUNT must be a positive integer (got '$nodes')."
+  # The catalogue has no SETUP_TYPE for MARIADB, but an exported SETUP_TYPE still reaches resolve_value.
+  [[ $engine != mariadb || -z $setup_type ]] || die "MARIADB runs a single node only (got SETUP_TYPE '$setup_type')."
   case $setup_type in
     '') ;;
     replication) topology=_replication nodes=$((nodes < 2 ? 2 : nodes)) ;;
@@ -419,7 +421,7 @@ mysql_seed_testdb() {
 mysql_enable_slowlog() {
   local -n c=$2
   local replica_statements=log_slow_replica_statements rate_limit=''
-  if [[ ${c[version]} == 5.7 ]]; then
+  if [[ ${c[version]} == 5.7 || ${c[engine]} == mariadb ]]; then
     replica_statements=log_slow_slave_statements
   fi
   # log_slow_rate_limit is a Percona Server variable.

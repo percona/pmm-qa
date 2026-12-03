@@ -9,6 +9,8 @@ let containerName: string;
 let adminVersion: number;
 const connectionTimeoutServiceName = 'mysql_connection_timeout_service';
 const mysqldExporterMyCnfDir = () => (adminVersion < 9 ? 'agent_type_mysqld_exporter' : 'mysqld_exporter');
+// Services a test added and has not removed itself yet, so a failed assertion does not leave them behind.
+const servicesToRemove: string[] = [];
 
 test.describe('PMM Client CLI tests for Percona Server Database', { tag: '@percona-server' }, () => {
   // containerName is discovered in beforeAll, so it is read when each test starts.
@@ -19,6 +21,10 @@ test.describe('PMM Client CLI tests for Percona Server Database', { tag: '@perco
     await result.outContains('ps_pmm', 'Percona MySQL docker container should exist. please run pmm-framework with --database ps');
     containerName = result.stdout.trim();
     adminVersion = await getPmmAdminMinorVersion(containerName);
+  });
+
+  test.afterEach(async ({}) => {
+    for (const serviceName of servicesToRemove.splice(0)) await removeMySQLService(containerName, serviceName);
   });
 
   test('run pmm-admin add mysql', async ({ }) => {
@@ -240,6 +246,7 @@ test.describe('PMM Client CLI tests for Percona Server Database', { tag: '@perco
     await test.step('add MySQL service for the RTA agent', async () => {
       const output = await cli.exec(`docker exec ${containerName} pmm-admin add mysql --query-source=perfschema --username=${MYSQL_USER} --password=${MYSQL_PASSWORD} ${serviceName} ${ipPort}`);
       await output.assertSuccess();
+      servicesToRemove.push(serviceName);
       await output.outContains('MySQL Service added.');
     });
 
@@ -279,6 +286,7 @@ test.describe('PMM Client CLI tests for Percona Server Database', { tag: '@perco
       await output.assertSuccess();
       await output.outContains('Agent removed.');
 
+      servicesToRemove.splice(servicesToRemove.indexOf(serviceName), 1);
       await removeMySQLService(containerName, serviceName);
     });
   });

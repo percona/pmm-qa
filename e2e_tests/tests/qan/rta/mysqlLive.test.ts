@@ -16,18 +16,33 @@ pmmTest.beforeEach(async ({ api, grafanaHelper }) => {
   await api.realTimeAnalyticsApi.stopAllSessions();
 });
 
+// Every step runs even when an earlier one fails, so a failed stop cannot leave Performance Schema or a service changed.
 pmmTest.afterEach(async ({ api, mySqlDbHelper }) => {
-  await api.realTimeAnalyticsApi.stopAllSessions();
+  const failures: string[] = [];
+
+  const attempt = async (step: string, cleanup: () => Promise<unknown>) => {
+    try {
+      await cleanup();
+    } catch (error) {
+      failures.push(`${step}: ${error}`);
+    }
+  };
+
+  await attempt('stop sessions', () => api.realTimeAnalyticsApi.stopAllSessions());
 
   for (const [container, setup] of mariaDbRestores.splice(0)) {
-    await restartMariaDb(container, setup);
+    await attempt(`restore ${container}`, () => restartMariaDb(container, setup));
   }
 
-  for (const sql of mySqlRestores.splice(0)) await mySqlDbHelper.query(sql);
+  for (const sql of mySqlRestores.splice(0)) await attempt(sql, () => mySqlDbHelper.query(sql));
 
-  for (const db of databases.splice(0)) await db.close();
+  for (const db of databases.splice(0)) await attempt('close connections', () => db.close());
 
-  for (const serviceId of serviceIds.splice(0)) await api.managementApi.removeService(serviceId);
+  for (const serviceId of serviceIds.splice(0)) {
+    await attempt(`remove service ${serviceId}`, () => api.managementApi.removeService(serviceId));
+  }
+
+  if (failures.length > 0) throw new Error(`Cleanup failed:\n${failures.join('\n')}`);
 });
 
 pmmTest(

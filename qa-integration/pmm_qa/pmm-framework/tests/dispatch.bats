@@ -396,6 +396,22 @@ stub_prebaked_docker() {
   [[ ! -s $DOCKER_CALLS ]]
 }
 
+@test "MariaDB rejects a SETUP_TYPE exported in the environment before touching docker" {
+  stub_prebaked_docker
+  parse_database_spec 'mariadb=12.3'
+  SETUP_TYPE=replication run dispatch_setup
+  [[ $status -ne 0 && $output == *"MARIADB runs a single node only (got SETUP_TYPE 'replication')"* ]]
+  [[ ! -s $DOCKER_CALLS ]]
+}
+
+@test "MariaDB slow log turns on MariaDB's own replica statements variable" {
+  local -A cluster=([engine]=mariadb [version]=12.3)
+  mysql_sql() { printf '%s\n' "$2" >>"$BATS_TEST_TMPDIR/sql"; }
+  mysql_enable_slowlog mariadb_pmm_12_3_1 cluster
+  grep -q 'SET GLOBAL log_slow_slave_statements=ON;' "$BATS_TEST_TMPDIR/sql"
+  [[ $(grep -c 'log_slow_replica_statements\|log_slow_rate_limit' "$BATS_TEST_TMPDIR/sql") -eq 0 ]]
+}
+
 @test "single PGSQL boots the prebaked node under systemd and registers it as pgsql_pgss_setup.yml did" {
   stub_prebaked_docker
   SHARD_NAME=nightly
