@@ -254,18 +254,24 @@ pmmTest(
 
 pmmTest.describe('Node Summary with a stopped PXC node', () => {
   const pxcNode = 3;
-  let pxcContainer = '';
+  let stoppedContainer = '';
   let writer = '';
 
   pmmTest.afterEach(async ({ pxcHelper }) => {
-    pxcHelper.startNode(pxcContainer, pxcNode);
-    await expect
-      .poll(() => pxcHelper.getProxySqlWriterPort(pxcContainer), {
-        message: `ProxySQL should write to port ${writer} again`,
-        timeout: Timeouts.FIVE_MINUTES,
-      })
-      .toEqual(writer);
-    pxcHelper.restartWorkload(pxcContainer);
+    if (!stoppedContainer) return;
+
+    pxcHelper.startNode(stoppedContainer, pxcNode);
+
+    try {
+      await expect
+        .poll(() => pxcHelper.getProxySqlWriterPort(stoppedContainer), {
+          message: `ProxySQL should write to port ${writer} again`,
+          timeout: Timeouts.FIVE_MINUTES,
+        })
+        .toEqual(writer);
+    } finally {
+      pxcHelper.restartWorkload(stoppedContainer);
+    }
   });
 
   pmmTest(
@@ -288,7 +294,6 @@ pmmTest.describe('Node Summary with a stopped PXC node', () => {
         nodeSummary.services.up,
       );
 
-      pxcContainer = pxc.container;
       writer = pxcHelper.getProxySqlWriterPort(pxc.container);
       expect(writer).toMatch(/^\d+$/);
       expect(pxcTypeRows).toEqual([
@@ -338,6 +343,7 @@ pmmTest.describe('Node Summary with a stopped PXC node', () => {
       const downService = pxc.service.service_name;
 
       await pmmTest.step(`Stop PXC node ${pxcNode} and see its service DOWN in red, first`, async () => {
+        stoppedContainer = pxc.container;
         pxcHelper.stopNode(pxc.container, pxcNode);
         await dashboard.selectVariableValue('Node Name', pxc.nodeName);
         await dashboard.verifyTableRowsAfterRefresh(
@@ -373,10 +379,12 @@ pmmTest.describe('Node Summary disk panels under load', () => {
   const dmName = 'qa-pmm-15901';
   const backingFile = '/tmp/qa-pmm-15901-dm.img';
   let loopDevice = '';
+  let mapped = false;
 
   pmmTest.afterEach(async ({ cliHelper }) => {
-    cliHelper.execute(`sudo dmsetup remove ${dmName}`).assertSuccess();
-    cliHelper.execute(`sudo losetup -d ${loopDevice}`).assertSuccess();
+    if (mapped) cliHelper.execute(`sudo dmsetup remove ${dmName}`).assertSuccess();
+    if (loopDevice) cliHelper.execute(`sudo losetup -d ${loopDevice}`).assertSuccess();
+
     cliHelper.execute(`sudo rm -f ${backingFile}`).assertSuccess();
   });
 
@@ -398,14 +406,42 @@ pmmTest.describe('Node Summary disk panels under load', () => {
         await dashboard.verifyPanelsDisplayed(nodeSummary.diskPanels);
       });
 
-      const dmDevice = await pmmTest.step('Write and read through a device-mapper device', async () => {
-        cliHelper.execute(`sudo truncate -s 512M ${backingFile}`).assertSuccess();
-        loopDevice = cliHelper.execute(`sudo losetup -f --show ${backingFile}`).assertSuccess().stdout.trim();
-        cliHelper
-          .execute(
-            `sudo dmsetup create ${dmName} --table "0 $(sudo blockdev --getsz ${loopDevice}) linear ${loopDevice} 0"`,
-          )
-          .assertSuccess();
+      const { busyTime, dmDevice } = await pmmTest.step(
+        'Map a device-mapper device over a loop device',
+        async () => {
+          cliHelper.execute(`sudo truncate -s 512M ${backingFile}`).assertSuccess();
+          loopDevice = cliHelper
+            .execute(`sudo losetup -f --show ${backingFile}`)
+            .assertSuccess()
+            .stdout.trim();
+          cliHelper
+            .execute(
+              `sudo dmsetup create ${dmName} --table "0 $(sudo blockdev --getsz ${loopDevice}) linear ${loopDevice} 0"`,
+            )
+            .assertSuccess();
+          mapped = true;
+
+          const device = cliHelper
+            .execute(`basename "$(readlink -f /dev/mapper/${dmName})"`)
+            .assertSuccess()
+            .stdout.trim();
+
+          return {
+            busyTime: `node_disk_io_time_seconds_total{node_name="${pxc.nodeName}",device="${device}"}`,
+            dmDevice: device,
+          };
+        },
+      );
+
+      // increase() needs a sample from before the I/O, so PMM has to see the new device first.
+      await expect
+        .poll(() => api.prometheusApi.instantQueryValue(busyTime), {
+          message: `PMM should list ${dmDevice}`,
+          timeout: Timeouts.TWO_MINUTES,
+        })
+        .toBeDefined();
+
+      await pmmTest.step(`Write and read through ${dmDevice}`, async () => {
         // More writes than reads, so a Write line drawn above the axis would sit above Read.
         cliHelper
           .execute(`sudo dd if=/dev/zero of=/dev/mapper/${dmName} bs=4k count=100000 oflag=direct`)
@@ -413,21 +449,13 @@ pmmTest.describe('Node Summary disk panels under load', () => {
         cliHelper
           .execute(`sudo dd if=/dev/mapper/${dmName} of=/dev/null bs=4k count=20000 iflag=direct`)
           .assertSuccess();
-
-        return cliHelper
-          .execute(`basename "$(readlink -f /dev/mapper/${dmName})"`)
-          .assertSuccess()
-          .stdout.trim();
       });
 
       await expect
-        .poll(
-          () =>
-            api.prometheusApi.instantQueryValue(
-              `increase(node_disk_io_time_seconds_total{node_name="${pxc.nodeName}",device="${dmDevice}"}[5m])`,
-            ),
-          { message: `PMM should have ${dmDevice}'s busy time`, timeout: Timeouts.TWO_MINUTES },
-        )
+        .poll(() => api.prometheusApi.instantQueryValue(`increase(${busyTime}[5m])`), {
+          message: `PMM should have ${dmDevice}'s busy time`,
+          timeout: Timeouts.TWO_MINUTES,
+        })
         .toBeGreaterThan(0);
 
       await pmmTest.step('Reload and see Read above the axis and Write below it', async () => {
@@ -480,7 +508,7 @@ pmmTest.describe('Node Summary with a kernel file limit', () => {
   let originalFileMax = '';
 
   pmmTest.afterEach(async ({ cliHelper }) => {
-    cliHelper.execute(`sudo sysctl -w fs.file-max=${originalFileMax}`).assertSuccess();
+    if (originalFileMax) cliHelper.execute(`sudo sysctl -w fs.file-max=${originalFileMax}`).assertSuccess();
   });
 
   pmmTest(
@@ -500,7 +528,7 @@ pmmTest.describe('Node Summary with a kernel file limit', () => {
         return String(Date.now());
       });
 
-      // From the removal on, so a limit an earlier attempt set is not in the range.
+      // Each range starts at the change it checks, so a limit from before that change is not in it.
       await pmmTest.step('See only Allocated, with a non-zero value', async () => {
         await expect(async () => {
           await page.goto(urlHelper.buildUrlWithParameters(url, { from: noLimitSince, nodeName, to: 'now' }));
@@ -516,18 +544,20 @@ pmmTest.describe('Node Summary with a kernel file limit', () => {
       });
 
       await pmmTest.step(`Set a ${fileDescriptors.setLimit} file limit and see the Limit line`, async () => {
+        const limitSince = String(Date.now());
+
         cliHelper.execute(`sudo sysctl -w fs.file-max=${fileDescriptors.setLimit}`).assertSuccess();
         await expect(async () => {
-          await page.goto(urlHelper.buildUrlWithParameters(url, { from: 'now-5m', nodeName, to: 'now' }));
+          await page.goto(urlHelper.buildUrlWithParameters(url, { from: limitSince, nodeName, to: 'now' }));
           await dashboard.loadAllPanels();
           await expect(dashboard.builders.panelLegendSeries(fileDescriptors.panelName)).toHaveText(
             [fileDescriptors.limit, fileDescriptors.allocated],
             { timeout: Timeouts.FIVE_SECONDS },
           );
+          await expect(
+            dashboard.builders.legendMaxValue(fileDescriptors.panelName, fileDescriptors.limit),
+          ).toHaveText(fileDescriptors.limitValue, { timeout: Timeouts.FIVE_SECONDS });
         }).toPass({ intervals: [Timeouts.THIRTY_SECONDS], timeout: Timeouts.FIVE_MINUTES });
-        await expect(
-          dashboard.builders.legendMaxValue(fileDescriptors.panelName, fileDescriptors.limit),
-        ).toHaveText(fileDescriptors.limitValue);
       });
     },
   );
@@ -555,8 +585,11 @@ pmmTest(
 
 pmmTest.describe('Node Summary after re-registering a node', () => {
   let valkey: Awaited<ReturnType<DockerHelper['getFrameworkNode']>>;
+  let registeredAgain = false;
 
   pmmTest.afterEach(async ({ cliHelper, credentials }) => {
+    if (!registeredAgain) return;
+
     const { address, cluster, custom_labels, environment, port, service_name } = valkey.service;
     const labels = Object.entries(custom_labels ?? {})
       .map(([key, value]) => `${key}=${value}`)
@@ -593,6 +626,9 @@ pmmTest.describe('Node Summary after re-registering a node', () => {
 
       await pmmTest.step('Register the Valkey node again under the same name', async () => {
         const serverUrl = `https://admin:${encodeURIComponent(process.env.ADMIN_PASSWORD || 'admin')}@pmm-server:8443`;
+
+        registeredAgain = true;
+
         const output = cliHelper
           .execute(
             `docker exec ${valkey.container} pmm-admin config --server-insecure-tls --server-url=${CliHelper.shellQuote(serverUrl)} --force ${dockerHelper.getContainerAddress(valkey.container)} container ${valkey.nodeName}`,
