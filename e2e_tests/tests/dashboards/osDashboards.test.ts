@@ -209,10 +209,6 @@ pmmTest(
   },
 );
 
-// Runs on the host of `pmm-framework --database pxc --database psmdb,SETUP_TYPE=psa --database valkey`:
-// the tests change the PXC and Valkey containers and the host's kernel settings.
-// rs103 is the arbiter, and pxc_node__3 is PXC node 3 in the pxc_proxysql_pmm_<version> container.
-
 pmmTest(
   'PMM-T2901 - System Summary shows the selected node @os-dashboards',
   async ({ api, dashboard, dockerHelper, page, urlHelper }) => {
@@ -258,47 +254,23 @@ pmmTest(
 
 pmmTest.describe('Node Summary with a stopped PXC node', () => {
   const pxcNode = 3;
-  // pmm-framework's load. It ends when ProxySQL moves the writer, which a stopped and restarted node can do.
-  const sysbench =
-    'sysbench --mysql-db=sbtest --mysql-user=proxysql_user --mysql-password=passw0rd --mysql-host=127.0.0.1 --mysql-port=6033 --db-driver=mysql --threads=1 --tables=10 --table-size=1000 /usr/share/sysbench';
-  const writerPort = (cliHelper: CliHelper, container: string) =>
-    cliHelper
-      .execSilent(
-        `docker exec ${container} mysql -uadmin -padmin -h127.0.0.1 -P6032 -N -e "SELECT port FROM runtime_mysql_servers WHERE status = 'ONLINE' AND hostgroup_id = (SELECT writer_hostgroup FROM runtime_mysql_galera_hostgroups)"`,
-      )
-      .stdout.trim();
-  // A second mysqld on the same datadir crashes the running one, so start it only when none runs.
-  // The path goes through $f so that pgrep does not match this shell's own command line.
-  const startNode = (container: string) =>
-    `docker exec --detach ${container} sh -c 'f=/var/lib/pxc/node${pxcNode}.cnf; pgrep -f "defaults-file=[/]var/lib/pxc/node${pxcNode}[.]cnf" || exec mysqld --defaults-file=$f'`;
   let pxcContainer = '';
   let writer = '';
 
-  pmmTest.afterEach(async ({ cliHelper }) => {
-    cliHelper.execute(startNode(pxcContainer)).assertSuccess();
+  pmmTest.afterEach(async ({ pxcHelper }) => {
+    pxcHelper.startNode(pxcContainer, pxcNode);
     await expect
-      .poll(() => writerPort(cliHelper, pxcContainer), {
+      .poll(() => pxcHelper.getProxySqlWriterPort(pxcContainer), {
         message: `ProxySQL should write to port ${writer} again`,
         timeout: Timeouts.FIVE_MINUTES,
       })
       .toEqual(writer);
-    cliHelper.execute(`docker exec ${pxcContainer} pkill -f "[o]ltp_read_"`);
-
-    for (const [lua, log] of [
-      ['oltp_read_only.lua --time=12000', 'read-only'],
-      ['oltp_read_write.lua --time=0', 'read-write'],
-    ]) {
-      cliHelper
-        .execute(
-          `docker exec --detach ${pxcContainer} sh -c "${sysbench}/${lua} run > /tmp/workload-${log}.log 2>&1"`,
-        )
-        .assertSuccess();
-    }
+    pxcHelper.restartWorkload(pxcContainer);
   });
 
   pmmTest(
     'PMM-T2903 - Services panels list every service with health @os-dashboards',
-    async ({ api, cliHelper, dashboard, dockerHelper, page, urlHelper }) => {
+    async ({ api, dashboard, dockerHelper, page, pxcHelper, urlHelper }) => {
       const { nodeSummary } = dashboard.os;
       const { panelName: servicesPanel, statusColors } = nodeSummary.services;
       const typesPanel = nodeSummary.serviceTypes.panelName;
@@ -309,44 +281,17 @@ pmmTest.describe('Node Summary with a stopped PXC node', () => {
         await dockerHelper.getFrameworkNode(api, '^valkey-primary-1-svc$'),
       ];
       const { services } = await api.inventoryApi.getServices();
-      const serviceRows = (nodeId: string, status: string) =>
-        dashboard.sortTableRows(
-          services
-            .filter(({ node_id }) => node_id === nodeId)
-            .map(({ service_name, service_type }) => ({
-              Service: service_name,
-              Status: status,
-              Type: nodeSummary.serviceTypes.names[service_type],
-            })),
-          'Service',
-        );
-
-      const typeRows = (nodeId: string) => {
-        const amounts = new Map<string, number>();
-
-        for (const { Type } of serviceRows(nodeId, '')) amounts.set(Type, (amounts.get(Type) ?? 0) + 1);
-
-        return dashboard.sortTableRows(
-          [...amounts].map(([Type, amount]) => ({ Amount: String(amount), Type })),
-          'Type',
-        );
-      };
-
-      const sortedTypes = async () =>
-        dashboard.sortTableRows(await dashboard.getTableRowsAfterRefresh(typesPanel), 'Type');
-      // toPass, not poll: a refresh that is still loading throws, and that has to be retried too.
-      const verifyRows = async (read: () => Promise<unknown>, expected: unknown, timeout: Timeouts) =>
-        expect(async () => expect(await read()).toEqual(expected)).toPass({
-          intervals: [Timeouts.TEN_SECONDS],
-          timeout,
-        });
-      const sortedServices = async () =>
-        dashboard.sortTableRows(await dashboard.getTableRowsAfterRefresh(servicesPanel), 'Service');
+      const pxcTypeRows = nodeSummary.expectedServiceTypeRows(services, pxc.service.node_id);
+      const pxcUpRows = nodeSummary.expectedServiceRows(
+        services,
+        pxc.service.node_id,
+        nodeSummary.services.up,
+      );
 
       pxcContainer = pxc.container;
-      writer = writerPort(cliHelper, pxc.container);
+      writer = pxcHelper.getProxySqlWriterPort(pxc.container);
       expect(writer).toMatch(/^\d+$/);
-      expect(typeRows(pxc.service.node_id)).toEqual([
+      expect(pxcTypeRows).toEqual([
         { Amount: '3', Type: 'MySQL' },
         { Amount: '1', Type: 'ProxySQL' },
       ]);
@@ -360,12 +305,26 @@ pmmTest.describe('Node Summary with a stopped PXC node', () => {
       );
 
       for (const node of nodes) {
-        const expectedRows = serviceRows(node.service.node_id, nodeSummary.services.up);
+        const expectedRows = nodeSummary.expectedServiceRows(
+          services,
+          node.service.node_id,
+          nodeSummary.services.up,
+        );
 
         await pmmTest.step(`Verify every service of ${node.nodeName} is UP in green`, async () => {
           await dashboard.selectVariableValue('Node Name', node.nodeName);
-          await verifyRows(sortedTypes, typeRows(node.service.node_id), Timeouts.TWO_MINUTES);
-          await verifyRows(sortedServices, expectedRows, Timeouts.TWO_MINUTES);
+          await dashboard.verifyTableRowsAfterRefresh(
+            typesPanel,
+            'Type',
+            nodeSummary.expectedServiceTypeRows(services, node.service.node_id),
+            Timeouts.TWO_MINUTES,
+          );
+          await dashboard.verifyTableRowsAfterRefresh(
+            servicesPanel,
+            'Service',
+            expectedRows,
+            Timeouts.TWO_MINUTES,
+          );
 
           for (let row = 0; row < expectedRows.length; row++) {
             await expect(dashboard.builders.tableCell(servicesPanel, row, 2)).toHaveCSS(
@@ -377,37 +336,32 @@ pmmTest.describe('Node Summary with a stopped PXC node', () => {
       }
 
       const downService = pxc.service.service_name;
-      const upRows = serviceRows(pxc.service.node_id, nodeSummary.services.up).filter(
-        ({ Service }) => Service !== downService,
-      );
 
       await pmmTest.step(`Stop PXC node ${pxcNode} and see its service DOWN in red, first`, async () => {
-        cliHelper
-          .execute(
-            `docker exec ${pxc.container} mysqladmin -uroot -S /var/lib/pxc/node${pxcNode}/mysql.sock shutdown`,
-          )
-          .assertSuccess();
+        pxcHelper.stopNode(pxc.container, pxcNode);
         await dashboard.selectVariableValue('Node Name', pxc.nodeName);
-        await verifyRows(
-          async () => {
-            const [first, ...rest] = await dashboard.getTableRowsAfterRefresh(servicesPanel);
-
-            return { first, rest: dashboard.sortTableRows(rest, 'Service') };
-          },
-          { first: { Service: downService, Status: nodeSummary.services.down, Type: 'MySQL' }, rest: upRows },
+        await dashboard.verifyTableRowsAfterRefresh(
+          servicesPanel,
+          'Service',
+          [
+            { Service: downService, Status: nodeSummary.services.down, Type: 'MySQL' },
+            ...pxcUpRows.filter(({ Service }) => Service !== downService),
+          ],
           Timeouts.TWO_MINUTES,
+          1,
         );
         await expect(dashboard.builders.tableCell(servicesPanel, 0, 2)).toHaveCSS('color', statusColors.DOWN);
         await expect(dashboard.builders.tableCell(servicesPanel, 1, 2)).toHaveCSS('color', statusColors.UP);
       });
 
-      await verifyRows(sortedTypes, typeRows(pxc.service.node_id), Timeouts.TWO_MINUTES);
+      await dashboard.verifyTableRowsAfterRefresh(typesPanel, 'Type', pxcTypeRows, Timeouts.TWO_MINUTES);
 
       await pmmTest.step(`Start PXC node ${pxcNode} and see every service UP again`, async () => {
-        cliHelper.execute(startNode(pxc.container)).assertSuccess();
-        await verifyRows(
-          sortedServices,
-          serviceRows(pxc.service.node_id, nodeSummary.services.up),
+        pxcHelper.startNode(pxc.container, pxcNode);
+        await dashboard.verifyTableRowsAfterRefresh(
+          servicesPanel,
+          'Service',
+          pxcUpRows,
           Timeouts.FIVE_MINUTES,
         );
       });
@@ -534,13 +488,14 @@ pmmTest.describe('Node Summary with a kernel file limit', () => {
     async ({ api, cliHelper, dashboard, page, urlHelper }) => {
       const { fileDescriptors, url } = dashboard.os.nodeSummary;
       const nodeName = await api.haApi.getPmmServerNodeName();
-      const readFileMax = () => cliHelper.execute('cat /proc/sys/fs/file-max').assertSuccess().stdout.trim();
 
-      originalFileMax = readFileMax();
+      originalFileMax = cliHelper.execute('cat /proc/sys/fs/file-max').assertSuccess().stdout.trim();
 
       const noLimitSince = await pmmTest.step('Remove the kernel file limit', async () => {
         cliHelper.execute(`sudo sysctl -w fs.file-max=${fileDescriptors.noLimit}`).assertSuccess();
-        expect(readFileMax()).toEqual(fileDescriptors.noLimit);
+        expect(cliHelper.execute('cat /proc/sys/fs/file-max').assertSuccess().stdout.trim()).toEqual(
+          fileDescriptors.noLimit,
+        );
 
         return String(Date.now());
       });
@@ -619,17 +574,17 @@ pmmTest.describe('Node Summary after re-registering a node', () => {
     'PMM-T2902 - System Summary after re-registering a node @os-dashboards',
     async ({ api, cliHelper, dashboard, dockerHelper, nodesPage, page, urlHelper }) => {
       const { nodeSummary } = dashboard.os;
-      const summaryUrl = () =>
-        urlHelper.buildUrlWithParameters(nodeSummary.url, {
-          from: 'now-1h',
-          nodeName: valkey.nodeName,
-          to: 'now',
-        });
 
       valkey = await dockerHelper.getFrameworkNode(api, '^valkey-primary-1-svc$');
 
+      const summaryUrl = urlHelper.buildUrlWithParameters(nodeSummary.url, {
+        from: 'now-1h',
+        nodeName: valkey.nodeName,
+        to: 'now',
+      });
+
       await pmmTest.step('Open Node Summary for the Valkey node', async () => {
-        await page.goto(summaryUrl());
+        await page.goto(summaryUrl);
         await expect(dashboard.elements.summaryFingerprint).toContainText(
           nodeSummary.systemSummaryHostname(valkey.hostname),
           { timeout: Timeouts.TWO_MINUTES },
@@ -662,7 +617,7 @@ pmmTest.describe('Node Summary after re-registering a node', () => {
 
       await pmmTest.step('See the Valkey node report in System Summary again', async () => {
         await expect(async () => {
-          await page.goto(summaryUrl());
+          await page.goto(summaryUrl);
           await expect(dashboard.elements.summaryFingerprint).toContainText(
             nodeSummary.systemSummaryHostname(valkey.hostname),
             { timeout: Timeouts.THIRTY_SECONDS },

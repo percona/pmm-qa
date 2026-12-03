@@ -1,5 +1,6 @@
 import DashboardInterface from '@interfaces/dashboard';
 import { GrafanaPanel } from '@interfaces/grafanaPanel';
+import { GetService } from '@interfaces/inventory';
 
 export default class NodeSummaryDashboard implements DashboardInterface {
   url = 'graph/d/node-instance-summary/node-summary';
@@ -63,6 +64,28 @@ export default class NodeSummaryDashboard implements DashboardInterface {
       string
     >,
     panelName: 'Service Types',
+  };
+
+  expectedServiceRows = (services: GetService[], nodeId: string, status: string) =>
+    services
+      .filter(({ node_id }) => node_id === nodeId)
+      .map(({ service_name, service_type }) => ({
+        Service: service_name,
+        Status: status,
+        Type: this.serviceTypes.names[service_type],
+      }))
+      .sort((a, b) => a.Service.localeCompare(b.Service));
+
+  expectedServiceTypeRows = (services: GetService[], nodeId: string) => {
+    const amounts = new Map<string, number>();
+
+    for (const { Type } of this.expectedServiceRows(services, nodeId, '')) {
+      amounts.set(Type, (amounts.get(Type) ?? 0) + 1);
+    }
+
+    return [...amounts]
+      .map(([Type, amount]) => ({ Amount: String(amount), Type }))
+      .sort((a, b) => a.Type.localeCompare(b.Type));
   };
 
   systemSummaryHostname = (hostname: string) =>

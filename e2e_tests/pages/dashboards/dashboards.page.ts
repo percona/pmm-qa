@@ -333,6 +333,9 @@ export default class Dashboards extends BasePage {
     return seconds ? Number(seconds[1]) : NaN;
   };
 
+  getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
+    parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
+
   // Median canvas row of the pixels drawn in a series' legend colour: a smaller value is higher on the graph.
   getSeriesMedianY = async (panelName: string, seriesName: string): Promise<number> => {
     const color = await this.builders
@@ -364,9 +367,6 @@ export default class Dashboards extends BasePage {
         return rows.length > 0 ? rows[Math.floor(rows.length / 2)] : Number.NaN;
       }, color);
   };
-
-  getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
-    parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
 
   getStatColor = async (panelName: string): Promise<'green' | 'orange' | 'red'> => {
     const background = await this.builders
@@ -576,9 +576,6 @@ export default class Dashboards extends BasePage {
       });
     });
   };
-
-  sortTableRows = (rows: Record<string, string>[], column: string) =>
-    [...rows].sort((a, b) => a[column].localeCompare(b[column]));
 
   unselectVariableValue = async (variableName: DropdownName) => {
     await this.builders.removeSelectedVariableValue(variableName).click({ timeout: Timeouts.TEN_SECONDS });
@@ -912,6 +909,23 @@ export default class Dashboards extends BasePage {
       `the last ${timeFrame}`,
     );
     await expect(this.elements.slowQueriesCount).toHaveText(/^[1-9]\d*$/);
+  };
+
+  // toPass, not poll: a refresh that is still loading throws, and that has to be retried too.
+  // The first fixedRows rows are compared in the panel's order, the rest sorted by sortColumn.
+  verifyTableRowsAfterRefresh = async (
+    panelName: string,
+    sortColumn: string,
+    expected: Record<string, string>[],
+    timeout: Timeouts,
+    fixedRows = 0,
+  ) => {
+    await expect(async () => {
+      const rows = await this.getTableRowsAfterRefresh(panelName);
+      const sorted = rows.slice(fixedRows).sort((a, b) => a[sortColumn].localeCompare(b[sortColumn]));
+
+      expect([...rows.slice(0, fixedRows), ...sorted]).toEqual(expected);
+    }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout });
   };
 
   waitForDashboardToLoad = async () => {

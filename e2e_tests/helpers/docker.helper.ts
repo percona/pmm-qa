@@ -105,7 +105,6 @@ export default class DockerHelper {
     return volume;
   };
 
-  // A pmm-framework service's node, with the container it runs in and that container's hostname.
   getFrameworkNode = async (api: Api, serviceRegex: string) => {
     const service = await api.inventoryApi.getServiceDetailsByRegex(serviceRegex);
 
