@@ -162,7 +162,12 @@ jobs:
         id: select_tests
         working-directory: pmm-qa/e2e_tests
         run: |
-          node select-tests.js "${{ env.PMM_TEST_FLAG }}"
+          # A pmm-qa branch cut before the rename still has launchable-prepare.js, which writes test_list.txt.
+          if [[ -f select-tests.js ]]; then
+            node select-tests.js "${{ env.PMM_TEST_FLAG }}"
+          else
+            node launchable-prepare.js "${{ env.PMM_TEST_FLAG }}" && mv test_list.txt test-files.txt
+          fi
           if [ -s test-files.txt ]; then
             echo "has_tests=true" >> "$GITHUB_OUTPUT"
           else

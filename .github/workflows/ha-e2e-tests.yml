@@ -212,6 +212,25 @@ jobs:
         working-directory: pmm-qa/e2e_tests/
         run: npx playwright test --grep "${TAGS_FOR_TESTS}"
 
+      - name: Keep test results for the Tests page
+        if: always()
+        id: test_results
+        working-directory: pmm-qa/e2e_tests
+        continue-on-error: true
+        run: |
+          [[ -f output/results.json ]] || { echo "no results to keep"; exit 0; }
+          node ../nightly/ci/compact_results.js output/results.json "e2e ha ${TAGS_FOR_TESTS}" > test-results.json
+          echo "name=test-results-$(date +%s%N)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload test results
+        if: ${{ always() && steps.test_results.outputs.name != '' }}
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: ${{ steps.test_results.outputs.name }}
+          path: pmm-qa/e2e_tests/test-results.json
+          retention-days: 30
+
       # Printed to the log rather than uploaded: workflow logs and artifacts are
       # world-readable on a public repo, and `describe`/`logs` output is far more
       # likely to carry cluster detail than the Playwright report is.

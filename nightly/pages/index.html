@@ -77,7 +77,7 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px;
     color: var(--ink-2); background: var(--surface); text-decoration: none; font-size: 13px; }
   .chip:hover { border-color: var(--line-strong); color: var(--ink); }
-  .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+  .chip[aria-current="true"] { border-color: var(--accent); color: var(--ink); }
 
   .pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 999px;
     font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; }
@@ -301,7 +301,7 @@ const liveClaims = (r, g) => (r.claims || []).filter(c => (c.suites || []).inclu
 
 const app = document.getElementById('app');
 let runs = [];
-const isRc = r => /-rc\b/i.test(r.image_tag || '');
+const isRc = r => /-rc$/i.test(r.image_tag || '');
 
 function overview() {
   document.title = 'PMM Nightly Reports';
@@ -320,8 +320,8 @@ function overview() {
       title="${esc(r.image_tag)} · ${esc(fmtDate(r.date))} · ${esc(r.summary)}" aria-label="${esc(r.image_tag)} ${esc(label(statusOf(r)))}"></a>`;
   }).join('');
   const filters = `<div class="filters" role="group" aria-label="Builds to show">
-      <a class="chip" href="#" aria-pressed="${!rcOnly}">All builds <span class="muted">${runs.length}</span></a>
-      <a class="chip" href="#rc" aria-pressed="${rcOnly}">Release candidates <span class="muted">${runs.filter(isRc).length}</span></a>
+      <a class="chip" href="#"${rcOnly ? '' : ' aria-current="true"'}>All builds <span class="muted">${runs.length}</span></a>
+      <a class="chip" href="#rc"${rcOnly ? ' aria-current="true"' : ''}>Release candidates <span class="muted">${runs.filter(isRc).length}</span></a>
     </div>`;
   if (!shown.length) {
     app.innerHTML = `<h1>Nightly reports</h1>${filters}

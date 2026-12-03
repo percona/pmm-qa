@@ -196,7 +196,10 @@ const fmtDate = d => new Date(d).toLocaleDateString(undefined, { day: 'numeric',
 const jiraLink = k => /^[A-Z]+-\d+$/.test(k || '') ? `<a href="${JIRA}${k}" target="_blank" rel="noopener">${esc(k)}</a>` : esc(k);
 const areaOf = t => t.annotations.area || (t.tags || [])[0] || '';
 const storyOf = t => t.annotations.story || t.annotations.jira || t.annotations.issue || '';
-const quarantineOf = t => quarantine.find(e => [t.id, t.title].includes(e.test) || (t.title.match(/PMM-T\d+/g) || []).includes(e.test));
+const bareTitle = t => t.title.split(' › ').pop();
+// The same keys the quarantine fixture matches: id annotation, PMM-T keys, title, and `<file> › <title>`.
+const keysFor = t => [t.annotations.id, ...(t.title.match(/PMM-T\d+/g) || []), bareTitle(t), `${t.file} › ${bareTitle(t)}`].filter(Boolean);
+const quarantineOf = t => quarantine.find(e => keysFor(t).includes(e.test));
 const activeQ = e => e && e.until >= today;
 const lastRun = () => data.runs.length - 1;
 

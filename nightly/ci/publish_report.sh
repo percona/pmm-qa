@@ -95,7 +95,7 @@ publish() {
   cp "$TESTS_PAGE_SRC" "$wt/tests/index.html" || return 1
   cp "$MIGRATION_PAGE_SRC" "$wt/migration/index.html" || return 1
   git -C "$wt" add index.html site.css tests migration || return 1
-  git -C "$wt" add -A nightly
+  git -C "$wt" add -A nightly || return 1
   if git -C "$wt" diff --cached --quiet; then echo "nothing new to publish for $run_id"; return 0; fi
   git -C "$wt" \
     -c user.name="${GIT_AUTHOR_NAME:-pmm-nightly-bot}" \

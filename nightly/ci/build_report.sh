@@ -42,7 +42,9 @@ done < <(jq -r 'to_entries[] | select(.value.url | test("github.com/.*/actions/r
 # Per-test results: every test-results-* artifact the GitHub lanes uploaded. Downloading an
 # artifact needs a token, so without GH_TOKEN the report simply has no tests.
 : > "$tmp/tests.ndjson"
-if [ -n "${GH_TOKEN:-}" ]; then
+if [ -z "${GH_TOKEN:-}" ]; then
+  echo "warning: GH_TOKEN is not set; the report will have no per-test results" >&2
+else
   while IFS=$'\t' read -r lane run_id run_url; do
     [[ "$run_id" =~ ^[0-9]+$ ]] || continue
     page=1
