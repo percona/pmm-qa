@@ -236,7 +236,8 @@ export default class DiskLoadHelper {
       .assertSuccess();
   };
 
-  // Different read and write load on each disk, as PMM-T2944 and PMM-T2945 give it, on 2 GiB files.
+  // Different read and write load on each disk, as PMM-T2944 and PMM-T2945 give it, over 2 GiB of each.
+  // The prepare step writes both first, so disk B's backing file holds data instead of holes.
   twoDiskLoad = (fileA: string, fileB: string) => ({
     jobs: {
       a: `--filename=${fileA} --size=2G --direct=1 --rw=randrw --bs=4k --iodepth=4 --rate_iops=300`,
