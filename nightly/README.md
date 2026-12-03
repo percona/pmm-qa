@@ -78,7 +78,8 @@ them in `nightly/tests/<run_id>.json` for the last 30 runs (`HISTORY_RUNS`) and 
 title; its `area` and `story` annotations show on the page.
 
 `e2e_tests/quarantine.json` lists skipped tests: `{"test", "until", "reason", "by"}`. The
-`quarantine` auto fixture skips a listed test through `until`; it runs again the day after.
+`quarantine` auto fixtures of both suites (e2e_tests and cli) skip a listed test through `until`;
+it runs again the day after.
 The page's Quarantine button copies a new entry and opens the file in GitHub's editor. The
 change is a pull request, so a skip starts only once a pmm-qa code owner merges it.
 The page groups tests by folder and spec file, job, tag or area; each group opens on its own.
