@@ -183,15 +183,20 @@ export default class DiskLoadHelper {
     };
   };
 
-  // Safe when nothing was created: every step skips what is not there, and fails when it cannot remove what is.
+  // Safe when nothing was created: every step skips what is not there, and fails when it cannot remove what is
+  // or cannot tell whether it is there. vgs --select and losetup -j exit 0 with no output when nothing matches.
   removeLvmAndRaid = (workDir: string) => {
+    const loopsOf = (img: string) => `loops=$(losetup -nO NAME -j "${img}") || exit 1`;
+
     this.cliHelper.execute(`[ ! -e ${raidDevice} ] || sudo mdadm --stop ${raidDevice}`).assertSuccess();
     this.cliHelper
-      .execute(`! sudo vgs ${lvmAndRaidName} >/dev/null 2>&1 || sudo vgremove -y ${lvmAndRaidName}`)
+      .execute(
+        `vg=$(sudo vgs --noheadings -o vg_name --select vg_name=${lvmAndRaidName}) || exit 1; [ -z "$vg" ] || sudo vgremove -y ${lvmAndRaidName}`,
+      )
       .assertSuccess();
     this.cliHelper
       .execute(
-        `sudo udevadm settle && for img in ${workDir}/pv*.img; do [ -e "$img" ] || continue; for loop in $(losetup -nO NAME -j "$img"); do sudo wipefs -aq "$loop" && sudo losetup -d "$loop" || exit 1; done; done; sudo udevadm settle && ! (for img in ${workDir}/pv*.img; do [ -e "$img" ] && losetup -nO NAME -j "$img"; done) | grep .`,
+        `sudo udevadm settle || exit 1; for img in ${workDir}/pv*.img; do [ -e "$img" ] || continue; ${loopsOf('$img')}; for loop in $loops; do sudo wipefs -aq "$loop" && sudo losetup -d "$loop" || exit 1; done; done; sudo udevadm settle || exit 1; for img in ${workDir}/pv*.img; do [ -e "$img" ] || continue; ${loopsOf('$img')}; [ -z "$loops" ] || { echo "$img is still attached to $loops"; exit 1; }; done`,
       )
       .assertSuccess();
   };

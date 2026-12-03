@@ -215,6 +215,7 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
   const disks = { a: '', b: '' };
   let load: DiskLoadWindow;
   let nodeName: string;
+  let setupStarted = false;
 
   pmmTest.beforeAll(async ({ api, diskLoadHelper }) => {
     const { twoDisks } = diskLoadHelper.workDirs;
@@ -227,6 +228,7 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
       `Requires PMM Server ${minVersion}+`,
     );
     nodeName = await api.haApi.getPmmServerNodeName();
+    setupStarted = true;
     diskLoadHelper.installTools();
     diskLoadHelper.makeWorkDir(twoDisks);
 
@@ -253,6 +255,8 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
   });
 
   pmmTest.afterAll(async ({ diskLoadHelper }) => {
+    if (!setupStarted) return;
+
     diskLoadHelper.stopLoad();
     diskLoadHelper.detachNbdDisk(diskLoadHelper.workDirs.twoDisks);
     diskLoadHelper.removeWorkDirs(diskLoadHelper.workDirs.twoDisks);
@@ -480,6 +484,7 @@ pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
   let load: DiskLoadWindow;
   let nodeName: string;
   let stacked: { members: string[]; name: string }[];
+  let setupStarted = false;
 
   pmmTest.beforeAll(async ({ api, diskLoadHelper }) => {
     const { lvmAndRaid } = diskLoadHelper.workDirs;
@@ -492,6 +497,7 @@ pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
       `Requires PMM Server ${minVersion}+`,
     );
     nodeName = await api.haApi.getPmmServerNodeName();
+    setupStarted = true;
     diskLoadHelper.installTools();
 
     const { lv, md } = diskLoadHelper.createLvmAndRaid(lvmAndRaid);
@@ -514,6 +520,8 @@ pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
   });
 
   pmmTest.afterAll(async ({ diskLoadHelper }) => {
+    if (!setupStarted) return;
+
     diskLoadHelper.stopLoad();
     diskLoadHelper.removeLvmAndRaid(diskLoadHelper.workDirs.lvmAndRaid);
     diskLoadHelper.removeWorkDirs(diskLoadHelper.workDirs.lvmAndRaid);
