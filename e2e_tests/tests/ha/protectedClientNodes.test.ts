@@ -10,7 +10,7 @@ pmmTest.beforeEach(async ({ api, grafanaHelper, haClusterHelper }) => {
 pmmTest(
   'PMM-T2914 - Verify the Nodes of the pmm-ha-client pods cannot be deleted from the UI or the API @pmm-ha',
   async ({ api, haClusterHelper, nodesPage, page }) => {
-    // Names come from the cluster, not the API under test. PMM protects a Node only while its pmm-agent is connected.
+    // PMM protects a Node only while its pmm-agent is connected.
     const clientNodes = await pmmTest.step(
       'Wait for every PMM Client pod to connect its pmm-agent',
       async () => {
