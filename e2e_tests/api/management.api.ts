@@ -56,7 +56,7 @@ export default class ManagementApi {
     type: keyof AddServiceResponse,
     name: string,
     port: number,
-    credentials: Record<string, string> = {},
+    credentials: Record<string, unknown> = {},
   ): Promise<{ node_id: string; service_id: string }> => {
     let service = { node_id: '', service_id: '' };
 

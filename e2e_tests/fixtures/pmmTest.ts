@@ -31,6 +31,7 @@ import MongoDBHelper from '@helpers/mongodb.helper';
 import MySQLHelper from '@helpers/mysql.helper';
 import PostgresqlHelper from '@helpers/postgresql.helper';
 import PcsmHelper from '@helpers/pcsm.helper';
+import MongotHelper from '@helpers/mongot.helper';
 import K8sHelper from '@helpers/k8s.helper';
 import HaBackupHelper from '@helpers/haBackup.helper';
 import HaClickHouseHelper from '@helpers/haClickHouse.helper';
@@ -117,6 +118,7 @@ const pmmTest = base.extend<{
   leftNavigation: LeftNavigation;
   pageNotFoundPage: PageNotFoundPage;
   pcsmHelper: PcsmHelper;
+  mongotHelper: MongotHelper;
   portalRemoval: PortalRemoval;
   queryAnalytics: QueryAnalytics;
   nodesPage: NodesPage;
@@ -197,8 +199,8 @@ const pmmTest = base.extend<{
   downloadsPage: async ({ page }, use) => await use(new DownloadsPage(page)),
   dumpPage: async ({ page }, use) => await use(new DumpPage(page)),
   editServicePage: async ({ page }, use) => await use(new EditServicePage(page)),
-  encryptionHelper: async ({ cliHelper, postgresqlHelper }, use) =>
-    await use(new EncryptionHelper(cliHelper, postgresqlHelper)),
+  encryptionHelper: async ({ cliHelper, dockerHelper, postgresqlHelper }, use) =>
+    await use(new EncryptionHelper(cliHelper, dockerHelper, postgresqlHelper)),
   externalPostgresHelper: async ({ cliHelper }, use) => await use(new ExternalPostgresHelper(cliHelper)),
   grafanaHelper: async ({ page }, use) => {
     const grafanaHelper = new GrafanaHelper(page);
@@ -249,6 +251,7 @@ const pmmTest = base.extend<{
     await use(mySqlDbHelper);
     await mySqlDbHelper.close();
   },
+  mongotHelper: async ({ cliHelper }, use) => await use(new MongotHelper(cliHelper)),
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
   pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),
