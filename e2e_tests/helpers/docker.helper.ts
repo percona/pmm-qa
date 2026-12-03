@@ -30,6 +30,18 @@ export default class DockerHelper {
       )
       .assertSuccess();
 
+  fileChecksum = (container: string, path: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} md5sum ${path}`).assertSuccess().stdout.split(' ')[0];
+
+  fileExists = (container: string, path: string) =>
+    this.cliHelper
+      .execSilent(`docker exec ${container} sh -c 'test -e ${path} && echo yes || echo no'`)
+      .assertSuccess()
+      .stdout.trim() === 'yes';
+
+  fileMode = (container: string, path: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} stat -c %a ${path}`).assertSuccess().stdout.trim();
+
   getContainerAddress = (container: string) => {
     const address = this.cliHelper
       .execSilent(`docker inspect -f '{{(index .NetworkSettings.Networks "pmm-qa").IPAddress}}' ${container}`)
@@ -114,8 +126,23 @@ export default class DockerHelper {
       .getStdOutLines()
       .find((line) => matches.every((match) => line.includes(match)));
 
+  // The first line of `docker port` is the IPv4 binding, as 127.0.0.1:<port> or 0.0.0.0:<port>.
+  getPublishedPort = (container: string, port: number) =>
+    Number(
+      this.cliHelper
+        .execSilent(`docker port ${container} ${port}/tcp`)
+        .assertSuccess()
+        .getStdOutLines()[0]
+        .split(':')
+        .at(-1),
+    );
+
   getServiceContainer = async (api: Api, { node_id }: GetService) =>
     this.getContainerByAddress(await api.inventoryApi.getNodeAddress(node_id));
+
+  // Empty while the file does not exist.
+  readFile = (container: string, path: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} cat ${path}`).stdout.trim();
 
   // pmm-framework names each client node after its database container.
   // Grafana downloads Angular patterns at start only when its last download is over a day old.
