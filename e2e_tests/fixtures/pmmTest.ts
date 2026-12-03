@@ -5,6 +5,7 @@ import GrafanaHelper from '@helpers/grafana.helper';
 import QanStoredMetrics from '@pages/qan/storedMetrics/storedMetrics.page';
 import CliHelper from '@helpers/cli.helper';
 import DockerHelper from '@helpers/docker.helper';
+import EncryptionHelper from '@helpers/encryption.helper';
 import AccessControlHelper from '@helpers/accessControl.helper';
 import AccessRolesPage from '@pages/accessRoles.page';
 import ArgoCdHelper from '@helpers/argocd.helper';
@@ -21,14 +22,17 @@ import ServicesPage from '@pages/inventory/services.page';
 import AgentsPage from '@pages/inventory/agents.page';
 import EditServicePage from '@pages/inventory/editService.page';
 import PortalRemoval from '@pages/portalRemoval.page';
+import PluginsPage from '@pages/plugins.page';
 import PageNotFoundPage from '@pages/pageNotFound.page';
 import QueryAnalytics from '@pages/qan/queryAnalytics.page';
 import RealTimeAnalyticsPage from '@pages/qan/rta/realTimeAnalytics.page';
 import RemoteDatabasesHelper from '@helpers/remoteDatabases.helper';
 import NodesPage from '@pages/inventory/nodes.page';
 import MongoDBHelper from '@helpers/mongodb.helper';
+import MySQLHelper from '@helpers/mysql.helper';
 import PostgresqlHelper from '@helpers/postgresql.helper';
 import PcsmHelper from '@helpers/pcsm.helper';
+import MongotHelper from '@helpers/mongot.helper';
 import K8sHelper from '@helpers/k8s.helper';
 import HaBackupHelper from '@helpers/haBackup.helper';
 import HaClickHouseHelper from '@helpers/haClickHouse.helper';
@@ -90,6 +94,7 @@ const pmmTest = base.extend<{
   dataSourcesPage: DataSourcesPage;
   dumpPage: DumpPage;
   editServicePage: EditServicePage;
+  encryptionHelper: EncryptionHelper;
   externalPostgresHelper: ExternalPostgresHelper;
   grafanaHelper: GrafanaHelper;
   haBackupHelper: HaBackupHelper;
@@ -100,6 +105,7 @@ const pmmTest = base.extend<{
   k8sHelper: K8sHelper;
   mongoDbHelper: MongoDBHelper;
   postgresqlHelper: PostgresqlHelper;
+  mySqlDbHelper: MySQLHelper;
   api: Api;
   qanStoredMetrics: QanStoredMetrics;
   scheduledBackupsPage: ScheduledBackupsPage;
@@ -113,6 +119,8 @@ const pmmTest = base.extend<{
   leftNavigation: LeftNavigation;
   pageNotFoundPage: PageNotFoundPage;
   pcsmHelper: PcsmHelper;
+  pluginsPage: PluginsPage;
+  mongotHelper: MongotHelper;
   portalRemoval: PortalRemoval;
   queryAnalytics: QueryAnalytics;
   nodesPage: NodesPage;
@@ -193,6 +201,8 @@ const pmmTest = base.extend<{
   downloadsPage: async ({ page }, use) => await use(new DownloadsPage(page)),
   dumpPage: async ({ page }, use) => await use(new DumpPage(page)),
   editServicePage: async ({ page }, use) => await use(new EditServicePage(page)),
+  encryptionHelper: async ({ cliHelper, dockerHelper, postgresqlHelper }, use) =>
+    await use(new EncryptionHelper(cliHelper, dockerHelper, postgresqlHelper)),
   externalPostgresHelper: async ({ cliHelper }, use) => await use(new ExternalPostgresHelper(cliHelper)),
   grafanaHelper: async ({ page }, use) => {
     const grafanaHelper = new GrafanaHelper(page);
@@ -231,9 +241,23 @@ const pmmTest = base.extend<{
 
     await use(mongoDbHelper);
   },
+  mongotHelper: async ({ cliHelper }, use) => await use(new MongotHelper(cliHelper)),
+  mySqlDbHelper: async ({ credentials }, use) => {
+    const mySqlDbHelper = new MySQLHelper({
+      database: 'mysql',
+      host: '127.0.0.1',
+      password: credentials.perconaServer.password,
+      port: 3_306,
+      username: credentials.perconaServer.username,
+    });
+
+    await use(mySqlDbHelper);
+    await mySqlDbHelper.close();
+  },
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
   pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),
+  pluginsPage: async ({ page }, use) => await use(new PluginsPage(page)),
   portalRemoval: async ({ page }, use) => {
     const portalRemoval = new PortalRemoval(page);
 

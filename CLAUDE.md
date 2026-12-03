@@ -1,6 +1,6 @@
 # PMM-QA — Claude Code Entry Point
 
-Read [AGENTS.md](AGENTS.md) for the complete guide covering repository map, all test suites (Playwright, CodeceptJS, CLI, package, Helm), CI orchestration, patterns, and development workflow.
+Read [AGENTS.md](AGENTS.md) for the complete guide covering repository map, all test suites (Playwright, CLI, package, Helm), CI orchestration, patterns, and development workflow.
 
 ## PMM Context
 

@@ -33,7 +33,7 @@ const qanFilters = [
 
 pmmTest.describe.configure({ mode: 'default' });
 
-// The CodeceptJS @instances stage of the same Jenkins job leaves some of these nodes registered.
+// An earlier run against the same server can leave some of these nodes registered.
 pmmTest.beforeAll(async ({ api }) => {
   await api.inventoryApi.removeNodesByName(remoteNodeNames);
 });
@@ -99,13 +99,7 @@ pmmTest(
     const labels = editedLabels(rdsMysql57.serviceName, rdsMysql57);
 
     await page.goto(addInstancePage.url);
-    await addInstancePage.discoverRds(awsCredentials.accessKey, awsCredentials.secretKey);
-    await addInstancePage.builders
-      .discoveredInstance(rdsMysql57.serviceName)
-      .click({ timeout: Timeouts.THIRTY_SECONDS });
-    await expect(addInstancePage.inputs.username).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
-    await addInstancePage.selectNode('pmm-server');
-    await addInstancePage.fillDiscoveredInstanceFields(rdsMysql57);
+    await addInstancePage.fillDiscoveredRdsInstance(awsCredentials, rdsMysql57);
     await addInstancePage.configureRemoteInstance('mysql');
     expect((await addInstancePage.addService()).status()).toEqual(200);
     await expect(servicesPage.builders.serviceRow(rdsMysql57.serviceName)).toBeVisible({
@@ -160,10 +154,7 @@ for (const database of azureDatabases) {
 
       await api.settingsApi.changeSettings({ enable_azurediscover: true });
       await page.goto(addInstancePage.url);
-      await addInstancePage.discoverAzure(azureCredentials);
-      await addInstancePage.builders
-        .discoveredInstance(database.instanceToMonitor)
-        .click({ timeout: Timeouts.THIRTY_SECONDS });
+      await addInstancePage.openDiscoveredAzureInstance(azureCredentials, database.instanceToMonitor);
       await expect(addInstancePage.inputs.username).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
       await addInstancePage.selectNode('pmm-server');
       await addInstancePage.fillDiscoveredInstanceFields(database);
