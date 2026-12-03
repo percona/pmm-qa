@@ -1,10 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { posix } from 'node:path';
 import { expect } from '@playwright/test';
 import { ChangeAgentType, inventoryChangeAgent } from '@helpers/pmm-admin';
 import ExecReturn from '@support/types/exec-return.class';
-import * as cli from './cli-helper';
+import * as cli from '@helpers/cli-helper';
 
 const hbaBackup = '/tmp/pmm-qa-pg_hba.conf.orig';
 const hbaBackupPath = '/tmp/pmm-qa-pg_hba.conf.path';
@@ -87,28 +85,24 @@ export async function setLoopbackAuth(containerName: string, from: string, to: s
 export async function enableServerTls(containerName: string) {
   const dir = '/tmp/pmm-qa-pg-tls';
   const hba = await hbaFile(containerName);
-  const local = mkdtempSync(join(tmpdir(), 'pmm-qa-pg-tls-'));
 
-  // The PostgreSQL images have no openssl command, so the certificates are made on the host.
-  try {
-    // cli.exec drops newlines, so the steps are chained on one line.
-    await (await cli.exec(`sh -ceu '${[
-      `cd ${local}`,
-      'openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=pmm-qa-ca -keyout ca.key -out ca.crt',
-      'openssl req -nodes -newkey rsa:2048 -subj /CN=localhost -keyout server.key -out server.csr',
-      'openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -set_serial 01 -days 1 -out server.crt',
-      'openssl req -nodes -newkey rsa:2048 -subj /CN=pmm -keyout client.key -out client.csr',
-      'openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -set_serial 02 -days 1 -out client.crt',
-    ].join(' && ')}' 2>&1`)).assertSuccess();
-    await (await cli.exec(`docker exec ${containerName} rm -rf ${dir}`)).assertSuccess();
-    await (await cli.exec(`docker cp ${local} ${containerName}:${dir}`)).assertSuccess();
-  } finally {
-    rmSync(local, { recursive: true, force: true });
-  }
+  // cli.exec drops newlines, so the steps are chained on one line.
+  await (await cli.exec(`docker exec ${containerName} sh -ceu '${[
+    `rm -rf ${dir}`,
+    `mkdir -p ${dir}`,
+    `cd ${dir}`,
+    'openssl req -x509 -nodes -newkey rsa:2048 -days 3650 -subj /CN=pmm-qa-ca -keyout ca.key -out ca.crt',
+    'openssl req -nodes -newkey rsa:2048 -subj /CN=localhost -keyout server.key -out server.csr',
+    'openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -set_serial 01 -days 3650 -out server.crt',
+    'openssl req -nodes -newkey rsa:2048 -subj /CN=pmm -keyout client.key -out client.csr',
+    'openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -set_serial 02 -days 3650 -out client.crt',
+    `chown -R postgres:postgres ${dir}`,
+    `chmod 700 ${dir}`,
+    `chmod 600 ${dir}/ca.key ${dir}/server.key ${dir}/client.key`,
+  ].join(' && ')}'`)).assertSuccess();
 
   // The server's own pair goes to the data directory, so a later run replacing the /tmp files cannot break a restart.
   const data = posix.dirname(hba);
-  await (await cli.exec(`docker exec ${containerName} sh -ceu 'chown -R postgres:postgres ${dir} && chmod 700 ${dir} && chmod 600 ${dir}/*.key'`)).assertSuccess();
   await (await cli.exec(`docker exec --user postgres ${containerName} cp -p ${dir}/server.crt ${dir}/server.key ${data}/`)).assertSuccess();
   await (await psql(
     containerName,
@@ -117,7 +111,8 @@ export async function enableServerTls(containerName: string) {
     `ALTER SYSTEM SET ssl_key_file = '${data}/server.key'`,
   )).assertSuccess();
   await (await cli.exec(
-    `docker exec --user postgres ${containerName} sh -ceu 'cp -p ${hba} ${hbaBackup} && echo ${hba} > ${hbaBackupPath} && sed -i -E "s/^host([[:space:]])/hostssl\\1/" ${hba}'`,
+    // A backup left by an interrupted run is the original: never overwrite it with an SSL-only file.
+    `docker exec --user postgres ${containerName} sh -ceu 'test -f ${hbaBackup} || cp -p ${hba} ${hbaBackup}; echo ${hba} > ${hbaBackupPath}; sed -i -E "s/^host([[:space:]])/hostssl\\1/" ${hba}'`,
   )).assertSuccess();
   await restartPostgres(containerName);
 
@@ -127,12 +122,16 @@ export async function enableServerTls(containerName: string) {
 }
 
 /**
- * Put back the pg_hba.conf {@link enableServerTls} replaced, when there is one, and restart PostgreSQL
+ * Put back the pg_hba.conf {@link enableServerTls} replaced, when there is one, and restart PostgreSQL to apply it
  *
  * @param   containerName   docker container running PostgreSQL
  */
 export async function restoreHba(containerName: string) {
+  const noBackup = 3;
   // The path is read from the file enableServerTls saved, not from psql: the server may be down.
-  await (await cli.exec(`docker exec --user postgres ${containerName} sh -c 'test ! -f ${hbaBackup} || mv ${hbaBackup} "$(cat ${hbaBackupPath})"'`)).assertSuccess();
+  const output = await cli.exec(`docker exec --user postgres ${containerName} sh -c 'test -f ${hbaBackup} || exit ${noBackup}; mv ${hbaBackup} "$(cat ${hbaBackupPath})"'`);
+  if (output.code === noBackup) return;
+
+  await output.assertSuccess();
   await restartPostgres(containerName);
 }

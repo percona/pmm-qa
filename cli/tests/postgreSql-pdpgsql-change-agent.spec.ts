@@ -29,7 +29,7 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     const result = await cli.exec('docker ps --format \'{{.Names}}\' | grep \'^pdpgsql_pmm_\' | head -1');
     await result.outContains('pdpgsql_pmm', 'PDPGSQL docker container should exist. please run pmm-framework with --database pdpgsql');
     containerName = result.stdout.trim();
-    await requirePmmClient(containerName, '3.9.0');
+    await requirePmmClient(containerName, '3.7.0');
 
     // pmm-framework registers the TCP service as <container>_<suffix> and the socket service as socket_<container>_<suffix>.
     const services = await pmmAdmin.listServices(containerName);
@@ -54,16 +54,19 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
   });
 
   test.afterAll(async ({}) => {
-    if (!exporterId) return;
+    if (![exporterId, pgstatmonitorId, socketExporterId, socketPgstatmonitorId].every(Boolean)) return;
 
     // The other pdpgsql specs run on this container next.
     await pmmCli.runEach([
+      () => pg.restoreHba(containerName),
       () => cli.execUntilPersisted(
-        [...change('--username=pmm --password=pmm'), ...changeSocket('--username=pmm --password=pmm')],
+        [...change('--username=pmm --password=pmm --tls=false'), ...changeSocket('--username=pmm --password=pmm')],
         [],
         async () => {
           for (const agentId of [exporterId, pgstatmonitorId, socketExporterId, socketPgstatmonitorId]) {
-            expect((await pmmApi.getServerAgent(agentId)).username, `Username was not reset on ${agentId}`).toEqual('pmm');
+            const agent = await pmmApi.getServerAgent(agentId);
+            expect(agent.username, `Username was not reset on ${agentId}`).toEqual('pmm');
+            expect(agent.tls, `TLS was not turned off on ${agentId}`).toBe(false);
           }
         },
       ),
@@ -75,6 +78,7 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     test.setTimeout(3 * 60_000);
     await (await pg.psql(containerName, `ALTER ROLE ${newUsername} WITH PASSWORD '${newPassword}-wrong'`)).assertSuccess();
 
+    const agentIds = [exporterId, pgstatmonitorId, socketExporterId, socketPgstatmonitorId];
     const credentials = `--username=${newUsername} --password=${newPassword}`;
     const commands = [...change(credentials), ...changeSocket(credentials)];
 
@@ -84,26 +88,35 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
 
     await (await pg.psql(containerName, `ALTER ROLE ${newUsername} WITH PASSWORD '${newPassword}'`)).assertSuccess();
 
-    for (const command of commands) {
-      await (await cli.exec(command)).assertSuccess();
-    }
-
-    await pmmApi.waitForServiceStatus(serviceName, 'STATUS_UP', 120_000);
+    await cli.execUntilPersisted(commands, [], async () => {
+      for (const agentId of agentIds) {
+        expect((await pmmApi.getServerAgent(agentId)).username, `Username was not changed on ${agentId}`).toEqual(newUsername);
+      }
+    });
+    await pmmAdmin.expectAgentsRunning(containerName, agentIds, true);
   });
 
   // Runs before the custom labels change: the unlabelled pg_up series would keep the service UP for the 5-minute lookback.
   test('PMM-T2273 - Verify Change agent TLS for postgres-exporter and qan-postgresql-pgstatmonitor-agent', async ({}) => {
-    test.setTimeout(6 * 60_000);
+    test.setTimeout(10 * 60_000);
 
     try {
       const tls = await pg.enableServerTls(containerName);
       await pmmApi.waitForServiceStatus(serviceName, 'STATUS_DOWN', 60_000);
 
       // Credentials go with the TLS flags: a change saved while an agent restarts can be reverted (PMM-15835).
-      for (const command of change(`--username=${newUsername} --password=${newPassword} --tls --tls-skip-verify --tls-ca-file=${tls.ca} --tls-cert-file=${tls.cert} --tls-key-file=${tls.key}`)) {
-        await (await cli.exec(command)).assertSuccess();
-      }
-
+      await cli.execUntilPersisted(
+        change(`--username=${newUsername} --password=${newPassword} --tls --tls-skip-verify --tls-ca-file=${tls.ca} --tls-cert-file=${tls.cert} --tls-key-file=${tls.key}`),
+        [],
+        async () => {
+          for (const agentId of [exporterId, pgstatmonitorId]) {
+            expect((await pmmApi.getServerAgent(agentId)).tls, `TLS was not persisted on ${agentId}`).toBe(true);
+          }
+        },
+        120_000,
+      );
+      // Service status follows the exporter only; the QAN agent is checked while only SSL connections are accepted.
+      await pmmAdmin.expectAgentsRunning(containerName, [exporterId, pgstatmonitorId], true, 120_000);
       await pmmApi.waitForServiceStatus(serviceName, 'STATUS_UP', 120_000);
     } finally {
       await pg.restoreHba(containerName);
@@ -111,12 +124,17 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
   });
 
   test('PMM-T2271 - Verify Change agent custom labels for postgres-exporter and qan-postgresql-pgstatmonitor-agent', async ({}) => {
+    const labels = { [exporterId]: 'qa_testing_pgexporter', [pgstatmonitorId]: 'qa_testing_pgstatmonitor' };
+
     await cli.execUntilPersisted(
-      change('--custom-labels=env=qa_testing_pgsql'),
+      [
+        pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.PostgresExporter, exporterId, `--custom-labels=env=${labels[exporterId]}`),
+        pmmAdmin.inventoryChangeAgent(containerName, qanType, pgstatmonitorId, `--custom-labels=env=${labels[pgstatmonitorId]}`),
+      ],
       ['- updated custom labels'],
       async () => {
-        for (const agentId of [exporterId, pgstatmonitorId]) {
-          expect((await pmmApi.getServerAgent(agentId)).custom_labels, `Custom labels were not persisted on ${agentId}`).toMatchObject({ env: 'qa_testing_pgsql' });
+        for (const [agentId, env] of Object.entries(labels)) {
+          expect((await pmmApi.getServerAgent(agentId)).custom_labels, `Custom labels were not persisted on ${agentId}`).toEqual({ env });
         }
       },
     );
@@ -139,7 +157,8 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
   });
 
   test('PMM-T2274 - Verify Change agent enable and disable for postgres-exporter and qan-postgresql-pgstatmonitor-agent', async ({}) => {
-    test.setTimeout(5 * 60_000);
+    // Four 120 s changes and two 60 s re-enables: the finally keeps its time even when every change runs out.
+    test.setTimeout(11 * 60_000);
     const enableCases = [
       {
         flag: '--enable=false', response: '- disabled agent', running: false,
@@ -185,28 +204,48 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
   });
 
   test('PMM-T2276 - Verify Change agent expose exporter for postgres-exporter', async ({}) => {
-    const output = await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.PostgresExporter, exporterId, '--expose-exporter'));
-    await output.assertSuccess();
-    await output.outContains('- enabled expose exporter');
+    test.setTimeout(3 * 60_000);
+
+    await cli.execUntilPersisted(
+      [pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.PostgresExporter, exporterId, '--expose-exporter')],
+      ['- enabled expose exporter'],
+      async () => {
+        expect((await pmmApi.getServerAgent(exporterId)).expose_exporter, 'Expose exporter was not persisted on the postgres_exporter agent').toBe(true);
+      },
+    );
 
     await expect(async () => {
       const metrics = await pmmCli.scrapeExporterFromPmmServer(containerName, exporterId, agentPassword);
       await metrics.assertSuccess();
       await metrics.outContains('pg_up');
-    }).toPass({ intervals: [2_000], timeout: 30_000 });
+    }).toPass({ intervals: [2_000], timeout: 60_000 });
   });
 
   test('PMM-T2277 - Verify Change agent push metrics for postgres-exporter', async ({}) => {
-    const logStart = await pmmCli.countLogLines(containerName, pmmAgentLog);
-    const output = await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.PostgresExporter, exporterId, '--push-metrics'));
-    await output.assertSuccess();
-    await output.outContains('- enabled push metrics');
+    test.setTimeout(8 * 60_000);
+    let logStart = 0;
 
-    await expect(async () => {
-      const metrics = await pmmCli.scrapeExporterFromPmmServer(containerName, exporterId, agentPassword);
-      await metrics.assertSuccess();
-      await metrics.outContains('pg_up');
-    }).toPass({ intervals: [2_000], timeout: 30_000 });
+    // pmm-framework's metrics mode auto already pushes, so pull goes first to make the push change a real one.
+    for (const push of [false, true]) {
+      const agentId = exporterId;
+      const container = containerName;
+      logStart = await pmmCli.countLogLines(container, pmmAgentLog);
+      const since = new Date();
+
+      await cli.execUntilPersisted(
+        [pmmAdmin.inventoryChangeAgent(container, pmmAdmin.ChangeAgentType.PostgresExporter, agentId, `--push-metrics=${push}`)],
+        [`- ${push ? 'enabled' : 'disabled'} push metrics`],
+        async () => {
+          expect((await pmmApi.getServerAgent(agentId)).push_metrics_enabled, `Push metrics was not set to ${push} on the postgres_exporter agent`).toBe(push);
+        },
+      );
+      await expect(async () => {
+        const line = (await cli.exec(`docker exec ${container} pmm-admin list`)).getStdOutLines().find((item) => item.includes(agentId));
+        expect(line).toContain(push ? 'push' : 'pull');
+      }).toPass({ intervals: [3_000], timeout: 30_000 });
+      await pmmApi.expectSampleSince(`pg_up{service_name="${serviceName}"}`, since);
+    }
+
     await (await pmmCli.vmAgentErrorsSince(containerName, logStart, pmmAgentLog)).outEquals('');
     await pmmAdmin.expectAgentsRunning(containerName, [exporterId], true);
   });
@@ -301,21 +340,35 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     );
   });
 
-  test('Verify Change agent skip connection check for postgres-exporter and qan-postgresql-pgstatmonitor-agent', async ({}) => {
-    test.setTimeout(4 * 60_000);
+  test.describe('skip connection check', () => {
+    test.beforeAll(async ({}) => {
+      await requirePmmClient(containerName, '3.9.0');
+    });
 
-    for (const command of change('--password=invalid_skip_check_password --skip-connection-check')) {
-      const output = await cli.exec(command);
-      await output.assertSuccess();
-      await output.outContains('agent configuration updated.');
-    }
+    test('Verify Change agent skip connection check for postgres-exporter and qan-postgresql-pgstatmonitor-agent', async ({}) => {
+      test.setTimeout(5 * 60_000);
 
-    await cli.execUntilPersisted(
-      change(`--username=${newUsername} --password=${newPassword}`),
-      [],
-      () => pmmApi.waitForServiceStatus(serviceName, 'STATUS_UP', 30_000),
-      150_000,
-    );
+      // The exporter keeps running without a database connection; the QAN agent waits for one.
+      await cli.execUntilPersisted(
+        change('--password=invalid_skip_check_password --skip-connection-check'),
+        ['agent configuration updated.'],
+        async () => {
+          await expect(async () => {
+            const status = (await cli.exec(`docker exec ${containerName} pmm-admin status`)).getStdOutLines().find((line) => line.includes(pgstatmonitorId));
+            expect(status, `pmm-agent does not report ${pgstatmonitorId}`).toBeTruthy();
+            expect(status, 'The QAN agent still runs with the invalid password').not.toContain('Running');
+          }).toPass({ intervals: [2_000], timeout: 30_000 });
+        },
+        90_000,
+      );
+
+      await cli.execUntilPersisted(
+        change(`--username=${newUsername} --password=${newPassword}`),
+        [],
+        () => pmmAdmin.expectAgentsRunning(containerName, [exporterId, pgstatmonitorId], true, 30_000),
+        150_000,
+      );
+    });
   });
 
   test('PMM-T2280 - Verify Change agent pmm-agent listen port for postgres-exporter and qan-postgresql-pgstatmonitor-agent', async ({}) => {
