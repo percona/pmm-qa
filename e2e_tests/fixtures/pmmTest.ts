@@ -239,6 +239,7 @@ const pmmTest = base.extend<{
 
     await use(mongoDbHelper);
   },
+  mongotHelper: async ({ cliHelper }, use) => await use(new MongotHelper(cliHelper)),
   mySqlDbHelper: async ({ credentials }, use) => {
     const mySqlDbHelper = new MySQLHelper({
       database: 'mysql',
@@ -251,7 +252,6 @@ const pmmTest = base.extend<{
     await use(mySqlDbHelper);
     await mySqlDbHelper.close();
   },
-  mongotHelper: async ({ cliHelper }, use) => await use(new MongotHelper(cliHelper)),
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
   pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),
