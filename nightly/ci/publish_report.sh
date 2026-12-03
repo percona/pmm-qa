@@ -52,7 +52,7 @@ build_test_history() {
         tests: ([$r | to_entries[] | .key as $i | .value.tests[] | . + {i: $i}]
           | group_by(.id)
           | map(max_by(.i) as $last | {
-              id: $last.id, title: $last.title, file: $last.file, suite: $last.suite,
+              id: $last.id, name: $last.name, title: $last.title, file: $last.file, suite: $last.suite,
               tags: ($last.tags // []), annotations: ($last.annotations // {}),
               h: (sort_by(.i) | map([.i, .status, ((.duration_ms // 0) / 1000 | floor), $ui[.url], .lane]
                 + (if .status == "failed" then [.error // ""] else [] end)))

@@ -1,1 +1,22 @@
-[]
+[
+  {
+    "test": "PMM-T2012",
+    "until": "2027-01-07",
+    "reason": "PMM-15714 Top Hottest Collections panels flap to No data at the 30s resolution the upgrade suite sets"
+  },
+  {
+    "test": "PMM-T2357",
+    "until": "2026-12-10",
+    "reason": "PMM-15708 a cleared elapsed-time Min bound stays in the URL on busy services"
+  },
+  {
+    "test": "PMM-T2371",
+    "until": "2026-12-26",
+    "reason": "PMM-15833 on OpenShift vmagent drops the kube-apiserver target"
+  },
+  {
+    "test": "PMM-T2435",
+    "until": "2027-01-07",
+    "reason": "PMM-15835 change agent with --skip-connection-check"
+  }
+]

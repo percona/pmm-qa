@@ -34,6 +34,7 @@ const walk = (s, titles) => {
         error: t.status === 'unexpected' ? String((last.error && last.error.message) || '').slice(0, 500) : undefined,
         file: spec.file,
         id,
+        name: spec.title,
         project: t.projectName || undefined,
         retries: Math.max(results.length - 1, 0),
         status: { expected: 'passed', flaky: 'flaky', skipped: 'skipped', unexpected: 'failed' }[t.status] || t.status,
