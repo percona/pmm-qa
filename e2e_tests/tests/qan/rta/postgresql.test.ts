@@ -768,7 +768,12 @@ pmmTest(
       }
     });
 
+    const windowStart = Math.ceil(Date.now() / Timeouts.ONE_MINUTE) * Timeouts.ONE_MINUTE;
+
     await pmmTest.step('Run the labelled query three times on each instance', async () => {
+      // eslint-disable-next-line playwright/no-wait-for-timeout -- Query Analytics stores a minute per bucket, so the runs it lists below must come from a minute of this test's own
+      await page.waitForTimeout(windowStart - Date.now());
+
       for (const [{ node_name }] of services) {
         for (let run = 0; run < 3; run++) {
           const startedAt = Date.now();
@@ -786,7 +791,7 @@ pmmTest(
       await pmmTest.step(`Verify Stored metrics lists the labelled query for ${service_name}`, async () => {
         await qanStoredMetrics.openQueryDetails(
           urlHelper.buildUrlWithParameters(qanStoredMetrics.url, {
-            from: 'now-15m',
+            from: String(windowStart),
             search: queryLabel,
             serviceName: service_name,
             to: 'now',
