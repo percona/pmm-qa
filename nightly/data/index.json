@@ -253685,16 +253685,19 @@
         "link": "https://github.com/percona/pmm-qa/pull/1883",
         "by": "Investigator routine",
         "at": "2026-12-03T05:22:55Z"
+      },
+      {
+        "suites": [
+          "CLI Integration"
+        ],
+        "verdict": "unstable",
+        "summary": "CLI PSMDB Arbiter 7.x and PBM external sharded cluster: on 2 of ~60 runners started together, apt-get update in pmm3-client-setup.sh got no answer from azure.archive.ubuntu.com, fell back to archive.ubuntu.com and stalled until the 40 min job timeout; siblings fetched the same index in 4 s and both jobs passed on re-run. The unbounded apt-get update is worth a timeout.",
+        "link": "https://github.com/percona/pmm-qa/actions/runs/47003127505/attempts/2",
+        "by": "Investigator routine",
+        "at": "2026-12-03T05:23:10Z"
       }
     ],
     "claims": [
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-03T03:15:10Z",
-        "suites": [
-          "CLI Integration"
-        ]
-      },
       {
         "by": "Investigator routine",
         "at": "2026-12-03T03:15:10Z",
