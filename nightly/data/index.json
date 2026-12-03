@@ -253675,20 +253675,24 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
+    "investigations": [
+      {
+        "suites": [
+          "E2E Tests"
+        ],
+        "verdict": "test bug",
+        "summary": "ARM64 @inventory PMM-T2736 (valkey 3/3, psmdb flaky): beforeEach registers its own TLS service and the test read the exporter status ~0.6 s later while it was still STARTING (RUNNING 1 s after, per pmm-managed); the fix waits for RUNNING in beforeEach, 40/40 on a CHAOS VM.",
+        "link": "https://github.com/percona/pmm-qa/pull/1883",
+        "by": "Investigator routine",
+        "at": "2026-12-03T05:22:55Z"
+      }
+    ],
     "claims": [
       {
         "by": "Investigator routine",
         "at": "2026-12-03T03:15:10Z",
         "suites": [
           "CLI Integration"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-03T03:15:10Z",
-        "suites": [
-          "E2E Tests"
         ]
       },
       {
