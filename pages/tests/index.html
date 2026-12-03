@@ -67,7 +67,20 @@
   dialog input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; height: 32px; padding: 0 10px; width: 100%; }
   dialog pre { background: var(--sunken); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: 12px; }
   dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
-  .more { margin-top: 12px; }
+  .spacer { flex: 1; }
+  .groups { margin-top: 12px; display: grid; gap: 8px; }
+  .grp { margin-left: calc(var(--depth) * 20px); }
+  .gbody { display: grid; gap: 8px; margin-top: 8px; }
+  .gbody > .table { margin-top: 0; }
+  .ghead { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .ghead:hover { border-color: var(--line-strong); }
+  .ghead:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ghead .chev { color: var(--ink-3); width: 12px; }
+  .ghead .gname { font-weight: 600; }
+  .ghead .gcount { color: var(--ink-3); font-size: 13px; }
+  .ghead .tag { margin: 0; }
+  .gbar { margin-left: auto; display: flex; width: 120px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--idle-bg); }
 </style>
 </head>
 <body>
@@ -86,7 +99,7 @@
     <input type="text" id="qreason" required placeholder="PMM-12345 flaky on arm64">
     <label for="qby">Your GitHub login</label>
     <input type="text" id="qby" placeholder="optional">
-    <p class="muted" style="font-size:13px">Add this entry to <span class="mono">e2e_tests/quarantine.json</span> on main. The button copies it and opens the file in GitHub's editor, which proposes the change as a pull request.</p>
+    <p class="muted" style="font-size:13px">Add this entry to <span class="mono">e2e_tests/quarantine.json</span> on main. The button copies it and opens the file in GitHub's editor, which proposes the change as a pull request. The skip starts only after a pmm-qa code owner approves and merges it.</p>
     <pre id="qentry"></pre>
     <div class="actions">
       <button class="btn" value="cancel" formnovalidate>Cancel</button>
@@ -100,13 +113,84 @@ const safeUrl = u => /^https:\/\//.test(u || '') ? u : null;
 const QUARANTINE_RAW = 'https://raw.githubusercontent.com/percona/pmm-qa/main/e2e_tests/quarantine.json';
 const QUARANTINE_EDIT = 'https://github.com/percona/pmm-qa/edit/main/e2e_tests/quarantine.json';
 const JIRA = 'https://perconadev.atlassian.net/browse/';
-const SHOWN = 200;
 const today = new Date().toISOString().slice(0, 10);
 const app = document.getElementById('app');
 let data = { runs: [], urls: [], tests: [] };
 let quarantine = [];
 let quarantineError = null;
-const state = { q: '', suite: '', area: '', view: 'all', open: null, limit: SHOWN };
+const GROUPINGS = [['folder', 'Folder'], ['suite', 'Job'], ['tag', 'Tag'], ['area', 'Area']];
+const state = { q: '', suite: '', area: '', view: 'all', open: null, group: 'folder', expanded: new Set(), touched: false };
+try { const g = localStorage.getItem('tests.group'); if (GROUPINGS.some(([v]) => v === g)) state.group = g; } catch { /* default grouping */ }
+
+// One test can sit in several groups when grouped by tag.
+function keysOf(t) {
+  if (state.group === 'folder') {
+    return [t.file.replace(/^tests\//, '').split('/')];
+  }
+  if (state.group === 'suite') return [[t.suite || '(no job)']];
+  if (state.group === 'tag') return (t.tags || []).length ? t.tags.map(x => [x]) : [['(no tag)']];
+  return [[areaOf(t) || '(no area)']];
+}
+
+function buildTree(rows) {
+  const root = { key: '', children: new Map(), items: [] };
+  rows.forEach(r => keysOf(r.t).forEach(path => {
+    let node = root;
+    path.forEach((label, k) => {
+      const key = path.slice(0, k + 1).join('/');
+      if (!node.children.has(label)) node.children.set(label, { key, label, children: new Map(), items: [] });
+      node = node.children.get(label);
+    });
+    node.items.push(r);
+  }));
+  return root;
+}
+
+function flatten(node) { return [...node.items, ...[...node.children.values()].flatMap(flatten)]; }
+
+function testRow({ t, s }) {
+  const qe = quarantineOf(t);
+  return `<div class="row" role="listitem" tabindex="0" data-id="${esc(t.id)}" aria-expanded="${state.open === t.id}">
+    <span class="c-id mono">${esc(t.id.startsWith('PMM-T') ? t.id : t.id.slice(0, 12))}</span>
+    <div style="min-width:0"><div class="title">${s.failing ? '<span class="tag x">failing</span>' : ''}${activeQ(qe) ? '<span class="tag q">quarantined</span>' : ''}${esc(t.title)}</div><div class="file">${esc(t.file)} · ${esc(t.suite)}</div></div>
+    <span class="c-area">${esc(areaOf(t)) || '<span class="muted">-</span>'}<br><span class="muted">${storyOf(t) ? jiraLink(storyOf(t)) : 'no story'}</span></span>
+    ${strip(s)}
+    <span class="c-rate rate">${s.rate === null ? '-' : s.rate + '%'}</span>
+    <span class="c-go muted">${state.open === t.id ? '▾' : '▸'}</span>
+  </div>${state.open === t.id ? detail(t, s) : ''}`;
+}
+
+function isOpen(node, all) {
+  if (state.expanded.has(node.key)) return true;
+  if (state.touched) return false;
+  return !!state.q.trim() || all.some(r => r.s.failing);
+}
+
+function renderNode(node, depth) {
+  const kids = [...node.children.values()].sort((a, b) => a.label.localeCompare(b.label));
+  const items = node.items.slice().sort((a, b) =>
+    (b.s.failing - a.s.failing) || (b.s.flaky - a.s.flaky) || a.t.title.localeCompare(b.t.title, undefined, { numeric: true }));
+  const inner = kids.map(k => renderNode(k, depth + 1)).join('') + (items.length ? `<div class="table" role="list">
+      <div class="row head"><span class="c-id">ID</span><span>Test</span><span class="c-area">Area · story</span><span>Last runs</span><span class="c-rate rate">Pass</span><span class="c-go"></span></div>
+      ${items.map(testRow).join('')}</div>` : '');
+  if (depth === 0) return inner || '<div class="state">No test matches these filters.</div>';
+  const all = flatten(node);
+  const n = { fail: all.filter(r => r.s.failing).length, flaky: all.filter(r => r.s.flaky).length, q: all.filter(r => activeQ(quarantineOf(r.t))).length };
+  const ok = all.length - n.fail - n.flaky;
+  const open = isOpen(node, all);
+  const bar = [['passed', ok], ['flaky', n.flaky], ['failed', n.fail]].filter(([, v]) => v > 0)
+    .map(([c, v]) => `<span class="s-${c}" style="flex:${v}"></span>`).join('');
+  return `<section class="grp" style="--depth:${depth - 1}">
+    <button class="ghead" data-key="${esc(node.key)}" aria-expanded="${open}">
+      <span class="chev" aria-hidden="true">${open ? '▾' : '▸'}</span>
+      <span class="gname">${esc(node.label)}</span>
+      <span class="gcount">${all.length} test${all.length === 1 ? '' : 's'}</span>
+      ${n.fail ? `<span class="tag x">${n.fail} failing</span>` : ''}${n.flaky ? `<span class="tag q">${n.flaky} flaky</span>` : ''}${n.q ? `<span class="tag q">${n.q} quarantined</span>` : ''}
+      <span class="gbar" aria-hidden="true">${bar}</span>
+    </button>
+    ${open ? `<div class="gbody">${inner}</div>` : ''}
+  </section>`;
+}
 
 const fmtDate = d => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const jiraLink = k => /^[A-Z]+-\d+$/.test(k || '') ? `<a href="${JIRA}${k}" target="_blank" rel="noopener">${esc(k)}</a>` : esc(k);
@@ -213,21 +297,11 @@ function render() {
     </div>
     <div class="tools" role="group" aria-label="Show">${views.map(([v, l]) => `<button class="chip" data-view="${v}" aria-pressed="${state.view === v}">${l}</button>`).join('')}
       <span class="muted">${rows.length} shown</span></div>
-    <div class="table" role="list">
-      <div class="row head"><span class="c-id">ID</span><span>Test</span><span class="c-area">Area · story</span><span>Last runs</span><span class="c-rate rate">Pass</span><span class="c-go"></span></div>
-      ${rows.slice(0, state.limit).map(({ t, s }) => {
-        const qe = quarantineOf(t);
-        return `<div class="row" role="listitem" tabindex="0" data-id="${esc(t.id)}" aria-expanded="${state.open === t.id}">
-          <span class="c-id mono">${esc(t.id.startsWith('PMM-T') ? t.id : t.id.slice(0, 12))}</span>
-          <div style="min-width:0"><div class="title">${s.failing ? '<span class="tag x">failing</span>' : ''}${activeQ(qe) ? '<span class="tag q">quarantined</span>' : ''}${esc(t.title)}</div><div class="file">${esc(t.file)} · ${esc(t.suite)}</div></div>
-          <span class="c-area">${esc(areaOf(t)) || '<span class="muted">-</span>'}<br><span class="muted">${storyOf(t) ? jiraLink(storyOf(t)) : 'no story'}</span></span>
-          ${strip(s)}
-          <span class="c-rate rate">${s.rate === null ? '-' : s.rate + '%'}</span>
-          <span class="c-go muted">${state.open === t.id ? '▾' : '▸'}</span>
-        </div>${state.open === t.id ? detail(t, s) : ''}`;
-      }).join('')}
-    </div>
-    ${rows.length > state.limit ? `<p class="more"><button class="btn" id="more">Show ${Math.min(SHOWN, rows.length - state.limit)} more</button></p>` : ''}
+    <div class="tools" role="group" aria-label="Group by"><span class="muted">Group by</span>
+      ${GROUPINGS.map(([v, l]) => `<button class="chip" data-group="${v}" aria-pressed="${state.group === v}">${l}</button>`).join('')}
+      <span class="spacer"></span>
+      <button class="btn" id="expand">Expand all</button><button class="btn" id="collapse">Collapse all</button></div>
+    <div class="groups">${renderNode(buildTree(rows), 0)}</div>
     <h2>Quarantine list</h2>
     ${quarantine.length ? `<div class="table qlist"><div class="row head"><span>Test</span><span>Reason</span><span>Until</span><span>Status</span></div>
       ${quarantine.slice().sort((a, b) => a.until.localeCompare(b.until)).map(e => `<div class="row"><span class="mono">${esc(e.test)}</span>
@@ -240,11 +314,28 @@ function render() {
 
 function bind() {
   const q = document.getElementById('q');
-  q.addEventListener('input', () => { state.q = q.value; state.limit = SHOWN; render(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); });
-  document.getElementById('suite').addEventListener('change', e => { state.suite = e.target.value; state.limit = SHOWN; render(); });
-  document.getElementById('area').addEventListener('change', e => { state.area = e.target.value; state.limit = SHOWN; render(); });
-  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { state.view = b.dataset.view; state.limit = SHOWN; render(); }));
-  document.getElementById('more')?.addEventListener('click', () => { state.limit += SHOWN; render(); });
+  q.addEventListener('input', () => { state.q = q.value; render(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); });
+  document.getElementById('suite').addEventListener('change', e => { state.suite = e.target.value; render(); });
+  document.getElementById('area').addEventListener('change', e => { state.area = e.target.value; render(); });
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { state.view = b.dataset.view; render(); }));
+  document.querySelectorAll('[data-group]').forEach(b => b.addEventListener('click', () => {
+    state.group = b.dataset.group; state.expanded.clear(); state.touched = false;
+    try { localStorage.setItem('tests.group', state.group); } catch { /* not kept */ }
+    render();
+  }));
+  document.querySelectorAll('.ghead').forEach(b => b.addEventListener('click', () => {
+    const open = b.getAttribute('aria-expanded') === 'true';
+    if (!state.touched) document.querySelectorAll('.ghead[aria-expanded="true"]').forEach(h => state.expanded.add(h.dataset.key));
+    state.touched = true;
+    open ? state.expanded.delete(b.dataset.key) : state.expanded.add(b.dataset.key);
+    render();
+  }));
+  document.getElementById('expand').addEventListener('click', () => {
+    state.touched = true;
+    data.tests.forEach(t => keysOf(t).forEach(p => p.forEach((_, k) => state.expanded.add(p.slice(0, k + 1).join('/')))));
+    render();
+  });
+  document.getElementById('collapse').addEventListener('click', () => { state.touched = true; state.expanded.clear(); render(); });
   document.querySelectorAll('.row[data-id]').forEach(r => {
     const toggle = () => { state.open = state.open === r.dataset.id ? null : r.dataset.id; render(); };
     r.addEventListener('click', toggle);

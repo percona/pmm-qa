@@ -79,7 +79,9 @@ title; its `area` and `story` annotations show on the page.
 
 `e2e_tests/quarantine.json` lists skipped tests: `{"test", "until", "reason", "by"}`. The
 `quarantine` auto fixture skips a listed test through `until`; it runs again the day after.
-The page's Quarantine button copies a new entry and opens the file in GitHub's editor.
+The page's Quarantine button copies a new entry and opens the file in GitHub's editor. The
+change is a pull request, so a skip starts only once a pmm-qa code owner merges it.
+The page groups tests by folder and spec file, job, tag or area; each group opens on its own.
 
 The Nightly page's "Release candidates" filter (`#rc`) lists the builds whose image tag
 ends in `-rc`, as the QA evidence for a release.
