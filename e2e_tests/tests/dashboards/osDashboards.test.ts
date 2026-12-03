@@ -297,7 +297,7 @@ pmmTest.describe('Node Summary with a stopped PXC node', () => {
   });
 
   pmmTest(
-    'PMM-T2903 - Services panels list every service with health @matrix-dashboards',
+    'PMM-T2903 - Services panels list every service with health @os-dashboards',
     async ({ api, cliHelper, dashboard, dockerHelper, page, urlHelper }) => {
       const { nodeSummary } = dashboard.os;
       const { panelName: servicesPanel, statusColors } = nodeSummary.services;
@@ -427,7 +427,7 @@ pmmTest.describe('Node Summary disk panels under load', () => {
   });
 
   pmmTest(
-    'PMM-T2904 - Disk panels match the host @matrix-dashboards',
+    'PMM-T2904 - Disk panels match the host @os-dashboards',
     async ({ api, cliHelper, dashboard, dockerHelper, page, urlHelper }) => {
       const { nodeSummary } = dashboard.os;
       const { panelName: operationsPanel, read, write } = nodeSummary.diskOperations;
@@ -530,7 +530,7 @@ pmmTest.describe('Node Summary with a kernel file limit', () => {
   });
 
   pmmTest(
-    'PMM-T2905 - File descriptors with no limit @matrix-dashboards',
+    'PMM-T2905 - File descriptors with no limit @os-dashboards',
     async ({ api, cliHelper, dashboard, page, urlHelper }) => {
       const { fileDescriptors, url } = dashboard.os.nodeSummary;
       const nodeName = await api.haApi.getPmmServerNodeName();
@@ -579,7 +579,7 @@ pmmTest.describe('Node Summary with a kernel file limit', () => {
 });
 
 pmmTest(
-  'PMM-T2906 - All panels show data, new Disk panels included @matrix-dashboards',
+  'PMM-T2906 - All panels show data, new Disk panels included @os-dashboards',
   async ({ api, dashboard, page, urlHelper }) => {
     const { nodeSummary } = dashboard.os;
 
@@ -616,7 +616,7 @@ pmmTest.describe('Node Summary after re-registering a node', () => {
   });
 
   pmmTest(
-    'PMM-T2902 - System Summary after re-registering a node @matrix-dashboards',
+    'PMM-T2902 - System Summary after re-registering a node @os-dashboards',
     async ({ api, cliHelper, dashboard, dockerHelper, nodesPage, page, urlHelper }) => {
       const { nodeSummary } = dashboard.os;
       const summaryUrl = () =>
