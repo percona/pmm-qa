@@ -39,10 +39,6 @@ on:
 
   workflow_call:
     inputs:
-      launchable_confidence:
-        description: 'Ignored. Launchable is gone; kept until Percona-Lab/pmm-submodules stops sending it.'
-        required: false
-        type: string
       pmm_qa_branch:
         required: false
         type: string
@@ -62,10 +58,6 @@ on:
         type: string
         required: false
         default: amd64
-    secrets:
-      LAUNCHABLE_TOKEN:
-        description: 'Ignored, as launchable_confidence.'
-        required: false
 jobs:
   backup_management_mongo:
     name: Backup Management MongoDB UI tests

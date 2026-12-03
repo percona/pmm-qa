@@ -130,12 +130,7 @@ jobs:
         id: select_tests
         working-directory: pmm-qa/cli
         run: |
-          # A pmm-qa branch cut before the rename still has launchable-prepare.js, which writes test_list.txt.
-          if [[ -f select-tests.js ]]; then
-            node select-tests.js "${{ env.TAGS_FOR_TESTS }}"
-          else
-            node launchable-prepare.js "${{ env.TAGS_FOR_TESTS }}" && mv test_list.txt test-files.txt
-          fi
+          node select-tests.js "${{ env.TAGS_FOR_TESTS }}"
           if [ -s test-files.txt ]; then
             echo "has_tests=true" >> "$GITHUB_OUTPUT"
           else
