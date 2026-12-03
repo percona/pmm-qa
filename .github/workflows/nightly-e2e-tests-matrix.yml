@@ -11,6 +11,10 @@ run-name: >-
 on:
   workflow_dispatch:
     inputs:
+      launchable_confidence:
+        description: 'Ignored. Launchable is gone; kept until the Jenkins pmm3-ui-tests-nightly-gha job stops sending it.'
+        required: false
+        type: string
       pmm_server_address:
         description: "Hostname/IP of the externally-managed PMM Server (no scheme). Example: 12.34.56.78"
         required: true
