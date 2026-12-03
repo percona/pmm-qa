@@ -210,7 +210,7 @@ pmmTest(
 );
 
 pmmTest.describe('Disk I/O panels on a node with two disks', () => {
-  pmmTest.describe.configure({ mode: 'serial', timeout: Timeouts.THIRTY_MINUTES });
+  pmmTest.describe.configure({ mode: 'serial', retries: 0, timeout: Timeouts.THIRTY_MINUTES });
 
   const disks = { a: '', b: '' };
   let load: DiskLoadWindow;
@@ -478,7 +478,7 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
 });
 
 pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
-  pmmTest.describe.configure({ mode: 'serial', timeout: Timeouts.THIRTY_MINUTES });
+  pmmTest.describe.configure({ mode: 'serial', retries: 0, timeout: Timeouts.THIRTY_MINUTES });
 
   let disk: string;
   let load: DiskLoadWindow;
