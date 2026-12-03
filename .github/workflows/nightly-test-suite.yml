@@ -225,7 +225,8 @@ jobs:
       packages: read
     uses: ./.github/workflows/pmm3-package-tests-matrix.yml
     with:
-      arch: all
+      # A feature-build image is amd64 only.
+      arch: ${{ inputs.pmm_server_image && 'amd64' || 'all' }}
       pmm_server_image: ${{ needs.resolve.outputs.server_image }}
       install_repo: ${{ needs.resolve.outputs.repository }}
       pmm_version: ${{ inputs.pmm_image_tag }}
