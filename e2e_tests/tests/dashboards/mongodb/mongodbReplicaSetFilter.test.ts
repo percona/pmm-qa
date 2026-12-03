@@ -9,11 +9,18 @@ pmmTest.describe('MongoDB replica set filter and Environment', () => {
 
   pmmTest(
     "Verify the Replication Set filter on MongoDB Collections Overview lists only the selected environment's replica sets, and every one for All @pmm-pcsm-psmdb-integration",
-    async ({ dashboard, page }) => {
+    async ({ dashboard, page, urlHelper }) => {
       const { url } = dashboard.mongo.collectionsOverview;
 
       await pmmTest.step('Select Environment psmdb-dev: Replication Set lists only rs', async () => {
-        await page.goto(`${url}?from=now-15m&to=now&var-environment=psmdb-dev&var-cluster=$__all`);
+        await page.goto(
+          urlHelper.buildUrlWithParameters(url, {
+            cluster: '$__all',
+            environment: 'psmdb-dev',
+            from: 'now-15m',
+            to: 'now',
+          }),
+        );
         await dashboard.waitForDashboardToLoad();
         await expect
           .poll(() => dashboard.getVariableValues('Replication Set'), { timeout: Timeouts.ONE_MINUTE })
@@ -32,7 +39,14 @@ pmmTest.describe('MongoDB replica set filter and Environment', () => {
       });
 
       await pmmTest.step('Select Environment All: Replication Set lists every replica set', async () => {
-        await page.goto(`${url}?from=now-15m&to=now&var-environment=$__all&var-cluster=$__all`);
+        await page.goto(
+          urlHelper.buildUrlWithParameters(url, {
+            cluster: '$__all',
+            environment: '$__all',
+            from: 'now-15m',
+            to: 'now',
+          }),
+        );
         await dashboard.waitForDashboardToLoad();
         await expect
           .poll(() => dashboard.getVariableValues('Replication Set'), { timeout: Timeouts.ONE_MINUTE })
@@ -43,11 +57,18 @@ pmmTest.describe('MongoDB replica set filter and Environment', () => {
 
   pmmTest(
     "Verify the Replication Set filter on MongoDB Unused Indexes lists only the selected environment's replica sets, and every one for All @pmm-pcsm-psmdb-integration",
-    async ({ dashboard, page }) => {
+    async ({ dashboard, page, urlHelper }) => {
       const { url } = dashboard.mongo.unusedIndexes;
 
       await pmmTest.step('Select Environment psmdb-dev: Replication Set lists only rs', async () => {
-        await page.goto(`${url}?from=now-15m&to=now&var-environment=psmdb-dev&var-cluster=$__all`);
+        await page.goto(
+          urlHelper.buildUrlWithParameters(url, {
+            cluster: '$__all',
+            environment: 'psmdb-dev',
+            from: 'now-15m',
+            to: 'now',
+          }),
+        );
         await dashboard.waitForDashboardToLoad();
         await expect
           .poll(() => dashboard.getVariableValues('Replication Set'), { timeout: Timeouts.ONE_MINUTE })
@@ -67,7 +88,14 @@ pmmTest.describe('MongoDB replica set filter and Environment', () => {
       });
 
       await pmmTest.step('Select Environment All: Replication Set lists every replica set', async () => {
-        await page.goto(`${url}?from=now-15m&to=now&var-environment=$__all&var-cluster=$__all`);
+        await page.goto(
+          urlHelper.buildUrlWithParameters(url, {
+            cluster: '$__all',
+            environment: '$__all',
+            from: 'now-15m',
+            to: 'now',
+          }),
+        );
         await dashboard.waitForDashboardToLoad();
         await expect
           .poll(() => dashboard.getVariableValues('Replication Set'), { timeout: Timeouts.ONE_MINUTE })
@@ -78,11 +106,13 @@ pmmTest.describe('MongoDB replica set filter and Environment', () => {
 
   pmmTest(
     "Verify the Replica Set filter on MongoDB Oplog Details lists only the selected environment's replica sets, and every one for All @pmm-pcsm-psmdb-integration",
-    async ({ dashboard, page }) => {
+    async ({ dashboard, page, urlHelper }) => {
       const { url } = dashboard.mongo.oplogDetails;
 
       await pmmTest.step('Select Environment psmdb-dev: Replica Set lists only rs', async () => {
-        await page.goto(`${url}?from=now-15m&to=now&var-environment=psmdb-dev`);
+        await page.goto(
+          urlHelper.buildUrlWithParameters(url, { environment: 'psmdb-dev', from: 'now-15m', to: 'now' }),
+        );
         await dashboard.waitForDashboardToLoad();
         await expect
           .poll(() => dashboard.getVariableValues('Replica Set'), { timeout: Timeouts.ONE_MINUTE })
@@ -102,7 +132,12 @@ pmmTest.describe('MongoDB replica set filter and Environment', () => {
 
       await pmmTest.step('Select Environment All: Replica Set lists every replica set', async () => {
         await page.goto(
-          `${url}?from=now-15m&to=now&var-environment=$__all&var-cluster=replicaset&var-cluster=rs-tgt`,
+          urlHelper.buildUrlWithParameters(url, {
+            cluster: ['replicaset', 'rs-tgt'],
+            environment: '$__all',
+            from: 'now-15m',
+            to: 'now',
+          }),
         );
         await dashboard.waitForDashboardToLoad();
         await expect
