@@ -1,0 +1,31 @@
+# PMM release status (GitHub Pages)
+
+One page per PMM release: every step of the release checklist and its state, so anyone can see what is done, what
+failed and where, and what is still missing, and finish a step by hand if the automation stops.
+
+- `index.html` — the page. `?v=X.Y.Z` picks a release; without it, the newest one.
+- `data/index.json` — array of every report, oldest version first. **The only file the page reads**; rebuilt from
+  `reports/` on each publish.
+- `reports/<version>.json` — one report per release, rewritten on every run of the release-orchestrator agent.
+
+Reports are published by pmm-ai `plugins/pmm-release/scripts/release-status.sh <report.json>`, which clones this
+branch, writes the report, rebuilds `data/index.json`, and pushes. The commit message carries the counts
+(`release 3.12.0: 8 done, 1 failed, ...`), so `git log -- releases/reports/<version>.json` is the step history.
+Do not edit `data/index.json` by hand.
+
+## Report schema (`reports/<version>.json`)
+
+```json
+{
+  "version": "3.12.0",
+  "thread": "<release thread url>",
+  "updated": "2026-12-09T12:10:00Z",
+  "steps": [
+    { "n": "14", "phase": "RC", "name": "RC cut", "owner": "Talha",
+      "state": "done", "at": "2026-12-09T11:40:00Z", "link": "<build url>", "note": "" }
+  ]
+}
+```
+
+`n` is the release checklist item. `state` is one of `done`, `failed`, `running`, `waiting` (due, waits for a
+person), `pending` (not due yet) or `skipped`. A `failed` or `waiting` step says what and who in `note`.
