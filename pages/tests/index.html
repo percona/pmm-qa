@@ -198,8 +198,11 @@ const areaOf = t => t.annotations.area || (t.tags || [])[0] || '';
 const storyOf = t => t.annotations.story || t.annotations.jira || t.annotations.issue || '';
 const bareTitle = t => t.title.split(' › ').pop();
 // The same keys the quarantine fixture matches: id annotation, PMM-T keys, title, and `<file> › <title>`.
-const keysFor = t => [t.annotations.id, ...(t.title.match(/PMM-T\d+/g) || []), bareTitle(t), `${t.file} › ${bareTitle(t)}`].filter(Boolean);
-const quarantineOf = t => quarantine.find(e => keysFor(t).includes(e.test));
+const keysFor = t => [t.annotations.id, ...(bareTitle(t).match(/PMM-T\d+/g) || []), bareTitle(t), `${t.file} › ${bareTitle(t)}`].filter(Boolean);
+const quarantineOf = t => {
+  const mine = quarantine.filter(e => keysFor(t).includes(e.test));
+  return mine.find(e => e.until >= today) || mine[0];
+};
 const activeQ = e => e && e.until >= today;
 const lastRun = () => data.runs.length - 1;
 
