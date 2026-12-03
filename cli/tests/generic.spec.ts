@@ -27,14 +27,14 @@ test.describe('PMM Client "Generic" CLI tests', { tag: '@generic' }, () => {
       throw new Error(`Installed client reports ${PMM_VERSION}, expected the ${requestedBuild} build from ${artifact}`);
     }
   } else if (/pmm3-rc/.test(PMM_VERSION)) {
-    // RC clients trail v3 VERSION once an RC branches; an RC client and server come from one
+    // RC clients trail the pmm-submodules main VERSION once an RC branches; an RC client and server come from one
     // build, so the server is still a valid reference for them.
     PMM_VERSION = JSON.parse(cli.execute('sudo pmm-admin status --json').stdout).pmm_agent_status?.server_version;
     if (!PMM_VERSION) throw new Error('Could not read server version from "pmm-admin status --json"');
   } else if (/latest-tarball|3-dev-latest/.test(PMM_VERSION)) {
     // TODO: refactor to use docker hub API to remove file-update dependency
     // See: https://github.com/Percona-QA/package-testing/blob/master/playbooks/pmm2-client_integration_upgrade_custom_path.yml#L41
-    PMM_VERSION = cli.execute('curl -s https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/v3/VERSION')
+    PMM_VERSION = cli.execute('curl -s https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/HEAD/VERSION')
       .stdout.trim();
   }
 
