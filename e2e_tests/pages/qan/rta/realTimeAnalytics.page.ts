@@ -1,20 +1,47 @@
+import { readFile } from 'node:fs/promises';
 import pmmTest from '@fixtures/pmmTest';
 import BasePage from '@pages/base.page';
 import { expect, type Request } from '@playwright/test';
 import apiEndpoints from '@helpers/apiEndpoints';
+import { parseCsv } from '@helpers/csv.helper';
 import { Timeouts } from '@helpers/timeouts';
 
 const realTimeTableTestId = 'realtime-overview-table';
 const sessionsTableTestId = 'rta-sessions';
 
+type RtaTechnology = 'MongoDB' | 'MySQL' | 'PostgreSQL';
+
 export default class RealTimeAnalyticsPage extends BasePage {
   readonly url = 'pmm-ui/rta/overview';
   readonly durationFilterParameter = 'overview.f.queryExecutionDurationMs';
   readonly expectedTexts = {
+    blockedBy: (connectionId: number) => `Blocked by ${connectionId}`,
+    blockedOnly: (count: number) => `Blocked only (${count})`,
+    cannotLogIn: (role: string) =>
+      `Cannot connect to PostgreSQL: pq: role "${role}" is not permitted to log in (28000)`,
     consumerRemedy: (consumer: string) =>
       `UPDATE performance_schema.setup_consumers SET ENABLED='YES' WHERE NAME='${consumer}'`,
+    // A spreadsheet would read a leading minus as a formula.
+    csvQueryId: (queryId: string) => (queryId.startsWith('-') ? `'${queryId}` : queryId),
+    idleInTransactionFor: /^idle in transaction (\d+[hms] ?)+$/,
+    noBlockerStatement: 'The server did not report a statement for this connection.',
+    oldPmmAgent: (serviceName: string, serviceId: string, version: string) =>
+      `Service ${serviceName} (id ${serviceId}) has pmm-agent with version ${version} not supporting Real-Time Analytics; pmm-agent 3.12.0 or later is required.`,
     performanceSchemaDisabled:
       'Real-Time Analytics is not supported for this instance: performance_schema is disabled; it is required for Real-Time Analytics',
+    pmmServerDatabase: (serviceId: string) =>
+      `Real-Time Analytics is not available for PMM Server's own database (service ${serviceId})`,
+    postgresqlExportFileName: /^postgresql_rta_export_\d{8}_\d{6}\.csv$/,
+    postgresqlTruncatedTooltip:
+      'PostgreSQL keeps only the first 1024 bytes of a query by default, so this text is incomplete. To see more, raise track_activity_query_size and restart PostgreSQL.',
+    queuedAhead: '1 more transaction ahead',
+    readAllStatsMissing:
+      "The monitoring user is not a member of pg_read_all_stats, so other users' sessions are not shown. Grant it pg_monitor or pg_read_all_stats.",
+    releasedByAdvisoryUnlock: (connectionId: number) =>
+      `Connection ${connectionId} is idle outside any transaction, so it holds a session-level lock, such as an advisory lock from pg_advisory_lock(). Committing or rolling back doesn't release it. Calling pg_advisory_unlock() in that session, or ending the session, releases this statement.`,
+    releasedByCommitOrRollback: (connectionId: number) =>
+      `Committing or rolling back the transaction of connection ${connectionId} releases this statement.`,
+    runningFor: /^Running for \d+ min$/,
     sessionError: (serviceName: string, reason: string) =>
       `Real-Time Analytics could not start for ${serviceName}: ${reason}`,
     sessionWarningsIntro: 'The session is running, but some details cannot be collected from this instance:',
@@ -32,6 +59,15 @@ export default class RealTimeAnalyticsPage extends BasePage {
     hideBeginCommit: this.page.getByTestId('overview-table-hide-commit-toggle'),
   };
   builders = {
+    // A fact is the innermost box that holds its title.
+    blockedByFact: (title: 'Blocker state' | 'Blocker user') =>
+      this.elements.blockedByPanel
+        .locator('div')
+        .filter({ has: this.page.getByText(title, { exact: true }), hasNot: this.page.locator('div') })
+        .locator('p'),
+    blockedByPanelText: (text: string) => this.elements.blockedByPanel.getByText(text, { exact: true }),
+    blockedChipForOperation: (operationId: number, queryText: string) =>
+      this.builders.rowByOperation(operationId, queryText).getByTestId('blocked-chip'),
     blockedChipForQuery: (queryText: string) =>
       this.builders.rowByQueryText(queryText).getByTestId('blocked-chip'),
     blockedUnknownChipForQuery: (queryText: string) =>
@@ -44,6 +80,8 @@ export default class RealTimeAnalyticsPage extends BasePage {
       this.elements.detailsPane.locator('[data-testid="query-text"], code.language-mongodb', {
         hasText: queryText,
       }),
+    elapsedTimeForOperation: (operationId: number, queryText: string) =>
+      this.builders.rowByOperation(operationId, queryText).getByTestId(/-elapsed-time-cell$/),
     elapsedTimeForQueryByText: (queryText: string) =>
       this.builders.rowByQueryText(queryText).getByTestId(/-elapsed-time-cell$/),
     elapsedTimeForRow: (rowIndex: string) =>
@@ -57,12 +95,17 @@ export default class RealTimeAnalyticsPage extends BasePage {
     hostForQueryByText: (queryText: string) =>
       this.builders.rowByQueryText(queryText).getByTestId(/-host-cell$/),
     hostForRow: (rowIndex: string) => this.builders.rowByIndex(rowIndex).getByTestId(/-host-cell$/),
+    idleInTransactionChip: (operationId: number, queryText: string) =>
+      this.builders.rowByOperation(operationId, queryText).getByTestId(/-idle-in-transaction-chip$/),
     operationIdForRow: (rowIndex: string) =>
       this.builders.rowByIndex(rowIndex).getByTestId(/-operation-id-cell$/),
     queryByRowIndex: (rowIndex: string) =>
       this.builders.rowByIndex(rowIndex).getByTestId(/-query-text-cell$/),
     rowByIndex: (rowIndex: string) =>
       this.page.getByTestId(realTimeTableTestId).locator(`//tbody//tr[position()=${rowIndex}]`),
+    // A PostgreSQL statement's operation ID is its backend pid, which the session's next statement keeps.
+    rowByOperation: (operationId: number, queryText: string) =>
+      this.elements.realTimeTable.getByTestId(`query-${operationId}-row`).filter({ hasText: queryText }),
     rowByQueryText: (queryText: string) =>
       this.page.getByTestId(realTimeTableTestId).locator(`tr`, { hasText: queryText }),
     rowByQueryTextAndHost: (queryText: string, host: string) =>
@@ -71,11 +114,10 @@ export default class RealTimeAnalyticsPage extends BasePage {
       }),
     rowsPerPageOption: (pageSize: string) => this.page.getByRole('option', { exact: true, name: pageSize }),
     serviceOption: (serviceId: string) => this.page.getByTestId(`service-option-${serviceId}`),
-    serviceOptionInGroup: (technology: 'MongoDB' | 'MySQL', serviceId: string) =>
-      this.page
-        .getByRole('listbox')
-        .locator(':scope > li', { has: this.page.getByText(technology, { exact: true }) })
-        .getByTestId(`service-option-${serviceId}`),
+    serviceOptionInGroup: (technology: RtaTechnology, serviceId: string) =>
+      this.builders.technologyGroup(technology).getByTestId(`service-option-${serviceId}`),
+    serviceOptionsInGroup: (technology: RtaTechnology) =>
+      this.builders.technologyGroup(technology).getByRole('option'),
     // Material React Table names the button "Expand" whether the row is expanded or not.
     sessionExpandButton: (sessionName: string) =>
       this.builders.sessionRow(sessionName).getByRole('button', { exact: true, name: 'Expand' }),
@@ -95,6 +137,10 @@ export default class RealTimeAnalyticsPage extends BasePage {
       this.builders.sessionRow(sessionName).getByTestId('open-stop-modal'),
     technologyForSession: (sessionName: string) =>
       this.builders.sessionRow(sessionName).getByTestId('technology'),
+    technologyGroup: (technology: RtaTechnology) =>
+      this.page
+        .getByRole('listbox')
+        .locator(':scope > li', { has: this.page.getByText(technology, { exact: true }) }),
     technologyGroupHeader: (technology: string) =>
       this.page.getByRole('listbox').locator('.MuiAutocomplete-groupLabel', { hasText: technology }),
     truncatedChipForQuery: (queryText: string) =>
@@ -105,6 +151,7 @@ export default class RealTimeAnalyticsPage extends BasePage {
     allSessions: this.page.getByTestId('overview-table-all-sessions-button'),
     closeDetailsPane: this.page.getByTestId('details-pane-close-button'),
     confirmStopSession: this.page.getByTestId('stop-session-modal-stop'),
+    detailsDetailsTab: this.page.getByTestId('details-pane-details-tab'),
     detailsNextQuery: this.page.getByTestId('details-pane-next-button'),
     detailsPreviousQuery: this.page.getByTestId('details-pane-prev-button'),
     detailsRawDataTab: this.page.getByTestId('details-pane-raw-data-tab'),
@@ -126,22 +173,28 @@ export default class RealTimeAnalyticsPage extends BasePage {
     blockedByPanel: this.page.getByTestId('blocked-by-panel'),
     blockedWaitDuration: this.page.getByTestId('blocked-wait-duration'),
     blockerQuery: this.page.getByTestId('blocker-query'),
+    blockerQueryUnavailable: this.page.getByTestId('blocker-query-unavailable'),
     columnPinButtons: this.page.getByRole('button', { name: /^(Pin to (left|right)|Unpin)$/ }),
     columnsMenu: this.page.getByRole('menu'),
     databaseColumnHeader: this.page.getByTestId(realTimeTableTestId).getByText('Database', { exact: true }),
+    detailsClientAppName: this.page.getByTestId('client-app-name-value'),
     detailsCommand: this.page.getByTestId('command-value'),
     detailsFullScan: this.page.getByTestId('full-scan-value'),
     detailsLockTime: this.page.getByTestId('lock-time-value'),
     detailsOperationId: this.page.getByTestId('operation-id-value'),
+    detailsOperationStartTime: this.page.getByTestId('operation-start-time-value'),
     detailsPane: this.page.getByTestId('query-details-pane'),
     detailsProgramName: this.page.getByTestId('program-name-value'),
+    detailsQueryId: this.page.getByTestId('query-id-value'),
     detailsQueryText: this.page.getByTestId('query-details-pane').getByTestId('query-text'),
     detailsRawData: this.page.getByTestId('query-raw-data'),
     detailsRowsExamined: this.page.getByTestId('rows-examined-value'),
     detailsRowsSent: this.page.getByTestId('rows-sent-value'),
     detailsState: this.page.getByTestId('state-value'),
+    detailsTransactionStartTime: this.page.getByTestId('transaction-start-time-value'),
     detailsTruncatedChip: this.page.getByTestId('query-text-truncated'),
     detailsUsername: this.page.getByTestId('username-value'),
+    detailsWaitEvent: this.page.getByTestId('wait-event-value'),
     durationCells: this.page.getByTestId(realTimeTableTestId).getByTestId(/-elapsed-time-cell$/),
     elapsedTimeColumnHeader: this.page
       .getByTestId(realTimeTableTestId)
@@ -158,6 +211,8 @@ export default class RealTimeAnalyticsPage extends BasePage {
       .getByText('Query text', { exact: true }),
     realTimeTable: this.page.getByTestId(realTimeTableTestId),
     realTimeTableRow: this.page.getByTestId(realTimeTableTestId).locator('tbody tr'),
+    // The "+N" after the first selected service, whose tooltip names them all.
+    selectedServicesCount: this.page.getByTestId('realtime-service-input').getByText(/^\+\d+$/),
     selectedSessionRows: this.page.locator('tbody input[aria-label="Toggle select row"]:checked'),
     servicesListbox: this.page.getByRole('listbox'),
     sessionRows: this.page.locator('tbody > tr'),
@@ -194,6 +249,20 @@ export default class RealTimeAnalyticsPage extends BasePage {
     await this.elements.queryTextColumnHeader.click();
   };
 
+  // Each exported row keyed by its CSV header.
+  exportQueries = async () => {
+    const downloadPromise = this.page.waitForEvent('download');
+
+    await this.buttons.export.click();
+
+    const download = await downloadPromise;
+
+    return {
+      fileName: download.suggestedFilename(),
+      rows: parseCsv(await readFile(await download.path(), 'utf8')),
+    };
+  };
+
   filterQueriesByText = async (queryText: string) => {
     await pmmTest.step(`Filter queries by text: ${queryText}`, async () => {
       await this.builders.rowByIndex('1').waitFor({ state: 'visible' });
@@ -225,6 +294,9 @@ export default class RealTimeAnalyticsPage extends BasePage {
   getDurationFilter = () => new URL(this.page.url()).searchParams.get(this.durationFilterParameter);
 
   getDurations = async () => (await this.elements.durationCells.allTextContents()).map(Number.parseFloat);
+
+  getElapsedTimeForOperation = async (operationId: number, queryText: string) =>
+    Number.parseFloat(await this.builders.elapsedTimeForOperation(operationId, queryText).innerText());
 
   getElapsedTimeForQueryByRow = async (rowIndex: string) => {
     await this.builders.elapsedTimeForRow(rowIndex).waitFor({ state: 'visible' });

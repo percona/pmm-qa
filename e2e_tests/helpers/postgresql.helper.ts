@@ -1,13 +1,99 @@
+import { ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import CliHelper from '@helpers/cli.helper';
 import DockerHelper from '@helpers/docker.helper';
 import { Timeouts } from '@helpers/timeouts';
 import { expect } from '@playwright/test';
 
+interface PsqlLogin {
+  host?: string;
+  password?: string;
+  user?: string;
+}
+
+// A psql kept open in a container, so a transaction or a lock outlives the statement that took it.
+class PsqlSession {
+  private readonly pending: { marker: string; resolve: (printed: string) => void }[] = [];
+  private ended = false;
+  private output = '';
+  pid = 0;
+  private printedUpTo = 0;
+  private statements = 0;
+
+  constructor(
+    readonly container: string,
+    private readonly psql: ChildProcessWithoutNullStreams,
+  ) {
+    for (const stream of [psql.stdout, psql.stderr]) {
+      stream.setEncoding('utf8');
+      stream.on('data', this.read);
+    }
+
+    // Input to a psql that has ended fails with EPIPE; release() answers its statements.
+    psql.stdin.on('error', () => undefined);
+    psql.on('error', (error) => {
+      this.output += `${error}\n`;
+      this.release();
+    });
+    psql.on('close', this.release);
+  }
+
+  close = () => {
+    this.psql.stdin.end();
+    this.psql.kill();
+  };
+
+  // Resolves with what psql printed for the statement once it has run, or with the rest when psql ends first.
+  run = (sql: string) =>
+    new Promise<string>((resolve) => {
+      const marker = `rta-qa-statement-${++this.statements}`;
+
+      this.pending.push({ marker, resolve });
+
+      if (this.ended) {
+        this.release();
+      } else {
+        this.psql.stdin.write(`${sql}\n\\echo ${marker}\n`);
+      }
+    });
+
+  private read = (chunk: string) => {
+    this.output += chunk;
+
+    for (let next = this.pending.at(0); next; next = this.pending.at(0)) {
+      const end = this.output.indexOf(`${next.marker}\n`, this.printedUpTo);
+
+      if (end === -1) return;
+
+      next.resolve(this.output.slice(this.printedUpTo, end).trim());
+      this.printedUpTo = end + next.marker.length + 1;
+      this.pending.shift();
+    }
+  };
+
+  private release = () => {
+    this.ended = true;
+
+    for (const { resolve } of this.pending.splice(0)) resolve(this.output.slice(this.printedUpTo).trim());
+  };
+}
+
 export default class PostgresqlHelper {
+  private readonly sessions: PsqlSession[] = [];
+
   constructor(
     private readonly cliHelper: CliHelper,
     private readonly dockerHelper: DockerHelper,
   ) {}
+
+  // Returns the ID of the service pmm-admin in CONTAINER adds.
+  addService = (container: string, args: string) =>
+    (
+      JSON.parse(
+        this.cliHelper
+          .execute(`docker exec ${container} pmm-admin add postgresql --json ${args}`)
+          .assertSuccess().stdout,
+      ) as { service: { service_id: string } }
+    ).service.service_id;
 
   // bool_and is NULL with no matching connection, so 't' cannot come back with no agent connected.
   allConnectionsUseTls = (container: string, user: string) =>
@@ -18,11 +104,38 @@ export default class PostgresqlHelper {
       .assertSuccess()
       .stdout.trim();
 
+  // A psql waiting for a lock reads no more input, so its backend is ended first.
+  closeSessions = () => {
+    const sessions = this.sessions.splice(0);
+
+    try {
+      for (const { container, pid } of sessions) {
+        this.query(container, `SELECT pg_terminate_backend(${pid});`);
+      }
+    } finally {
+      for (const session of sessions) session.close();
+    }
+  };
+
   createDatabaseIfMissing = (container: string, name: string) => {
     if (this.query(container, `SELECT count(*) FROM pg_database WHERE datname = '${name}';`) === '0') {
       this.query(container, `CREATE DATABASE ${name};`);
     }
   };
+
+  // The pg_stat_activity rows of the queries that contain LABEL, with start times in UTC to the second.
+  getActivity = (container: string, label: string) =>
+    this.queryRows<{
+      backend_type: string;
+      leader_pid: null | number;
+      pid: number;
+      query_id: null | string;
+      query_start: string;
+      xact_start: string;
+    }>(
+      container,
+      `SELECT pid, leader_pid, backend_type, query_id::text AS query_id, to_char(query_start AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS query_start, to_char(xact_start AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS xact_start FROM pg_stat_activity WHERE query LIKE '%${label}%' AND pid <> pg_backend_pid()`,
+    );
 
   getSetting = (container: string, name: string) =>
     this.queryRows<{ reset_val: string; setting: string }>(
@@ -36,6 +149,36 @@ export default class PostgresqlHelper {
         `docker exec -i ${container} psql -U postgres${database ? ` -d ${database}` : ''} -v ON_ERROR_STOP=1 < ${file}`,
       )
       .assertSuccess();
+
+  // As USER on the postgres database, over TCP to HOST when one is given.
+  openSession = async (container: string, { host, password, user = 'postgres' }: PsqlLogin = {}) => {
+    const session = new PsqlSession(
+      container,
+      spawn('docker', [
+        'exec',
+        '-i',
+        ...(password ? ['-e', `PGPASSWORD=${password}`] : []),
+        container,
+        'sh',
+        '-c',
+        'exec psql -X -A -t -d postgres "$@" 2>&1',
+        'psql',
+        '-U',
+        user,
+        ...(host ? ['-h', host] : []),
+      ]),
+    );
+
+    this.sessions.push(session);
+
+    const pid = await session.run('SELECT pg_backend_pid();');
+
+    session.pid = Number(pid);
+
+    if (!(session.pid > 0)) throw new Error(`psql in ${container} did not connect: ${pid}`);
+
+    return session;
+  };
 
   pgbench = (container: string, args: string) =>
     this.cliHelper.execute(`docker exec ${container} pgbench ${args}`).assertSuccess();
@@ -80,5 +223,15 @@ export default class PostgresqlHelper {
     this.cliHelper
       .execute(`${psql} -v ON_ERROR_STOP=1 -c 'DROP DATABASE postgres WITH (FORCE)'`)
       .assertSuccess();
+  };
+
+  // A statement still waiting for a lock has not returned.
+  waitForLock = async ({ container, pid }: PsqlSession) => {
+    await expect
+      .poll(() => this.query(container, `SELECT wait_event_type FROM pg_stat_activity WHERE pid = ${pid};`), {
+        message: `backend ${pid} in ${container} waits for a lock`,
+        timeout: Timeouts.TEN_SECONDS,
+      })
+      .toBe('Lock');
   };
 }
