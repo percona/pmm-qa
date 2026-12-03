@@ -304,14 +304,11 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
         'Write merge ratio',
       );
 
-      const utilizationPercent =
-        (await dashboard.getReading(legendMean(utilization.name, utilization.series))) * 100;
-
-      expect(
-        Math.abs(utilizationPercent - iostat.maxUtilPercent),
-        `Utilization ${utilizationPercent}% vs the busiest disk's ${iostat.maxUtilPercent}%`,
-      ).toBeLessThanOrEqual(5);
-      expect(utilizationPercent, 'Utilization never goes above 100%').toBeLessThanOrEqual(100);
+      await dashboard.verifyDiskUtilization(
+        legendMean(utilization.name, utilization.series),
+        iostat.maxUtilPercent,
+        'Utilization',
+      );
       await dashboard.verifyReadingNear(
         legendMean(operations.name, operations.read),
         iostat.readOps,
@@ -372,6 +369,103 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
         dashboard.builders.panelContentByExactName(diskIo.operations.stat),
         iostat.readOps + iostat.writeOps,
         `${diskIo.operations.stat}: reads plus writes of both disks`,
+      );
+    },
+  );
+
+  pmmTest(
+    'PMM-T2947 - Verify MongoDB and PostgreSQL summary disk panels on a host with two disks @pmm-psmdb-sharding-integration',
+    async ({ api, dashboard, page, urlHelper }) => {
+      const { replSetSummary, routerSummary } = dashboard.mongo;
+      const { diskLatency, url: postgresqlUrl } = dashboard.postgresql.postgresqlInstanceSummary;
+      const iostat = combinePhysicalDisks(load.iostat);
+      const window = { from: String(load.end * 1_000), interval: '5m', to: String((load.end + 60) * 1_000) };
+      const replSetName = 'rs1';
+      const memberNodes = (await api.inventoryApi.getAllServiceDetailsByRegex(`^${replSetName}\\d+_`)).map(
+        (member) => member.node_name,
+      );
+      const mongos = await api.inventoryApi.getServiceDetailsByRegex('^mongos_');
+      const mongodbSummaries = [
+        {
+          name: 'MongoDB ReplSet Summary',
+          nodeNames: memberNodes,
+          summary: replSetSummary,
+          url: urlHelper.buildUrlWithParameters(replSetSummary.url, {
+            ...window,
+            cluster: mongos.cluster,
+            replSetName,
+          }),
+        },
+        {
+          name: 'MongoDB Router Summary',
+          nodeNames: [mongos.node_name, memberNodes[0]],
+          summary: routerSummary,
+          url: urlHelper.buildUrlWithParameters(routerSummary.url, {
+            ...window,
+            cluster: mongos.cluster,
+            nodeName: [mongos.node_name, memberNodes[0]],
+          }),
+        },
+      ];
+
+      await pmmTest.step('Verify iostat shows reads and writes on both disks', async () => {
+        expect(load.fioJobsRunning, 'fio jobs running').toBe(2);
+        expect(memberNodes, `${replSetName} members`).toHaveLength(3);
+
+        for (const disk of [disks.a, disks.b]) {
+          expect(load.iostat[disk]?.['r/s'], `${disk} reads per second`).toBeGreaterThan(0);
+          expect(load.iostat[disk]?.['w/s'], `${disk} writes per second`).toBeGreaterThan(0);
+        }
+      });
+
+      for (const { name, nodeNames, summary, url } of mongodbSummaries) {
+        const { iops, read, utilization, write } = summary.diskIo;
+        const gauges = dashboard.builders.panelContentByExactName(utilization);
+
+        await pmmTest.step(`Open ${name} at the end of the iostat window`, async () => {
+          await page.goto(url);
+          await dashboard.loadAllPanels();
+        });
+
+        await expect(gauges, `one ${utilization} gauge per node`).toHaveCount(nodeNames.length);
+
+        for (const gauge of await gauges.all()) {
+          await dashboard.verifyDiskUtilization(gauge, iostat.maxUtilPercent, `${name} ${utilization}`);
+        }
+
+        for (const nodeName of nodeNames) {
+          await dashboard.verifyReadingNear(
+            dashboard.builders.statValue(iops, read(nodeName)),
+            iostat.readOps,
+            `${name} ${iops} ${read(nodeName)}`,
+          );
+          await dashboard.verifyReadingNear(
+            dashboard.builders.statValue(iops, write(nodeName)),
+            iostat.writeOps,
+            `${name} ${iops} ${write(nodeName)}`,
+          );
+        }
+      }
+
+      await pmmTest.step('Open PostgreSQL Instance Summary at the end of the iostat window', async () => {
+        await page.goto(
+          urlHelper.buildUrlWithParameters(postgresqlUrl, {
+            ...window,
+            serviceName: 'pmm-server-postgresql',
+          }),
+        );
+        await dashboard.loadAllPanels();
+      });
+
+      await dashboard.verifyReadingNear(
+        dashboard.builders.legendValue(diskLatency.name, diskLatency.read, 'Max'),
+        iostat.readLatency,
+        `${diskLatency.name} ${diskLatency.read}`,
+      );
+      await dashboard.verifyReadingNear(
+        dashboard.builders.legendValue(diskLatency.name, diskLatency.write, 'Max'),
+        iostat.writeLatency,
+        `${diskLatency.name} ${diskLatency.write}`,
       );
     },
   );

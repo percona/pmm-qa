@@ -128,6 +128,9 @@ export default class Dashboards extends BasePage {
         .getByTestId('data-testid template variable')
         .filter({ hasText: dropDownName })
         .locator('[class*="multi-value-container"], [class*="singleValue"]'),
+    // A stat panel with several series prints each title with its value in the next sibling, as plain divs.
+    statValue: (panelName: string, title: string) =>
+      this.builders.panelContentByExactName(panelName).locator(`div:text-is("${title}") + div`),
     tableCell: (panelName: string, rowIndex: number, columnIndex: number) =>
       this.builders
         .tableRows(panelName)
@@ -577,6 +580,17 @@ export default class Dashboards extends BasePage {
     }
 
     expect.soft(missingMetrics, `Metrics without data are: ${missingMetrics}`).toHaveLength(0);
+  };
+
+  // Disk IO Utilization is the busiest disk's %util, so it never goes above 100%.
+  verifyDiskUtilization = async (reading: Locator, busiestDiskPercent: number, description: string) => {
+    const percent = (await this.getReading(reading)) * 100;
+
+    expect(percent, `${description} never goes above 100%`).toBeLessThanOrEqual(100);
+    expect(
+      Math.abs(percent - busiestDiskPercent),
+      `${description}: ${percent}% vs the busiest disk's ${busiestDiskPercent}%`,
+    ).toBeLessThanOrEqual(5);
   };
 
   verifyLegendCalcIsSum = async (
