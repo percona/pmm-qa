@@ -10,6 +10,7 @@ import {
   ServiceType,
 } from '@interfaces/inventory';
 import apiEndpoints from '@helpers/apiEndpoints';
+import { Timeouts } from '@helpers/timeouts';
 
 export default class InventoryApi {
   constructor(private request: APIRequestContext) {}
@@ -23,6 +24,15 @@ export default class InventoryApi {
     expect(response.status(), await response.text()).toEqual(200);
 
     return ((await response.json()) as { generic: { node_id: string } }).generic.node_id;
+  };
+
+  changeAgent = async (agentId: string, change: object) => {
+    const response = await this.request.put(`${apiEndpoints.inventory.agents}/${agentId}`, {
+      data: change,
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status(), await response.text()).toEqual(200);
   };
 
   deleteNode = async (nodeId: string, force: boolean): Promise<void> => {
@@ -70,6 +80,18 @@ export default class InventoryApi {
     if (!service || service.length === 0) throw new Error(`Service matching regex: ${regex} is not present`);
 
     return service;
+  };
+
+  getAllServicesByReplicationSet = async (cluster: string, replicationSet: string): Promise<GetService[]> => {
+    const services = (await this.getServices()).services.filter(
+      (service: GetService) => service.cluster === cluster && service.replication_set === replicationSet,
+    );
+
+    if (services.length === 0) {
+      throw new Error(`No service of cluster ${cluster} in replication set ${replicationSet} is present`);
+    }
+
+    return services;
   };
 
   getAllServicesDetailsByPartialName = async (partialServiceName: string): Promise<GetService[]> => {
@@ -204,6 +226,9 @@ export default class InventoryApi {
     return exporter;
   };
 
+  getServiceNamesByRegex = async (regexString: string): Promise<string[]> =>
+    (await this.getAllServiceDetailsByRegex(regexString)).map((service) => service.service_name).sort();
+
   getServices = async (): Promise<GetServices> => {
     const authToken = GrafanaHelper.getToken();
     const services = await this.request.get(apiEndpoints.management.services, {
@@ -237,6 +262,9 @@ export default class InventoryApi {
 
     return service;
   };
+
+  isExporterRunning = async (serviceId: string, exporterType: string) =>
+    (await this.getServiceExporter(serviceId, exporterType)).status === AgentStatus.running;
 
   removeNodesByName = async (names: string[]): Promise<void> => {
     for (const { node_id } of (await this.getAllNodes()).filter(({ node_name }) =>
@@ -278,5 +306,15 @@ export default class InventoryApi {
     for (const agent of agents) {
       expect.soft(agent.status, `Wrong status for agent: ${agent.agent_type}`).toEqual(expectedStatus);
     }
+  };
+
+  waitForExporterRunning = async (serviceId: string, exporterType: string) => {
+    await expect
+      .poll(() => this.isExporterRunning(serviceId, exporterType), {
+        intervals: [Timeouts.FIVE_SECONDS],
+        message: `${exporterType} of service ${serviceId} must be running`,
+        timeout: Timeouts.FIVE_MINUTES,
+      })
+      .toBe(true);
   };
 }

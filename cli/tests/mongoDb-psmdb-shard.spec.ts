@@ -189,18 +189,27 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics in a sharded cluster',
     test.setTimeout(20 * 60_000);
     await pbm.expectAgentsOk(pbmHost);
     const backup = await pbm.takeBackup(pbmHost);
-    const seen = new Map<string, Set<number | undefined>>(views.map((view) => [view.name, new Set()]));
-    const name = await pbm.startOperation(pbmHost, `restore ${backup}`);
-    const finished = async () => (await pbm.describeRestore(pbmHost, name).catch(() => undefined))?.status === 'done';
+    const seen = new Map<string, number[]>();
+    const cleanupErrors: string[] = [];
+    let name = '';
 
-    for (let attempt = 0; attempt < 300 && !(await finished()); attempt++) {
+    // Once PBM restores the users and roles, a few seconds in, the exporters of the members fail every scrape until they are
+    // restarted (PMM-15914), so each view is sampled in the background from before the restore starts.
+    try {
       for (const view of views) {
-        seen.get(view.name)?.add(await pbm.scrapePbm(view.container).then((series) => pbm.seriesValue(series, restoreStatusMetric), () => undefined));
+        await pbm.startSampling(view.container, restoreStatusMetric);
+      }
+      name = await pbm.startOperation(pbmHost, `restore ${backup}`);
+      await pbm.expectRestoreStatus(pbmHost, name, 'done');
+    } finally {
+      for (const view of views) {
+        await pbm.stopSampling(view.container).then((values) => seen.set(view.name, values), (error) => cleanupErrors.push(`${view.name}: ${error}`));
+        await pbm.recoverExporter(view.container).catch((error) => cleanupErrors.push(`${view.name}: ${error}`));
       }
     }
+    expect(cleanupErrors, 'errors stopping the samplers and recovering the exporters').toEqual([]);
     for (const view of views) {
-      expect(seen.get(view.name)?.has(1), `${restoreStatusMetric} seen through ${view.name} while the restore ran: ${[...(seen.get(view.name) ?? [])].join(', ')}`).toBeTruthy();
-      await pbm.recoverExporter(view.container);
+      expect(seen.get(view.name), `${restoreStatusMetric} seen through ${view.name} while the restore ran`).toContain(1);
     }
 
     for (const view of views) {

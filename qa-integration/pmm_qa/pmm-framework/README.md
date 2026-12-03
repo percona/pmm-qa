@@ -2,7 +2,7 @@
 
 `pmm-framework` provisions databases on prebaked Docker images, installs PMM
 Client in them and registers them with a PMM Server, so CI jobs and local runs
-get the containers and services the CLI, E2E and CodeceptJS tests expect.
+get the containers and services the CLI and E2E tests expect.
 
 > **Changing the code?** See [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -63,6 +63,15 @@ qa-integration/pmm_qa/pmm-framework/pmm-framework \
   --database valkey=8,SETUP_TYPE=sentinel
 ```
 
+Add Percona Search for MongoDB (mongot) to a PSMDB 8.3 replica set, with one
+search and one vector index on `search.movies`; `MONGOT_VERSION` picks the
+`percona/percona-search-mongodb` tag:
+
+```bash
+qa-integration/pmm_qa/pmm-framework/pmm-framework \
+  --database psmdb=8.3,MONGOT=true
+```
+
 Run independent setups concurrently:
 
 ```bash
@@ -102,7 +111,7 @@ NAME[=VERSION][,OPTION=VALUE...]
 
 Names and option keys are case-insensitive. Supported setup keys are:
 
-- `PS`, `MYSQL`, `SSL_MYSQL`, `PXC`
+- `PS`, `MYSQL`, `MARIADB`, `SSL_MYSQL`, `PXC`
 - `PGSQL`, `PDPGSQL`, `SSL_PDPGSQL`
 - `PSMDB`, `SSL_PSMDB`, `PCSM`
 - `HAPROXY`, `EXTERNAL`, `VALKEY`
@@ -175,6 +184,13 @@ qa-integration/pmm_qa/pmm-framework/pmm-framework \
 ```
 
 A version or option not registered in `lib/config.sh` is refused, so a typo cannot quietly run a different setup.
+
+On the PSMDB sharded cluster, `HOT_SHARD=rs1` (or `rs2`) adds a write-only
+load that only that shard takes, and `SCAN_SHARD=rs1` (or `rs2`) a load of
+queries on an unindexed field, each examining 20,000 documents to return one.
+Both run on top of the cluster-wide workload, for the per-shard panels of
+MongoDB Sharded Cluster Summary:
+`--database psmdb,SETUP_TYPE=sharding,HOT_SHARD=rs1,SCAN_SHARD=rs2`.
 
 Configuration precedence is:
 

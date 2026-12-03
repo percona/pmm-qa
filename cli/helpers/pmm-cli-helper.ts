@@ -80,6 +80,30 @@ export async function countAgentRunningReports(containerName: string, agentId: s
 }
 
 /**
+ * Number of lines in pmm-agent's log, to read only what a test logs after this point
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   logFile         pmm-agent's log file in the container
+ */
+export async function countLogLines(containerName: string, logFile = '/var/log/pmm-agent.log'): Promise<number> {
+  const output = await exec(`docker exec ${containerName} sh -c 'wc -l < ${logFile}'`);
+
+  return Number(output.stdout.trim()) || 0;
+}
+
+/**
+ * Error lines vmagent logged after the given line of pmm-agent's log. Only vmagent's own output: with --client-debug
+ * pmm-agent also logs every SetState, which mentions vmagent.
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   fromLine        lines already in the log before the test's action, from {@link countLogLines}
+ * @param   logFile         pmm-agent's log file in the container
+ */
+export async function vmAgentErrorsSince(containerName: string, fromLine: number, logFile = '/var/log/pmm-agent.log'): Promise<ExecReturn> {
+  return exec(`docker exec ${containerName} sh -c 'tail -n +${fromLine + 1} ${logFile} | grep type=vm_agent | grep -F "\\terror\\t" || true'`);
+}
+
+/**
  * Restart a container and bring its pmm-agent back. Where pmm-framework installed a pmm-agent systemd unit, a second
  * hand-started pmm-agent can leave its config empty, so pmm-agent is started here only in a container without the unit.
  *

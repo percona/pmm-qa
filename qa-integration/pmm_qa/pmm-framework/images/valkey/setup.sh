@@ -55,7 +55,9 @@ valkey_run() {
   printf '#!/bin/bash\ncd /data\nexec %s\n' "$(printf '%q ' "$@")" |
     docker exec -i "$name" sh -c 'cat >/usr/local/bin/valkey-run && chmod +x /usr/local/bin/valkey-run' ||
     die "Writing the valkey command of $name failed."
-  must docker exec "$name" sh -ceu "printf '%s\n' '[Service]' 'ExecStart=/usr/local/bin/valkey-run' 'Restart=always' \
+  # The container's systemd may not have opened its bus yet: systemctl then says "Failed to connect to bus".
+  retry_on 'failed to connect to bus' 30 "the valkey unit of $name" docker exec "$name" sh -ceu \
+    "printf '%s\n' '[Service]' 'ExecStart=/usr/local/bin/valkey-run' 'Restart=always' \
       '[Install]' 'WantedBy=multi-user.target' >/etc/systemd/system/valkey.service
     systemctl enable -q --now valkey"
   local -a auth=(-a "$VALKEY_PASSWORD" --no-auth-warning)
