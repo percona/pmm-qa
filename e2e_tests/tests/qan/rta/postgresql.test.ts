@@ -339,6 +339,7 @@ pmmTest(
       await rta.buttons.resumeRealTimeAnalytics.click();
       await rta.toggles.blockedOnly.click();
 
+      await expect(rta.toggles.blockedOnlySwitch).toBeChecked({ checked: false });
       expect(await a.run('ROLLBACK;')).toBe('ROLLBACK');
       expect(await Promise.all(rowUpdates)).toEqual(['UPDATE 1', 'UPDATE 1']);
     });
