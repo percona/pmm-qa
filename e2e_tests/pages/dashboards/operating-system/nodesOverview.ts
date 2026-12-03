@@ -95,10 +95,4 @@ export default class NodesOverviewDashboard implements DashboardInterface {
   ];
   name = 'Nodes Overview';
   noDataMetrics: string[] = ['DB Instances', 'Min DB Uptime', 'Top Disk Latency', 'Top 5 Disk Latency'];
-
-  // Load on an LVM volume and a software RAID 0 array, as PMM-T2946 gives it.
-  lvmAndRaidLoad = (lv: string, md: string) => ({
-    lv: `--filename=${lv} --direct=1 --rw=randrw --bs=16k --iodepth=8`,
-    md: `--filename=${md} --direct=1 --rw=randrw --bs=64k --iodepth=8`,
-  });
 }

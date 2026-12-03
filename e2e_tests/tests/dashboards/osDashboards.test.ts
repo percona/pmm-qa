@@ -214,12 +214,9 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
   let load: DiskLoadWindow;
   let nodeName: string;
 
-  pmmTest.beforeAll(async ({ api, dashboard, diskLoadHelper }) => {
+  pmmTest.beforeAll(async ({ api, diskLoadHelper }) => {
     const { twoDisksA, twoDisksB } = diskLoadHelper.workDirs;
-    const { jobs, prepare } = dashboard.os.diskDetails.twoDiskLoad(
-      `${twoDisksA}/a.dat`,
-      `${twoDisksB}/b.dat`,
-    );
+    const { jobs, prepare } = diskLoadHelper.twoDiskLoad(`${twoDisksA}/a.dat`, `${twoDisksB}/b.dat`);
 
     nodeName = await api.haApi.getPmmServerNodeName();
     diskLoadHelper.installTools();
@@ -386,7 +383,7 @@ pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
   let nodeName: string;
   let stacked: { members: string[]; name: string }[];
 
-  pmmTest.beforeAll(async ({ api, dashboard, diskLoadHelper }) => {
+  pmmTest.beforeAll(async ({ api, diskLoadHelper }) => {
     const { lvmAndRaid } = diskLoadHelper.workDirs;
 
     nodeName = await api.haApi.getPmmServerNodeName();
@@ -396,7 +393,7 @@ pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
 
     disk = diskLoadHelper.diskOf(lvmAndRaid);
     stacked = [diskLoadHelper.kernelNames(lv), diskLoadHelper.kernelNames(md)];
-    diskLoadHelper.startAlignedLoad(lvmAndRaid, dashboard.os.nodesOverview.lvmAndRaidLoad(lv, md));
+    diskLoadHelper.startAlignedLoad(lvmAndRaid, diskLoadHelper.lvmAndRaidLoad(lv, md));
     await expect
       .poll(() => diskLoadHelper.isLoadFinished(lvmAndRaid), {
         intervals: [Timeouts.THIRTY_SECONDS],

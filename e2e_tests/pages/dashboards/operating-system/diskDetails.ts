@@ -28,16 +28,4 @@ export default class DiskDetailsDashboard implements DashboardInterface {
   };
   name = 'Disk Details';
   noDataMetrics: string[] = [];
-
-  // Different read and write load on each disk, as PMM-T2944 and PMM-T2945 give it.
-  twoDiskLoad = (fileA: string, fileB: string) => ({
-    jobs: {
-      a: `--filename=${fileA} --size=2G --direct=1 --rw=randrw --bs=4k --iodepth=4 --rate_iops=300`,
-      b: `--filename=${fileB} --size=2G --direct=1 --rw=rw --bs=128k --iodepth=16`,
-    },
-    prepare: [fileA, fileB].map(
-      (file, i) =>
-        `fio --name=pmm-io-prepare-${i} --filename=${file} --size=2G --rw=write --bs=1M --direct=1 >/dev/null`,
-    ),
-  });
 }

@@ -132,6 +132,12 @@ export default class DiskLoadHelper {
     };
   };
 
+  // Load on an LVM volume and a software RAID 0 array, as PMM-T2946 gives it.
+  lvmAndRaidLoad = (lv: string, md: string) => ({
+    lv: `--filename=${lv} --direct=1 --rw=randrw --bs=16k --iodepth=8`,
+    md: `--filename=${md} --direct=1 --rw=randrw --bs=64k --iodepth=8`,
+  });
+
   makeWorkDir = (workDir: string) =>
     this.cliHelper.execute(`sudo mkdir -p ${workDir} && sudo chmod 777 ${workDir}`).assertSuccess();
 
@@ -212,4 +218,16 @@ export default class DiskLoadHelper {
       )
       .assertSuccess();
   };
+
+  // Different read and write load on each disk, as PMM-T2944 and PMM-T2945 give it, on 2 GiB files.
+  twoDiskLoad = (fileA: string, fileB: string) => ({
+    jobs: {
+      a: `--filename=${fileA} --size=2G --direct=1 --rw=randrw --bs=4k --iodepth=4 --rate_iops=300`,
+      b: `--filename=${fileB} --size=2G --direct=1 --rw=rw --bs=128k --iodepth=16`,
+    },
+    prepare: [fileA, fileB].map(
+      (file, i) =>
+        `fio --name=pmm-io-prepare-${i} --filename=${file} --size=2G --rw=write --bs=1M --direct=1 >/dev/null`,
+    ),
+  });
 }
