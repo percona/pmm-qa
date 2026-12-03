@@ -269,7 +269,7 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     }).toPass({ intervals: [3_000], timeout: 60_000 });
   });
 
-  test('Verify Change agent auto-discovery limit for postgres-exporter', async ({}) => {
+  test('PMM-T2958 - Verify Change agent auto-discovery limit for postgres-exporter', async ({}) => {
     const autoDiscoveryLimit = 25;
 
     await cli.execUntilPersisted(
@@ -282,7 +282,7 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     );
   });
 
-  test('Verify Change agent comments parsing for qan-postgresql-pgstatements-agent', async ({}) => {
+  test('PMM-T2964 - Verify Change agent comments parsing for qan-postgresql-pgstatements-agent', async ({}) => {
     const commentsParsingCases = [
       {
         disabled: false, response: '- enabled comments parsing', value: 'on',
@@ -308,7 +308,7 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     }
   });
 
-  test('Verify Change agent max query length for qan-postgresql-pgstatements-agent', async ({}) => {
+  test('PMM-T2965 - Verify Change agent max query length for qan-postgresql-pgstatements-agent', async ({}) => {
     const maxQueryLength = 2_048;
 
     await cli.execUntilPersisted(
@@ -321,35 +321,29 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     );
   });
 
-  test.describe('skip connection check', () => {
-    test.beforeAll(async ({}) => {
-      await requirePmmClient(containerName, '3.9.0');
-    });
+  test('PMM-T2966 - Verify Change agent skip connection check for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
+    test.setTimeout(5 * 60_000);
 
-    test('Verify Change agent skip connection check for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
-      test.setTimeout(5 * 60_000);
+    // The exporter keeps running without a database connection; the QAN agent waits for one.
+    await cli.execUntilPersisted(
+      change('--password=invalid_skip_check_password --skip-connection-check'),
+      ['agent configuration updated.'],
+      async () => {
+        await expect(async () => {
+          const status = (await cli.exec(`docker exec ${containerName} pmm-admin status`)).getStdOutLines().find((line) => line.includes(pgstatementsId));
+          expect(status, `pmm-agent does not report ${pgstatementsId}`).toBeTruthy();
+          expect(status, 'The QAN agent still runs with the invalid password').not.toContain('Running');
+        }).toPass({ intervals: [2_000], timeout: 30_000 });
+      },
+      90_000,
+    );
 
-      // The exporter keeps running without a database connection; the QAN agent waits for one.
-      await cli.execUntilPersisted(
-        change('--password=invalid_skip_check_password --skip-connection-check'),
-        ['agent configuration updated.'],
-        async () => {
-          await expect(async () => {
-            const status = (await cli.exec(`docker exec ${containerName} pmm-admin status`)).getStdOutLines().find((line) => line.includes(pgstatementsId));
-            expect(status, `pmm-agent does not report ${pgstatementsId}`).toBeTruthy();
-            expect(status, 'The QAN agent still runs with the invalid password').not.toContain('Running');
-          }).toPass({ intervals: [2_000], timeout: 30_000 });
-        },
-        90_000,
-      );
-
-      await cli.execUntilPersisted(
-        change(`--username=${newUsername} --password=${newPassword}`),
-        [],
-        () => pmmAdmin.expectAgentsRunning(containerName, [exporterId, pgstatementsId], true, 30_000),
-        150_000,
-      );
-    });
+    await cli.execUntilPersisted(
+      change(`--username=${newUsername} --password=${newPassword}`),
+      [],
+      () => pmmAdmin.expectAgentsRunning(containerName, [exporterId, pgstatementsId], true, 30_000),
+      150_000,
+    );
   });
 
   test('PMM-T2280 - Verify Change agent pmm-agent listen port for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
@@ -372,7 +366,7 @@ test.describe('pmm-admin inventory change agent for postgres_exporter and QAN pg
     }
   });
 
-  test('Verify Change agent server URL and server insecure TLS for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
+  test('PMM-T2967 - Verify Change agent server URL and server insecure TLS for postgres-exporter and qan-postgresql-pgstatements-agent', async ({}) => {
     const adminPassword = process.env.ADMIN_PASSWORD || 'admin';
     const serverUrl = cli.shellQuote(`https://admin:${encodeURIComponent(adminPassword)}@pmm-server:8443/`);
 
