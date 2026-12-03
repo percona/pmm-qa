@@ -253695,16 +253695,18 @@
         "link": "https://github.com/percona/pmm-qa/actions/runs/47003127505/attempts/2",
         "by": "Investigator routine",
         "at": "2026-12-03T05:23:10Z"
-      }
-    ],
-    "claims": [
+      },
       {
-        "by": "Investigator routine",
-        "at": "2026-12-03T03:15:10Z",
         "suites": [
           "Nightly"
-        ]
+        ],
+        "verdict": "unstable",
+        "summary": "ha #1588: pmm3-ha-eks #448 timed out waiting for 2 of 3 pg-db replicas (pmm-ha-pg-db-instance1-b2l2/r7h2) to be Ready; same chart commit 62f912e and image passed on #447 and on the re-run #1594. Workers are spot nodes and the job archives no pod events, so the cause (likely a spot reclaim) could not be confirmed.",
+        "link": "https://pmm.cd.percona.com/job/pmm3-ui-tests-nightly-gha/1594/",
+        "by": "Investigator routine",
+        "at": "2026-12-03T05:23:16Z"
       }
-    ]
+    ],
+    "claims": []
   }
 ]
