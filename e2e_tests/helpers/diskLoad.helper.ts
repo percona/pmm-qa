@@ -179,7 +179,7 @@ export default class DiskLoadHelper {
   };
 
   // Steady fio load for 10 minutes: 3 minutes to settle, then iostat over the 5 minutes that end on a 5-minute boundary.
-  // Runs detached from workDir; isLoadFinished turns true when fio ends, 2 minutes after the iostat window.
+  // Runs detached from an existing workDir; isLoadFinished turns true when fio ends, 2 minutes after the iostat window.
   startAlignedLoad = (workDir: string, fioJobs: Record<string, string>, prepare: string[] = []) => {
     const script = [
       'set -u',
@@ -200,7 +200,6 @@ export default class DiskLoadHelper {
       'touch done',
     ];
 
-    this.makeWorkDir(workDir);
     fs.writeFileSync(`${workDir}/load.sh`, `${script.join('\n')}\n`);
     this.cliHelper
       .execute(`sudo setsid nohup bash ${workDir}/load.sh > ${workDir}/load.log 2>&1 < /dev/null &`)

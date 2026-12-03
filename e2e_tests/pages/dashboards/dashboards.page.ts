@@ -334,7 +334,8 @@ export default class Dashboards extends BasePage {
   getReading = async (reading: Locator) => {
     await expect(reading).toHaveText(grafanaValuePattern);
 
-    return parseGrafanaValue(await reading.innerText());
+    // textContent, not innerText: a polystat value is an SVG text.
+    return parseGrafanaValue((await reading.textContent()) ?? '');
   };
 
   getStatColor = async (panelName: string): Promise<'green' | 'orange' | 'red'> => {
