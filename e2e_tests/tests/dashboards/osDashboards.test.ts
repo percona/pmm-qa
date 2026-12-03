@@ -214,7 +214,7 @@ pmmTest(
 // rs103 is the arbiter, and pxc_node__3 is PXC node 3 in the pxc_proxysql_pmm_<version> container.
 
 pmmTest(
-  'PMM-T2901 - System Summary shows the selected node @matrix-dashboards',
+  'PMM-T2901 - System Summary shows the selected node @os-dashboards',
   async ({ api, dashboard, dockerHelper, page, urlHelper }) => {
     const { nodeSummary } = dashboard.os;
     const pxc = await dockerHelper.getFrameworkNode(api, '^pxc_node__1_');
