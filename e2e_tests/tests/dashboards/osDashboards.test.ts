@@ -2,6 +2,8 @@ import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
 import { combinePhysicalDisks, DiskLoadWindow } from '@helpers/diskLoad.helper';
+import { getServerVersion, serverVersionBelow } from '@helpers/version.helper';
+import { minPmmVersion } from '@helpers/versionGates';
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorize();
@@ -216,7 +218,14 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
 
   pmmTest.beforeAll(async ({ api, diskLoadHelper }) => {
     const { twoDisks } = diskLoadHelper.workDirs;
+    const minVersion = minPmmVersion['PMM-T2944'];
 
+    pmmTest.setTimeout(Timeouts.THIRTY_MINUTES);
+    // eslint-disable-next-line playwright/no-skipped-test -- the versionGate fixture skips only after this hook's 10-minute load.
+    pmmTest.skip(
+      serverVersionBelow(await getServerVersion(api.serverApi), minVersion),
+      `Requires PMM Server ${minVersion}+`,
+    );
     nodeName = await api.haApi.getPmmServerNodeName();
     diskLoadHelper.installTools();
     diskLoadHelper.makeWorkDir(twoDisks);
@@ -228,13 +237,19 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
     disks.b = deviceB.replace('/dev/', '');
     diskLoadHelper.startAlignedLoad(twoDisks, jobs, prepare);
     await expect
-      .poll(() => diskLoadHelper.isLoadFinished(twoDisks), {
+      .poll(() => diskLoadHelper.loadStatus(twoDisks), {
         intervals: [Timeouts.THIRTY_SECONDS],
-        message: 'fio and iostat on both disks finish',
+        message: 'fio and iostat on both disks end',
         timeout: Timeouts.TWENTY_MINUTES,
       })
-      .toBe(true);
+      .not.toBe('running');
+    expect(diskLoadHelper.loadStatus(twoDisks), 'every fio job on both disks exits 0').toBe('done');
     load = diskLoadHelper.readLoadWindow(twoDisks);
+
+    for (const disk of [disks.a, disks.b]) {
+      expect(load.iostat[disk]?.['r/s'], `${disk} reads per second`).toBeGreaterThan(0);
+      expect(load.iostat[disk]?.['w/s'], `${disk} writes per second`).toBeGreaterThan(0);
+    }
   });
 
   pmmTest.afterAll(async ({ diskLoadHelper }) => {
@@ -252,18 +267,13 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
       const legendMean = (panelName: string, series: string) =>
         dashboard.builders.legendValue(panelName, series, 'Mean');
 
-      await pmmTest.step(
-        'Verify fio ran on both disks and iostat shows them with different latency and size',
-        async () => {
-          expect(load.fioJobsRunning, 'fio jobs running').toBe(2);
-
-          for (const column of ['r_await', 'w_await', 'rareq-sz', 'wareq-sz']) {
-            expect(load.iostat[disks.b]?.[column], `${column} of ${disks.a} and ${disks.b}`).not.toBe(
-              load.iostat[disks.a]?.[column],
-            );
-          }
-        },
-      );
+      await pmmTest.step('Verify iostat shows both disks with different latency and size', async () => {
+        for (const column of ['r_await', 'w_await', 'rareq-sz', 'wareq-sz']) {
+          expect(load.iostat[disks.b][column], `${column} of ${disks.a} and ${disks.b}`).not.toBe(
+            load.iostat[disks.a][column],
+          );
+        }
+      });
 
       await pmmTest.step('Open Disk Details at the end of the iostat window', async () => {
         await page.goto(
@@ -408,15 +418,7 @@ pmmTest.describe('Disk I/O panels on a node with two disks', () => {
         },
       ];
 
-      await pmmTest.step('Verify iostat shows reads and writes on both disks', async () => {
-        expect(load.fioJobsRunning, 'fio jobs running').toBe(2);
-        expect(memberNodes, `${replSetName} members`).toHaveLength(3);
-
-        for (const disk of [disks.a, disks.b]) {
-          expect(load.iostat[disk]?.['r/s'], `${disk} reads per second`).toBeGreaterThan(0);
-          expect(load.iostat[disk]?.['w/s'], `${disk} writes per second`).toBeGreaterThan(0);
-        }
-      });
+      expect(memberNodes, `${replSetName} members`).toHaveLength(3);
 
       for (const { name, nodeNames, summary, url } of mongodbSummaries) {
         const { iops, read, utilization, write } = summary.diskIo;
@@ -481,7 +483,14 @@ pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
 
   pmmTest.beforeAll(async ({ api, diskLoadHelper }) => {
     const { lvmAndRaid } = diskLoadHelper.workDirs;
+    const minVersion = minPmmVersion['PMM-T2946'];
 
+    pmmTest.setTimeout(Timeouts.THIRTY_MINUTES);
+    // eslint-disable-next-line playwright/no-skipped-test -- the versionGate fixture skips only after this hook's 10-minute load.
+    pmmTest.skip(
+      serverVersionBelow(await getServerVersion(api.serverApi), minVersion),
+      `Requires PMM Server ${minVersion}+`,
+    );
     nodeName = await api.haApi.getPmmServerNodeName();
     diskLoadHelper.installTools();
 
@@ -491,12 +500,16 @@ pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
     stacked = [diskLoadHelper.kernelNames(lv), diskLoadHelper.kernelNames(md)];
     diskLoadHelper.startAlignedLoad(lvmAndRaid, diskLoadHelper.lvmAndRaidLoad(lv, md));
     await expect
-      .poll(() => diskLoadHelper.isLoadFinished(lvmAndRaid), {
+      .poll(() => diskLoadHelper.loadStatus(lvmAndRaid), {
         intervals: [Timeouts.THIRTY_SECONDS],
-        message: 'fio and iostat on the LVM volume and the RAID array finish',
+        message: 'fio and iostat on the LVM volume and the RAID array end',
         timeout: Timeouts.TWENTY_MINUTES,
       })
-      .toBe(true);
+      .not.toBe('running');
+    expect(
+      diskLoadHelper.loadStatus(lvmAndRaid),
+      'every fio job on the LVM volume and the RAID array exits 0',
+    ).toBe('done');
     load = diskLoadHelper.readLoadWindow(lvmAndRaid);
   });
 
@@ -518,8 +531,6 @@ pmmTest.describe('Disk I/O panels on a node with LVM and software RAID', () => {
       await pmmTest.step(
         'Verify iostat shows the LVM volume, the RAID array and the disks under them with similar I/O',
         async () => {
-          expect(load.fioJobsRunning, 'fio jobs running').toBe(2);
-
           for (const { members, name } of stacked) {
             const memberBandwidth = members.reduce((total, member) => total + bandwidth(member), 0);
 

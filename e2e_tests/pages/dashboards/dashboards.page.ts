@@ -333,7 +333,6 @@ export default class Dashboards extends BasePage {
   getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
     parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
 
-  // A stat, legend or polystat value in base units (seconds, bytes, bytes/s, ops/s, a fraction for %).
   getReading = async (reading: Locator) => {
     await expect(reading).toHaveText(grafanaValuePattern);
 

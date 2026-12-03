@@ -6,7 +6,6 @@ export type IostatRow = Record<string, number>;
 export interface DiskLoadWindow {
   // End of the iostat window, on a 5-minute boundary so Grafana's 5m step has a point exactly there.
   end: number;
-  fioJobsRunning: number;
   iostat: Record<string, IostatRow>;
 }
 
@@ -71,7 +70,6 @@ export default class DiskLoadHelper {
 
   constructor(private readonly cliHelper: CliHelper) {}
 
-  // A second disk, which a GitHub runner lacks: a network block device backed by a file in workDir, recorded in workDir/nbd.
   // node_exporter collects nbd devices, unlike loop devices. Returns its path, such as /dev/nbd0.
   attachNbdDisk = (workDir: string) => {
     this.cliHelper
@@ -135,8 +133,6 @@ export default class DiskLoadHelper {
       )
       .assertSuccess();
 
-  isLoadFinished = (workDir: string) => this.cliHelper.execSilent(`test -f ${workDir}/done`).code === 0;
-
   // Kernel names of a device and of the devices it is built on: dm-0 with loop0 and loop1 for /dev/vg/lv.
   kernelNames = (devicePath: string) => {
     const name = this.cliHelper
@@ -150,7 +146,14 @@ export default class DiskLoadHelper {
     };
   };
 
-  // Load on an LVM volume and a software RAID 0 array, as PMM-T2946 gives it.
+  // Returns running, done, or why the load failed. The bracket keeps pgrep from matching the shell that runs it.
+  loadStatus = (workDir: string) =>
+    this.cliHelper
+      .execSilent(
+        `if pgrep -f '[b]ash ${workDir}/load.sh' >/dev/null; then echo running; elif [ -f ${workDir}/done ]; then echo done; elif [ -f ${workDir}/failed ]; then cat ${workDir}/failed; else echo "load.sh stopped: $(tail -3 ${workDir}/load.log)"; fi`,
+      )
+      .stdout.trim();
+
   lvmAndRaidLoad = (lv: string, md: string) => ({
     lv: `--filename=${lv} --direct=1 --rw=randrw --bs=16k --iodepth=8`,
     md: `--filename=${md} --direct=1 --rw=randrw --bs=64k --iodepth=8`,
@@ -176,18 +179,19 @@ export default class DiskLoadHelper {
 
     return {
       end: Math.floor(Number(read('iostat_end')) / 300) * 300,
-      fioJobsRunning: Number(read('fio_jobs_running')),
       iostat,
     };
   };
 
-  // Safe when nothing was created: every step skips what is not there.
+  // Safe when nothing was created: every step skips what is not there, and fails when it cannot remove what is.
   removeLvmAndRaid = (workDir: string) => {
-    this.cliHelper.execute(`sudo mdadm --stop ${raidDevice} 2>/dev/null || true`);
-    this.cliHelper.execute(`sudo vgremove -y ${lvmAndRaidName} 2>/dev/null; sudo udevadm settle || true`);
+    this.cliHelper.execute(`[ ! -e ${raidDevice} ] || sudo mdadm --stop ${raidDevice}`).assertSuccess();
+    this.cliHelper
+      .execute(`! sudo vgs ${lvmAndRaidName} >/dev/null 2>&1 || sudo vgremove -y ${lvmAndRaidName}`)
+      .assertSuccess();
     this.cliHelper
       .execute(
-        `for img in ${workDir}/pv*.img; do [ -e "$img" ] || continue; for loop in $(losetup -nO NAME -j "$img"); do sudo pvremove -y "$loop" 2>/dev/null; sudo mdadm --zero-superblock "$loop" 2>/dev/null; sudo losetup -d "$loop"; done; done; true`,
+        `sudo udevadm settle && for img in ${workDir}/pv*.img; do [ -e "$img" ] || continue; for loop in $(losetup -nO NAME -j "$img"); do sudo wipefs -aq "$loop" && sudo losetup -d "$loop" || exit 1; done; done; sudo udevadm settle && ! (for img in ${workDir}/pv*.img; do [ -e "$img" ] && losetup -nO NAME -j "$img"; done) | grep .`,
       )
       .assertSuccess();
   };
@@ -197,24 +201,26 @@ export default class DiskLoadHelper {
   };
 
   // Steady fio load for 10 minutes: 3 minutes to settle, then iostat over the 5 minutes that end on a 5-minute boundary.
-  // Runs detached from an existing workDir; isLoadFinished turns true when fio ends, 2 minutes after the iostat window.
+  // Runs detached from an existing workDir; loadStatus is done when every fio job exits 0, 2 minutes after the iostat window.
   startAlignedLoad = (workDir: string, fioJobs: Record<string, string>, prepare: string[] = []) => {
+    const names = Object.keys(fioJobs);
     const script = [
       'set -u',
       `cd ${workDir}`,
-      ...prepare,
+      'fail() { echo "$1" > failed; exit 1; }',
+      ...prepare.map((command) => `${command} || fail "prepare exited $?: ${command}"`),
       'sync; sleep 20',
       'while [ $(( ($(date +%s) + 180) % 300 )) -ne 0 ]; do sleep 1; done',
       'date +%s > fio_start',
       ...Object.entries(fioJobs).map(
         ([name, args]) =>
-          `fio --name=${fioJobPrefix}${name} ${args} --ioengine=libaio --time_based --runtime=600 --output=fio-${name}.txt &`,
+          `fio --name=${fioJobPrefix}${name} ${args} --ioengine=libaio --time_based --runtime=600 --output=fio-${name}.txt & pid_${name}=$!`,
       ),
-      'sleep 5; jobs -rp | wc -l > fio_jobs_running',
       'while [ $(( $(date +%s) % 300 )) -ne 0 ]; do sleep 0.2; done',
-      'iostat -dxyt 300 1 > iostat.txt',
+      'iostat -dxyt 300 1 > iostat.txt || fail "iostat exited $?"',
       'date +%s > iostat_end',
-      'wait',
+      ...names.map((name) => `wait $pid_${name}; echo "${name} $?" >> fio_exit`),
+      `grep -qv ' 0$' fio_exit && fail "fio jobs exited: $(tr '\\n' ' ' < fio_exit)"`,
       'touch done',
     ];
 
