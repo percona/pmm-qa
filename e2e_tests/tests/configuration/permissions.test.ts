@@ -69,7 +69,6 @@ for (const role of ['viewer', 'editor'] as const) {
   }
 }
 
-// pt-summary needs the Editor role; for a Viewer the panel shows the error instead.
 const ptSummaryText = { editor: 'System Summary Report', viewer: 'Access denied' } as const;
 
 for (const role of ['editor', 'viewer'] as const) {
@@ -94,6 +93,7 @@ for (const role of ['editor', 'viewer'] as const) {
         await expect(dashboard.elements.summaryFingerprint).toContainText(ptSummaryText[role], {
           timeout: Timeouts.ONE_MINUTE,
         });
+        await expect(dashboard.elements.summaryFingerprint).toBeVisible();
       });
     },
   );
