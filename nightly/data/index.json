@@ -253705,6 +253705,16 @@
         "link": "https://pmm.cd.percona.com/job/pmm3-ui-tests-nightly-gha/1594/",
         "by": "Investigator routine",
         "at": "2026-12-03T05:23:16Z"
+      },
+      {
+        "suites": [
+          "Nightly"
+        ],
+        "verdict": "product bug",
+        "summary": "ha re-run #1594 (past setup): PMM-T2007 (8 of 9 PostgreSQL services) and PMM-T1226 (empty process_exec_path) failed, as on night 123; the open PMM-15716 (lost pg-db postgres_exporter status write in HA).",
+        "link": "https://perconadev.atlassian.net/browse/PMM-15716",
+        "by": "Investigator routine",
+        "at": "2026-12-03T05:23:22Z"
       }
     ],
     "claims": []
