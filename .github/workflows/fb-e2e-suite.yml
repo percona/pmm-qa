@@ -441,7 +441,7 @@ jobs:
       pmm_qa_branch: ${{ github.event_name == 'pull_request' && github.head_ref || (inputs.pmm_qa_branch || 'main') }}
       arch: ${{ inputs.arch }}
       setup_services: '--database psmdb --database ps=8.4 --database mariadb'
-      pmm_test_flag: '@rta'
+      pmm_test_flag: '@rta|@mysql-rta'
       workers: 1
 
   advisors:
