@@ -34,11 +34,6 @@ on:
         required: false
         default: 'perconalab/pmm-server:3-dev-latest'
         type: string
-      launchable_confidence:
-        description: "Launchable subset confidence percentage"
-        required: false
-        default: '100%'
-        type: string
       installation_type:
         description: "PMM Server installation type (docker|ami|helm|ha)"
         required: false
@@ -65,17 +60,11 @@ on:
         required: false
         default: 'perconalab/pmm-server:3-dev-latest'
         type: string
-      launchable_confidence:
-        required: false
-        default: '100%'
-        type: string
       installation_type:
         required: false
         default: 'docker'
         type: string
     secrets:
-      LAUNCHABLE_TOKEN:
-        required: false
       GH_TOKEN:
         required: false
       ZEPHYR_PMM_API_KEY:
@@ -125,12 +114,9 @@ jobs:
       PMM_TEST_FLAG: ${{ matrix.tags_for_tests }}
       TEST_SHARD: ${{ matrix.test_shard }}
       WORKERS: ${{ 1 }}
-      LAUNCHABLE_CONFIDENCE: ${{ inputs.launchable_confidence || '100%' }}
       INSTALLATION_TYPE: ${{ inputs.installation_type || 'docker' }}
-      LAUNCHABLE_TOKEN: ${{ secrets.LAUNCHABLE_TOKEN }}
       ZEPHYR_PMM_API_KEY: ${{ secrets.ZEPHYR_PMM_API_KEY }}
       TESTS_DIR: pmm-qa/e2e_tests
-      SUBSET_FILE_NAME: launchable-subset.txt
       SETUP_BARRIER_STEP: 'Barrier: setup complete'
       TEST_BARRIER_STEP: 'Barrier: tests complete'
       EXPECTED_SETUP_JOBS: ${{ 5 }}
@@ -233,7 +219,7 @@ jobs:
           script=pmm-qa/.github/scripts/collect-framework-logs.sh
           # Older pmm-qa refs checked out by callers predate the script.
           [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
-          bash "$script" framework-logs ADMIN_PASSWORD LAUNCHABLE_TOKEN
+          bash "$script" framework-logs ADMIN_PASSWORD
 
       - name: Upload pmm-framework setup logs
         if: ${{ (failure() || cancelled()) && steps.framework_logs.outcome == 'success' && steps.framework_logs.outputs.artifact_name != '' }}
@@ -320,80 +306,62 @@ jobs:
             return `${process.env.TAGS_FOR_TESTS.replaceAll('|', '-')}`
           result-encoding: string
 
-      - name: Prepare launchable
+      - name: Select test files
+        id: select_tests
         working-directory: pmm-qa/e2e_tests
         run: |
-          pip3 install --user --upgrade launchable~=1.0
-          launchable verify || true
-
-          docker pull ${{ env.DOCKER_VERSION }} || true
-          DOCKER_IMAGE_ID=$(docker inspect -f '{{index .RepoDigests 0}}' ${{ env.DOCKER_VERSION }} | cut -d@ -f2) || true
-          export DOCKER_IMAGE_ID
-          echo "Launchable build: ${DOCKER_IMAGE_ID}"
-
-          launchable record session --build "${DOCKER_IMAGE_ID}" --test-suite "${{ env.INSTALLATION_TYPE }}-nightly-ui-tests-${{ steps.tags_processed.outputs.result }}" \
-            > launchable-session.txt || true
-          node launchable-prepare.js "${{ env.PMM_TEST_FLAG }}"
-          launchable subset --session "$(cat launchable-session.txt)" --confidence ${{ env.LAUNCHABLE_CONFIDENCE }} \
-            --use-case feature-branch playwright < test_list.txt > "${{ env.SUBSET_FILE_NAME }}" || true
-          cat "${{ env.SUBSET_FILE_NAME }}" || true
-
-      - name: Check if launchable subset is empty
-        id: check_launchable_subset
-        working-directory: ${{ env.TESTS_DIR }}
-        run: |
-          if [ -s "${{ env.SUBSET_FILE_NAME }}" ]; then
-            echo "has_subset=true" >> "$GITHUB_OUTPUT"
-            echo "Launchable subset is not empty. Continue with tests."
+          node select-tests.js "${{ env.PMM_TEST_FLAG }}"
+          if [ -s test-files.txt ]; then
+            echo "has_tests=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_subset=false" >> "$GITHUB_OUTPUT"
-            echo "Launchable subset is empty. Test execution will be skipped."
+            echo "has_tests=false" >> "$GITHUB_OUTPUT"
+            echo "No test file matches ${{ env.PMM_TEST_FLAG }}. Test execution is skipped."
           fi
 
       - name: Wait for metrics to be collected
-        if: ${{ steps.check_launchable_subset.outputs.has_subset == 'true' }}
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' }}
         run: sleep 60
 
       - name: Execute e2e tests
-        if: ${{ steps.check_launchable_subset.outputs.has_subset == 'true' }}
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' }}
         continue-on-error: true
         id: e2e_tests
         working-directory: pmm-qa/e2e_tests
         run: |
           # shellcheck disable=SC2046
-          # The launchable subset is a whitespace-separated list of test files,
+          # test-files.txt is a newline-separated list of test files,
           # so it has to split into separate arguments.
-          npx playwright test --grep "$PMM_TEST_FLAG" ${TEST_SHARD:+--shard="$TEST_SHARD"} $(cat "$SUBSET_FILE_NAME")
+          npx playwright test --grep "$PMM_TEST_FLAG" ${TEST_SHARD:+--shard="$TEST_SHARD"} $(cat test-files.txt)
 
       - name: Download PMM Server logs
-        if: ${{ always() && steps.check_launchable_subset.outputs.has_subset == 'true' }}
+        if: ${{ always() && steps.select_tests.outputs.has_tests == 'true' }}
         working-directory: ${{ env.TESTS_DIR }}
         continue-on-error: true
         run: |
           curl --insecure "https://admin:${{ env.ADMIN_PASSWORD }}@${SERVER_IP}/logs.zip" --output logs.zip
           unzip logs.zip -d logs || true
 
-      - name: Record launchable test results
-        id: launchable_gate
-        if: ${{ always() && steps.check_launchable_subset.outputs.has_subset == 'true' }}
-        working-directory: ${{ env.TESTS_DIR }}
+      - name: Keep test results for the Tests page
+        if: ${{ always() && steps.select_tests.outputs.has_tests == 'true' }}
+        id: test_results
+        working-directory: pmm-qa/e2e_tests
         continue-on-error: true
         run: |
-          launchable record tests --session "$(cat launchable-session.txt)" playwright --json output/results.json || true
-          launchable gate --session "$(cat launchable-session.txt)"
+          [[ -f output/results.json ]] || { echo "no results to keep"; exit 0; }
+          node ../nightly/ci/compact_results.js output/results.json "e2e ${{ env.PMM_TEST_FLAG }}" > test-results.json
+          echo "name=test-results-$(date +%s%N)" >> "$GITHUB_OUTPUT"
 
-      - name: Record launchable logs on failure
-        if: >-
-          always() && steps.check_launchable_subset.outputs.has_subset == 'true' &&
-          (steps.launchable_gate.outcome == 'failure' ||
-           steps.e2e_tests.outcome == 'failure')
-        working-directory: ${{ env.TESTS_DIR }}
+      - name: Upload test results
+        if: ${{ always() && steps.test_results.outputs.name != '' }}
+        uses: actions/upload-artifact@v7
         continue-on-error: true
-        run: |
-          launchable record attachment --session "$(cat launchable-session.txt)" --include "*.log" logs.zip || true
+        with:
+          name: ${{ steps.test_results.outputs.name }}
+          path: pmm-qa/e2e_tests/test-results.json
+          retention-days: 30
 
       - uses: actions/upload-artifact@v7
-        if: ${{ always() && steps.check_launchable_subset.outputs.has_subset == 'true' }}
+        if: ${{ always() && steps.select_tests.outputs.has_tests == 'true' }}
         continue-on-error: true
         with:
           name: "artifacts_${{ matrix.shard_name }}"
@@ -404,7 +372,7 @@ jobs:
             ${{ env.TESTS_DIR }}/logs
 
       - uses: actions/upload-artifact@v7
-        if: ${{ always() && steps.check_launchable_subset.outputs.has_subset == 'true' }}
+        if: ${{ always() && steps.select_tests.outputs.has_tests == 'true' }}
         continue-on-error: true
         with:
           name: "junit_${{ matrix.shard_name }}"
@@ -481,9 +449,7 @@ jobs:
             }
 
       - name: Fail the shard if its own tests failed
-        if: >-
-          steps.e2e_tests.outcome == 'failure' ||
-          steps.launchable_gate.outcome == 'failure'
+        if: steps.e2e_tests.outcome == 'failure'
         run: |
           echo "Test execution failed on shard ${SHARD_NAME} (${TAGS_FOR_TESTS})." >&2
           exit 1
