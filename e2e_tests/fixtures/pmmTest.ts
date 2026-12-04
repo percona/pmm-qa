@@ -62,6 +62,7 @@ import StorageLocationsPage from '@pages/backup/storageLocations.page';
 import BackupInventoryPage from '@pages/backup/backupInventory.page';
 import { getServerVersion, serverVersionBelow } from '@helpers/version.helper';
 import { minPmmVersion } from '@helpers/versionGates';
+import { quarantineFor } from '@helpers/quarantine';
 import AlertStatusPage from '@pages/alerts/alertStatus.page';
 import AlertThresholdsPage from '@pages/alerts/alertThresholds.page';
 import AdvisorsCatalogPage from '@pages/advisors/advisorsCatalog.page';
@@ -131,6 +132,7 @@ const pmmTest = base.extend<{
   serverAdminSettingsPage: ServerAdminSettingsPage;
   statsAndLicensePage: StatsAndLicensePage;
   storageLocationsPage: StorageLocationsPage;
+  quarantine: undefined;
   vacuumDashboardPage: VacuumDashboard;
   versionGate: undefined;
   updatesPage: UpdatesPage;
@@ -273,6 +275,15 @@ const pmmTest = base.extend<{
 
     await use(qanStoredMetrics);
   },
+  quarantine: [
+    async ({}, use, testInfo) => {
+      const entry = quarantineFor(testInfo);
+
+      testInfo.skip(!!entry, entry ? `Quarantined until ${entry.until}: ${entry.reason}` : '');
+      await use(undefined);
+    },
+    { auto: true },
+  ],
   queryAnalytics: async ({ page }, use) => {
     const queryAnalytics = new QueryAnalytics(page);
 
