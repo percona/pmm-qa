@@ -20,7 +20,7 @@ export default class QueryAnalyticsPage extends BasePage {
   tabNames = TabNames;
   builders = {};
   buttons = {
-    copyButton: this.page.getByTestId('qan-header-actions-copy-button'),
+    copyButton: this.grafanaIframe().getByTestId('copy-link-button'),
     realTimeTab: this.page.getByTestId('qan-header-tabs-real-time-tab'),
     startSessionButton: this.page.getByTestId('start-realtime-session'),
     storedMetricsTab: this.page.getByTestId('qan-header-tabs-historical-tab'),
@@ -33,10 +33,36 @@ export default class QueryAnalyticsPage extends BasePage {
     spinner: this.grafanaIframe().locator('//*[@data-testid="Spinner"]'),
   };
   inputs = {};
-  messages = {};
+  messages = {
+    copySuccess: this.grafanaIframe().getByText('Successfully copied Query Analytics link to clipboard'),
+  };
+
+  copyLink = async () => {
+    await this.buttons.copyButton.click({ timeout: Timeouts.ONE_MINUTE });
+    await this.messages.copySuccess.waitFor({ state: 'visible', timeout: Timeouts.TEN_SECONDS });
+
+    return await this.page.evaluate(() => navigator.clipboard.readText());
+  };
 
   noSpinner = async () => {
     await expect(this.elements.spinner.first()).toBeHidden({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
+  // A session name opens the live view of its own services; the view's picker adds the others.
+  openSessionFromList = async (sessionName: string, otherServiceIds: string[] = []) => {
+    await this.rta.builders.sessionLink(sessionName).click();
+    await this.rta.elements.realTimeTable.waitFor();
+
+    if (otherServiceIds.length > 0) {
+      await this.rta.inputs.clusterService.click();
+      await this.rta.selectServiceOptions(otherServiceIds);
+    }
+  };
+
+  // Start session lands on the sessions list, for MySQL and MongoDB alike.
+  startSessionFromSelection = async (serviceIds: string[]) => {
+    await this.rta.selectServiceOptions(serviceIds);
+    await this.buttons.startSessionButton.click();
   };
 
   switchTab = async (tabName: TabNames) => {

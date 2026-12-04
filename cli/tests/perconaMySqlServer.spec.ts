@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '@helpers/test';
 import * as cli from '@helpers/cli-helper';
-import { getPmmAdminMinorVersion, removeMySQLService } from '@root/helpers/pmm-admin';
+import { ChangeAgentType, getPmmAdminMinorVersion, inventoryChangeAgent, removeMySQLService } from '@root/helpers/pmm-admin';
 
 const MYSQL_USER = 'root';
 const MYSQL_PASSWORD = 'GRgrO9301RuF';
@@ -9,13 +9,22 @@ let containerName: string;
 let adminVersion: number;
 const connectionTimeoutServiceName = 'mysql_connection_timeout_service';
 const mysqldExporterMyCnfDir = () => (adminVersion < 9 ? 'agent_type_mysqld_exporter' : 'mysqld_exporter');
+// Services a test added and has not removed itself yet, so a failed assertion does not leave them behind.
+const servicesToRemove: string[] = [];
 
 test.describe('PMM Client CLI tests for Percona Server Database', { tag: '@percona-server' }, () => {
+  // containerName is discovered in beforeAll, so it is read when each test starts.
+  test.use({ pmmClientContainer: async ({}, use) => use(containerName) });
+
   test.beforeAll(async ({}) => {
     const result = await cli.exec('docker ps --format \'{{.Names}}\' | grep \'^ps_pmm\'');
     await result.outContains('ps_pmm', 'Percona MySQL docker container should exist. please run pmm-framework with --database ps');
     containerName = result.stdout.trim();
     adminVersion = await getPmmAdminMinorVersion(containerName);
+  });
+
+  test.afterEach(async ({}) => {
+    for (const serviceName of servicesToRemove.splice(0)) await removeMySQLService(containerName, serviceName);
   });
 
   test('run pmm-admin add mysql', async ({ }) => {
@@ -196,7 +205,7 @@ test.describe('PMM Client CLI tests for Percona Server Database', { tag: '@perco
     const agentId = await cli.exec(`docker exec ${containerName} pmm-admin list | grep ${serviceId.stdout} | grep mysqld_exporter | awk -F' ' '{print $4}'`);
     await serviceId.exitCodeEquals(0);
     await agentId.exitCodeEquals(0);
-    const chaneAgent = await cli.exec(`docker exec ${containerName} pmm-admin inventory change agent mysqld-exporter ${agentId.stdout} --connection-timeout=4s`);
+    const chaneAgent = await cli.exec(inventoryChangeAgent(containerName, ChangeAgentType.MysqldExporter, agentId.stdout, '--connection-timeout=4s'));
     await chaneAgent.exitCodeEquals(0);
     await cli.exec('sleep 5');
 
@@ -211,7 +220,7 @@ test.describe('PMM Client CLI tests for Percona Server Database', { tag: '@perco
     const agentId = await cli.exec(`docker exec ${containerName} pmm-admin list | grep ${serviceId.stdout} | grep mysqld_exporter | awk -F' ' '{print $4}'`);
     await serviceId.exitCodeEquals(0);
     await agentId.exitCodeEquals(0);
-    const chaneAgent = await cli.exec(`docker exec ${containerName} pmm-admin inventory change agent mysqld-exporter ${agentId.stdout} --connection-timeout=0s`);
+    const chaneAgent = await cli.exec(inventoryChangeAgent(containerName, ChangeAgentType.MysqldExporter, agentId.stdout, '--connection-timeout=0s'));
     await chaneAgent.exitCodeEquals(0);
     await cli.exec('sleep 5');
 
@@ -229,5 +238,56 @@ test.describe('PMM Client CLI tests for Percona Server Database', { tag: '@perco
       output.durationMs,
       `Expected pmm-admin to honor --connection-timeout=5s, got ${output.durationMs.toFixed(0)} ms`,
     ).toBeGreaterThan(5_000);
+  });
+
+  test('PMM-T2863 - Verify adding, changing and removing MySQL RTA Agent in pmm-admin CLI', async ({ }) => {
+    const serviceName = 'rta_mysql_service';
+
+    await test.step('add MySQL service for the RTA agent', async () => {
+      const output = await cli.exec(`docker exec ${containerName} pmm-admin add mysql --query-source=perfschema --username=${MYSQL_USER} --password=${MYSQL_PASSWORD} ${serviceName} ${ipPort}`);
+      await output.assertSuccess();
+      servicesToRemove.push(serviceName);
+      await output.outContains('MySQL Service added.');
+    });
+
+    const serviceId = (await cli.exec(`docker exec ${containerName} pmm-admin list | grep "${serviceName}" | awk -F" " '{print $4}'`)).getStdOutLines()[0];
+    const pmmAgentId = (await cli.exec(`docker exec ${containerName} pmm-admin list | grep pmm_agent | awk -F" " '{print $3}'`)).getStdOutLines()[0];
+
+    await test.step('add MySQL RTA agent and verify it reaches Running', async () => {
+      const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory add agent rta-mysql-agent ${pmmAgentId} ${serviceId} ${MYSQL_USER} --password=${MYSQL_PASSWORD}`);
+      await output.assertSuccess();
+      await output.outContains('Real-Time Analytics MySQL agent added.');
+
+      await expect(async () => {
+        const pmmAdminListOutput = await cli.exec(`docker exec ${containerName} pmm-admin list`);
+
+        await pmmAdminListOutput.outContains('rta_mysql_agent Running');
+      }).toPass({ intervals: [1_000], timeout: 60_000 });
+
+      await expect(async () => {
+        const pmmAdminListOutput = await cli.exec(`docker exec ${containerName} pmm-admin inventory list agents --service-id=${serviceId}`);
+
+        await pmmAdminListOutput.outContains('rta_mysql_agent Running');
+      }).toPass({ intervals: [1_000], timeout: 60_000 });
+    });
+
+    const rtaAgentId = (await cli.exec(`docker exec ${containerName} pmm-admin list | grep rta_mysql_agent | awk -F" " '{print $3}'`)).getStdOutLines()[0];
+
+    await test.step('change MySQL RTA agent log level and collect interval', async () => {
+      const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory change agent rta-mysql-agent ${rtaAgentId} --log-level=debug --collect-interval=5s`);
+      await output.assertSuccess();
+      await output.outContains('Real-Time Analytics MySQL agent configuration updated.');
+      await output.outContains('changed log level to debug');
+      await output.outContains('changed collect interval to 5s');
+    });
+
+    await test.step('remove MySQL RTA agent and service', async () => {
+      const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory remove agent ${rtaAgentId}`);
+      await output.assertSuccess();
+      await output.outContains('Agent removed.');
+
+      servicesToRemove.splice(servicesToRemove.indexOf(serviceName), 1);
+      await removeMySQLService(containerName, serviceName);
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '@helpers/test';
 import * as cli from '@helpers/cli-helper';
 import { getPmmAdminMinorVersion } from '@helpers/pmm-admin';
 import { readZipFile } from '@helpers/zip-helper';
@@ -27,14 +27,14 @@ test.describe('PMM Client "Generic" CLI tests', { tag: '@generic' }, () => {
       throw new Error(`Installed client reports ${PMM_VERSION}, expected the ${requestedBuild} build from ${artifact}`);
     }
   } else if (/pmm3-rc/.test(PMM_VERSION)) {
-    // RC clients trail v3 VERSION once an RC branches; an RC client and server come from one
+    // RC clients trail the pmm-submodules main VERSION once an RC branches; an RC client and server come from one
     // build, so the server is still a valid reference for them.
     PMM_VERSION = JSON.parse(cli.execute('sudo pmm-admin status --json').stdout).pmm_agent_status?.server_version;
     if (!PMM_VERSION) throw new Error('Could not read server version from "pmm-admin status --json"');
   } else if (/latest-tarball|3-dev-latest/.test(PMM_VERSION)) {
     // TODO: refactor to use docker hub API to remove file-update dependency
     // See: https://github.com/Percona-QA/package-testing/blob/master/playbooks/pmm2-client_integration_upgrade_custom_path.yml#L41
-    PMM_VERSION = cli.execute('curl -s https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/v3/VERSION')
+    PMM_VERSION = cli.execute('curl -s https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/HEAD/VERSION')
       .stdout.trim();
   }
 
@@ -584,13 +584,17 @@ test.describe('PMM Client "Generic" CLI tests', { tag: '@generic' }, () => {
   });
 
   test('PMM-T2227 - Verify tarball upgrade @generic', async ({}) => {
+    // Two ~180 MB tarballs (downloads.percona.com, then the pmm-build-cache S3 bucket); CI has seen ~120 KB/s.
+    test.setTimeout(1_200_000);
     const containerName = 'tarball_client';
     await cli.exec('docker network create pmm-qa || true');
     await cli.exec('docker network connect pmm-server pmm-qa');
     await cli.exec(`docker run --rm -d --name="${containerName}" --network="pmm-qa" --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v /var/lib/containerd antmelekhin/docker-systemd:almalinux-10`);
     const latestReleasedVersion = (await cli.exec('wget -q https://registry.hub.docker.com/v2/repositories/percona/pmm-client/tags -O - | jq -r .results[].name | grep -v latest | sort -V | tail -n1')).stdout.trim();
     await cli.exec(`docker cp ../package_tests/scripts/pmm3_client_install_tarball.sh ${containerName}:/`);
-    await cli.exec(`docker exec ${containerName} dnf install -y wget`);
+    await expect(async () => {
+      await (await cli.exec(`docker exec ${containerName} dnf install -y wget`)).assertSuccess();
+    }).toPass({ intervals: [10_000], timeout: 120_000 });
     const install = await cli.exec(`docker exec ${containerName} /pmm3_client_install_tarball.sh -v ${latestReleasedVersion}`);
 
     await install.assertSuccess();
@@ -609,7 +613,8 @@ test.describe('PMM Client "Generic" CLI tests', { tag: '@generic' }, () => {
     await oldVersion.outContains(latestReleasedVersion);
     const arch = (await cli.exec(`docker exec ${containerName} uname -m`)).stdout.trim();
     const bucket = arch === 'aarch64' ? 'pmm-client-arm' : 'pmm-client';
-    const tarballURL = process.env.PMM_CLIENT_VERSION!.includes('http')
+    // Compat runs install a released tarball URL; only a build-cache URL is newer than the release.
+    const tarballURL = process.env.PMM_CLIENT_VERSION!.includes('pmm-build-cache')
       ? process.env.PMM_CLIENT_VERSION
       : `https://pmm-build-cache.s3.us-east-2.amazonaws.com/PR-BUILDS/${bucket}/pmm-client-latest.tar.gz`;
 
@@ -631,11 +636,14 @@ test.describe('PMM Client "Generic" CLI tests', { tag: '@generic' }, () => {
     const newPid = await cli.exec(`docker exec ${containerName} ps -C pmm-agent -o pid=`);
     const newVersion = await cli.exec(`docker exec ${containerName} pmm-admin version | grep "Version:"`);
 
-    const upgradedVersion = (await cli.exec('sudo pmm-admin version | grep -m1 "^Version:"'))
-      .stdout.replace('Version:', '').trim();
-
-    expect(upgradedVersion, 'Could not read the expected upgrade version from the host client!').not.toEqual('');
     await newPid.outNotContains(oldPid.stdout);
-    await newVersion.outContains(upgradedVersion);
+
+    const upgradedVersion = newVersion.stdout.replace('Version:', '').trim();
+    const toParts = (version: string) => version.split('-')[0].split('.').map(Number);
+    const [upgraded, released] = [toParts(upgradedVersion), toParts(latestReleasedVersion)];
+    const firstDiff = upgraded.findIndex((part, i) => part !== released[i]);
+    const isNewer = firstDiff !== -1 && upgraded[firstDiff] > released[firstDiff];
+
+    expect(isNewer, `Upgraded version '${upgradedVersion}' is not newer than ${latestReleasedVersion}!`).toBe(true);
   });
 });

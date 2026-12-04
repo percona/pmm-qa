@@ -1,14 +1,12 @@
-import { APIRequestContext, expect, Page } from '@playwright/test';
+import { APIRequestContext, expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
 import apiEndpoints from '@helpers/apiEndpoints';
 import GrafanaHelper from '@helpers/grafana.helper';
 import { GrafanaDashboard, GrafanaQueryResponse } from '@interfaces/grafana';
+import { ScrapeTarget } from '@interfaces/prometheus';
 
 export default class GrafanaApi {
-  constructor(
-    private readonly page: Page,
-    private request: APIRequestContext,
-  ) {}
+  constructor(private request: APIRequestContext) {}
 
   changePassword = async (currentPassword: string, newPassword: string) => {
     const headers = { Authorization: `Basic ${GrafanaHelper.getToken('admin', currentPassword)}` };
@@ -23,11 +21,15 @@ export default class GrafanaApi {
     ).toEqual(200);
   };
 
-  createDashboard = async (title: string, panelTitle: string): Promise<GrafanaDashboard> => {
+  createDashboard = async (
+    title: string,
+    panelTitle: string,
+    panel: Record<string, unknown> = { type: 'timeseries' },
+  ): Promise<GrafanaDashboard> => {
     const response = await this.request.post(apiEndpoints.grafana.dashboards, {
       data: {
         dashboard: {
-          panels: [{ gridPos: { h: 8, w: 12, x: 0, y: 0 }, title: panelTitle, type: 'timeseries' }],
+          panels: [{ gridPos: { h: 8, w: 12, x: 0, y: 0 }, title: panelTitle, ...panel }],
           schemaVersion: 39,
           title,
         },
@@ -83,6 +85,56 @@ export default class GrafanaApi {
     }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TWO_MINUTES });
   };
 
+  enableServiceAccount = async (name: string): Promise<void> => {
+    const headers = GrafanaHelper.getAuthHeader();
+    const search = await this.request.get(apiEndpoints.grafana.serviceAccountsSearch, {
+      headers,
+      params: { query: name },
+    });
+
+    expect(search.status(), await search.text()).toEqual(200);
+
+    const account = (
+      (await search.json()) as { serviceAccounts: { id: number; isDisabled: boolean; name: string }[] }
+    ).serviceAccounts.find((serviceAccount) => serviceAccount.name === name);
+
+    expect(account, `Service account ${name} must exist`).toBeDefined();
+
+    if (!account?.isDisabled) return;
+
+    const response = await this.request.patch(`${apiEndpoints.grafana.serviceAccounts}/${account.id}`, {
+      data: { isDisabled: false },
+      headers,
+    });
+
+    expect(response.status(), await response.text()).toEqual(200);
+  };
+
+  getActiveTargetByExternalGroup = async (externalGroup: string) =>
+    (await this.getActiveTargets()).find(({ labels }) => labels.external_group === externalGroup);
+
+  getActiveTargets = async (): Promise<ScrapeTarget[]> => {
+    const headers = { Authorization: `Basic ${GrafanaHelper.getToken()}` };
+    const response = await this.request.get('prometheus/api/v1/targets', { headers });
+
+    expect(
+      response.status(),
+      `Get active targets API call returned status code: ${response.status()} with error message: ${response.statusText()}`,
+    ).toEqual(200);
+
+    return (await response.json()).data.activeTargets;
+  };
+
+  getAdminSettings = async (): Promise<Record<string, Record<string, string>>> => {
+    const response = await this.request.get(apiEndpoints.grafana.adminSettings, {
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status(), await response.text()).toEqual(200);
+
+    return response.json();
+  };
+
   getDataSourceByName = async (name = 'Metrics') => {
     const dataSources = await this.request.get(apiEndpoints.grafana.datasources, {
       headers: GrafanaHelper.getAuthHeader(),
@@ -96,17 +148,32 @@ export default class GrafanaApi {
     return (await dataSources.json()).find((d: { name: string }) => d.name === name);
   };
 
-  getMetric = async (metricName: string) => {
+  getFolders = async (): Promise<{ title: string; uid: string }[]> => {
+    const response = await this.request.get(apiEndpoints.grafana.folders, {
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status(), await response.text()).toEqual(200);
+
+    return (await response.json()) as { title: string; uid: string }[];
+  };
+
+  getFolderUid = async (title: string): Promise<string> => {
+    const uid = (await this.getFolders()).find((folder) => folder.title === title)?.uid;
+
+    expect(uid, `Folder "${title}" must exist`).toBeDefined();
+
+    return uid as string;
+  };
+
+  getMetric = async (metricName: string, from = 'now-1m') => {
     const headers = { Authorization: `Basic ${GrafanaHelper.getToken()}` };
     const datasource = await this.getDataSourceByName();
     const requestBody = {
-      from: 'now-1m',
+      from,
       queries: [
         {
-          datasource: {
-            type: 'prometheus',
-            uid: datasource.uid,
-          },
+          datasource: { type: 'prometheus', uid: datasource.uid },
           datasourceId: datasource.uid,
           expr: metricName,
           intervalMs: 1_000,
@@ -145,24 +212,30 @@ export default class GrafanaApi {
     return result.frames[0]?.data.values ?? [];
   };
 
-  waitForMetric = async (metricName: string, timeout: Timeouts = Timeouts.ONE_MINUTE) => {
-    const deadline = Date.now() + timeout;
+  waitForHealth = async (timeout: Timeouts = Timeouts.TWO_MINUTES) => {
+    await expect
+      .poll(async () => (await this.request.get(apiEndpoints.grafana.health)).status(), {
+        message: 'Timed out waiting for Grafana to report healthy',
+        timeout,
+      })
+      .toBe(200);
+  };
 
-    while (true) {
-      const metric = await this.getMetric(metricName);
+  waitForMetric = async (metricName: string, timeout: Timeouts = Timeouts.ONE_MINUTE, from = 'now-1m') => {
+    await expect
+      .poll(async () => (await this.getMetric(metricName, from)).results.A.frames[0].data.values.length, {
+        message: `Timed out waiting for metric data for metric: ${metricName}`,
+        timeout,
+      })
+      .not.toBe(0);
+  };
 
-      if (metric.results.A.frames[0].data.values.length !== 0) return metric.data;
-
-      // Against the wall clock, not a count of sleeps, which leaves the time spent in
-      // getMetric outside the budget.
-      const remaining = deadline - Date.now();
-
-      if (remaining <= 0) {
-        throw new Error(`Timed out waiting for metric data for metric: ${metricName}`);
-      }
-
-      // eslint-disable-next-line playwright/no-wait-for-timeout -- TODO: Rework with proper poll or waitFor
-      await this.page.waitForTimeout(Math.min(Timeouts.ONE_SECOND, remaining));
-    }
+  waitForMetricAbsent = async (metricName: string, from: string, timeout: Timeouts = Timeouts.ONE_MINUTE) => {
+    await expect
+      .poll(async () => (await this.getMetric(metricName, from)).results.A.frames[0].data.values.length, {
+        message: `Metric ${metricName} must have no data since ${from}`,
+        timeout,
+      })
+      .toBe(0);
   };
 }

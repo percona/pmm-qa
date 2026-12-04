@@ -8,7 +8,7 @@ pmmTest.beforeEach(async ({ api, grafanaHelper, haClusterHelper }) => {
 });
 
 pmmTest(
-  'PMM-T2145 + PMM-T2138 - Verify the node status of PMM HA nodes on the Inventory Nodes page @pmm-ha',
+  'PMM-T2145 + PMM-T2138 + PMM-T2106 - Verify the node status of PMM HA nodes on the Inventory Nodes page across a leader restart @pmm-ha',
   async ({ api, haClusterHelper, k8sHelper, nodesPage, page }) => {
     await pmmTest.step('Verify HA mode is enabled', async () => {
       expect(await api.haApi.getStatus()).toEqual('Enabled');
@@ -49,13 +49,13 @@ pmmTest(
     );
 
     await pmmTest.step(`Wait for "${initialLeader}" to rejoin the cluster`, async () => {
-      // `kubectl wait` fails outright on a pod the StatefulSet has not recreated yet.
-      await expect
-        .poll(() => k8sHelper.getPods().find((pod) => pod.name === initialLeader)?.ready === true, {
-          message: `Pod "${initialLeader}" must come back as a follower`,
-          timeout: Timeouts.FIVE_MINUTES,
-        })
-        .toBeTruthy();
+      // Pod readiness is not membership: the role labels render the HA memberlist, which a restarted
+      // node rejoins only once its pmm-managed is up. The leader is still asserted against the pods.
+      await expect(async () => {
+        expect(await api.haApi.getNodeNames(), `"${initialLeader}" must rejoin the HA memberlist`).toEqual(
+          podNames,
+        );
+      }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.FIVE_MINUTES });
     });
 
     await pmmTest.step(`Verify the Nodes page shows "${newLeader}" leading and every node Up`, async () => {

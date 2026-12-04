@@ -2,10 +2,26 @@ import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { type NestedLocators } from '@pages/base.page';
 import { Timeouts } from '@helpers/timeouts';
+import ServerApi from '@api/server.api';
+import { getServerVersion, serverVersionBelow } from '@helpers/version.helper';
+import { menuItemMinPmmVersion } from '@helpers/versionGates';
+
+let nonAdminId: number | undefined;
 
 pmmTest.beforeEach(async ({ grafanaHelper, page }) => {
   await grafanaHelper.authorize();
   await page.goto('pmm-ui/help');
+});
+
+pmmTest.afterEach(async ({ grafanaHelper }) => {
+  if (!nonAdminId) return;
+
+  await grafanaHelper.authorize();
+
+  const response = await grafanaHelper.deleteUser(nonAdminId);
+
+  nonAdminId = undefined;
+  expect(response.status(), 'Delete the non-admin user').toEqual(200);
 });
 
 pmmTest(
@@ -34,15 +50,20 @@ pmmTest(
   },
 );
 
-pmmTest('PMM-T2197 RBAC/permissions @new-navigation', async ({ grafanaHelper, leftNavigation }) => {
+pmmTest('PMM-T2197 RBAC/permissions @new-navigation', async ({ grafanaHelper, leftNavigation, page }) => {
+  const login = `nonadmin_${Date.now()}`;
+  const password = 'Nonadmin-pass-1';
+
   await pmmTest.step('Create non-admin user', async () => {
-    await grafanaHelper.createUser('nonadmin', 'nonadmin');
+    nonAdminId = await grafanaHelper.createUser(login, password);
   });
 
   await pmmTest.step('Sign out as admin and login as non-admin', async () => {
     await leftNavigation.selectMenuItem('accounts');
     await leftNavigation.selectMenuItem('accounts.signOut');
-    await grafanaHelper.authorize('nonadmin', 'nonadmin');
+    // authorize() alone races the admin session's rotate 401s, which clear the new cookie.
+    await grafanaHelper.signInAs(login, password);
+    await page.goto('pmm-ui/help');
   });
 
   await pmmTest.step('verify permissions', async () => {
@@ -99,6 +120,26 @@ pmmTest(
   },
 );
 
+pmmTest(
+  'PMM-T2394 - Verify an absolute time range stays when switching dashboards from the left menu @new-navigation',
+  async ({ leftNavigation, page }) => {
+    const date = new Date(Date.now() - 24 * 60 * 60 * 1_000).toLocaleDateString('sv-SE');
+    const from = `${date} 10:00:00`;
+    const to = `${date} 10:30:00`;
+
+    await leftNavigation.selectMenuItem('mysql.innodbDetails');
+    await leftNavigation.setAbsoluteTimeRange(from, to);
+    await page.reload();
+    // The sidebar re-expands MySQL on reload; clicking its toggle before that collapses it again.
+    await leftNavigation.menuItemLocator('mysql.innodbDetails').waitFor();
+    await leftNavigation.selectMenuItem('mysql.summary');
+    await expect(page).toHaveURL(/mysql-instance-summary/);
+    await expect(leftNavigation.elements.timePickerOpenButton).toContainText(`${from} to ${to}`, {
+      timeout: Timeouts.TEN_SECONDS,
+    });
+  },
+);
+
 pmmTest('PMM-T2200 verify service persistence @new-navigation', async ({ leftNavigation, page }) => {
   await pmmTest.step('verify service persistence in overview and summary dashboards', async () => {
     await leftNavigation.selectMenuItem('mysql');
@@ -147,9 +188,14 @@ pmmTest('PMM-T2201 verify node persistence @new-navigation', async ({ leftNaviga
 
 pmmTest(
   'PMM-T2202 Traverse all the menu items in left menu sidebar @new-navigation',
-  async ({ leftNavigation }) => {
+  async ({ leftNavigation, request }) => {
+    const version = await getServerVersion(new ServerApi(request));
+    const skippedPaths = Object.entries(menuItemMinPmmVersion)
+      .filter(([, minVersion]) => serverVersionBelow(version, minVersion))
+      .map(([path]) => path);
+
     await pmmTest.step('Traverse menu items', async () => {
-      await leftNavigation.verifyAllMenuItems();
+      await leftNavigation.verifyAllMenuItems(skippedPaths);
     });
   },
 );

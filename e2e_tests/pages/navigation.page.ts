@@ -4,7 +4,14 @@ import pmmTest from '@fixtures/pmmTest';
 import { Timeouts } from '@helpers/timeouts';
 
 export default class LeftNavigation extends BasePage {
-  builders = {};
+  mongoHaMenu = ['Cluster', 'ReplSet', 'Router'];
+  mongoSearchMenu = ['Search health', 'Search details'];
+  builders = {
+    selectedTimeZone: (timeZone: string): Locator =>
+      this.grafanaIframe().getByRole('region', { name: 'Time zone selection' }).getByText(timeZone),
+    timeZoneOption: (timeZone: string): Locator =>
+      this.grafanaIframe().getByTestId('data-testid Select option').filter({ hasText: timeZone }),
+  };
   buttons: NestedLocatorMap = {
     accounts: {
       changePassword: { locator: this.page.getByTestId('navitem-password-change') },
@@ -13,6 +20,13 @@ export default class LeftNavigation extends BasePage {
       notificationHistory: { locator: this.page.getByTestId('navitem-notification-history') },
       profile: { locator: this.page.getByTestId('navitem-profile') },
       signOut: { locator: this.page.getByTestId('navitem-sign-out') },
+    },
+    advisors: {
+      catalog: { locator: this.page.getByTestId('navitem-advisors-checks') },
+      insights: { locator: this.page.getByTestId('navitem-advisors-insights') },
+      locator: this.page.getByTestId('navitem-advisors'),
+      runHistory: { locator: this.page.getByTestId('navitem-advisors-runs') },
+      scheduler: { locator: this.page.getByTestId('navitem-advisors-scheduler') },
     },
     alerts: {
       alertGroups: { locator: this.page.getByTestId('navitem-alerts-groups') },
@@ -66,6 +80,7 @@ export default class LeftNavigation extends BasePage {
     },
     mongodb: {
       backupStatus: { locator: this.page.getByTestId('navitem-mongo-backup-details-list-item') },
+      clusterSync: { locator: this.page.getByTestId('navitem-mongo-clustersync-details') },
       collections: { locator: this.page.getByTestId('navitem-mongo-collections-overview') },
       ha: {
         cluster: { locator: this.page.getByTestId('navitem-mongo-cluster-summary') },
@@ -77,6 +92,8 @@ export default class LeftNavigation extends BasePage {
       oplog: { locator: this.page.getByTestId('navitem-mongo-oplog-details') },
       otherDashboards: { locator: this.page.getByTestId('navitem-mongo-other-dashboards') },
       overview: { locator: this.page.getByTestId('navitem-mongo-overview') },
+      searchDetails: { locator: this.page.getByTestId('navitem-mongo-search-details') },
+      searchHealth: { locator: this.page.getByTestId('navitem-mongo-search-health') },
       summary: { locator: this.page.getByTestId('navitem-mongo-summary') },
       unusedIndexes: { locator: this.page.getByTestId('navitem-mongo-unused-indexes') },
     },
@@ -115,14 +132,6 @@ export default class LeftNavigation extends BasePage {
       temperature: { locator: this.page.getByTestId('navitem-temperature') },
       verifyTimeRange: true,
     },
-    perconaadvisors: {
-      configuration: { locator: this.page.getByTestId('navitem-advisors-configuration') },
-      insights: { locator: this.page.getByTestId('navitem-advisors-insights') },
-      locator: this.page.getByTestId('navitem-advisors'),
-      performance: { locator: this.page.getByTestId('navitem-advisors-performance') },
-      query: { locator: this.page.getByTestId('navitem-advisors-query') },
-      security: { locator: this.page.getByTestId('navitem-advisors-security') },
-    },
     postgresql: {
       ha: {
         patroni: { locator: this.page.getByTestId('navitem-postgresql-patroni') },
@@ -160,11 +169,25 @@ export default class LeftNavigation extends BasePage {
     },
   };
   elements: Record<string, Locator> = {
+    advisorsMenu: (this.buttons.advisors as NestedLocators).locator as Locator,
+    alertsMenuItems: this.page.getByTestId(/^navitem-alerts-.+-list-item$/),
+    applyTimeRangeButton: this.grafanaIframe().getByTestId('data-testid TimePicker submit button'),
+    changeTimeSettingsButton: this.grafanaIframe().getByTestId(
+      'data-testid Time zone picker Change time settings button',
+    ),
     closeButton: this.page.getByTestId('tour-close-button'),
     closeLeftNavigationButton: this.page.getByTestId('sidebar-close-button'),
     dumpLogs: this.page.getByTestId('help-card-pmm-dump-logs'),
+    homeMenuItem: this.page.getByTestId('navitem-home-page'),
     iframe: this.page.locator('//*[@id="grafana-iframe"]'),
+    inventoryMenuItem: this.page.getByTestId('navitem-inventory'),
     loadingBar: this.grafanaIframe().getByLabel('Panel loading bar'),
+    mongoHaItems: this.page
+      .getByTestId('navitem-mongo-high-availability-collapse')
+      .locator('[data-navlevel="2"]'),
+    mongoHaToggle: this.page.getByTestId('navitem-mongo-high-availability-toggle'),
+    mongoItems: this.page.getByTestId('navitem-mongo-collapse').locator('[data-navlevel="1"]'),
+    mongoToggle: this.page.getByTestId('navitem-mongo-toggle'),
     oldLeftMenu: this.page.getByTestId('data-testid navigation mega-menu'),
     openLeftNavigationButton: this.page.getByTestId('sidebar-open-button'),
     refreshButton: this.grafanaIframe().getByTestId('data-testid RefreshPicker run button'),
@@ -173,7 +196,11 @@ export default class LeftNavigation extends BasePage {
     tourMask: this.page.locator('.reactour__mask'),
     tourPopover: this.page.locator('.reactour__popover'),
   };
-  inputs = {};
+  inputs = {
+    timeRangeFrom: this.grafanaIframe().getByTestId('data-testid Time Range from field'),
+    timeRangeTo: this.grafanaIframe().getByTestId('data-testid Time Range to field'),
+    timeZonePicker: this.grafanaIframe().getByRole('combobox', { name: 'Time zone picker' }),
+  };
   messages = {};
 
   getBackgroundColor = (): Promise<string> =>
@@ -236,6 +263,8 @@ export default class LeftNavigation extends BasePage {
       if (!locator) throw new Error(`No locator found for path: ${path}`);
 
       const currentUrl = this.page.url();
+      const href = await locator.getAttribute('href', { timeout: Timeouts.TEN_SECONDS }).catch(() => null);
+      const targetPath = href ? new URL(href, currentUrl).pathname : undefined;
 
       // The left-nav auto-collapses a submenu after a route change, hiding a
       // just-verified nested item before the click lands (PMM-T2202 flake).
@@ -244,9 +273,25 @@ export default class LeftNavigation extends BasePage {
 
         await locator.click({ timeout: Timeouts.TEN_SECONDS });
       }).toPass({ timeout: Timeouts.THIRTY_SECONDS });
-      await this.page
-        .waitForFunction((url) => window.location.href !== url, currentUrl, { timeout: Timeouts.TEN_SECONDS })
-        .catch(Boolean);
+
+      // A dashboard rewrites its own var-* query params, so "URL changed" alone
+      // can fire before navigation to the clicked link happens.
+      // A prefix link such as home (/graph/) resolves to a canonical /graph/d/
+      // path, so the path must also move off the page that was already open.
+      const currentPath = new URL(currentUrl).pathname;
+
+      await (
+        targetPath
+          ? this.page.waitForURL(
+              (url) =>
+                url.pathname.startsWith(targetPath) &&
+                (url.pathname !== currentPath || currentPath === targetPath),
+              { timeout: Timeouts.TEN_SECONDS },
+            )
+          : this.page.waitForFunction((url) => window.location.href !== url, currentUrl, {
+              timeout: Timeouts.TEN_SECONDS,
+            })
+      ).catch(Boolean);
       await this.page.waitForLoadState('domcontentloaded', { timeout: Timeouts.TEN_SECONDS }).catch(Boolean);
 
       if (this.isDashboardPage()) {
@@ -258,14 +303,30 @@ export default class LeftNavigation extends BasePage {
     });
   };
 
+  selectTimeZone = async (timeZone: string): Promise<void> => {
+    await this.elements.timePickerOpenButton.click();
+    await this.elements.changeTimeSettingsButton.click();
+    await this.inputs.timeZonePicker.fill(timeZone);
+    await this.builders.timeZoneOption(timeZone).click();
+    await this.elements.timePickerOpenButton.click();
+  };
+
+  setAbsoluteTimeRange = async (from: string, to: string): Promise<void> => {
+    await this.elements.timePickerOpenButton.click({ timeout: Timeouts.THIRTY_SECONDS });
+    await this.inputs.timeRangeFrom.fill(from, { timeout: Timeouts.THIRTY_SECONDS });
+    await this.inputs.timeRangeTo.fill(to);
+    await this.elements.applyTimeRangeButton.click();
+    await this.elements.applyTimeRangeButton.waitFor({ state: 'hidden', timeout: Timeouts.THIRTY_SECONDS });
+  };
+
   variableContext = (text: string): Locator => this.grafanaIframe().getByText(text, { exact: true }).first();
 
-  verifyAllMenuItems = async (): Promise<void> => {
+  verifyAllMenuItems = async (skippedPaths: string[] = []): Promise<void> => {
     const paths: string[] = [];
 
     this.collectTraversePaths(this.buttons, '', paths);
 
-    for (const path of paths) {
+    for (const path of paths.filter((menuPath) => !skippedPaths.includes(menuPath))) {
       await pmmTest.step(`Verify menu item: ${path}`, async () => {
         await this.selectMenuItem(path);
 
@@ -280,6 +341,14 @@ export default class LeftNavigation extends BasePage {
         expect(`${url.pathname}${url.hash}`).not.toMatch(/\/(?:404|error|not-found)(?:\/|$)/i);
       });
     }
+  };
+
+  verifySelectedTimeRange = async (from: string, to: string): Promise<void> => {
+    await this.elements.timePickerOpenButton.click({ timeout: Timeouts.THIRTY_SECONDS });
+    await expect(this.inputs.timeRangeFrom).toHaveValue(from, { timeout: Timeouts.THIRTY_SECONDS });
+    await expect(this.inputs.timeRangeTo).toHaveValue(to);
+    await this.elements.applyTimeRangeButton.click();
+    await this.elements.applyTimeRangeButton.waitFor({ state: 'hidden', timeout: Timeouts.THIRTY_SECONDS });
   };
 
   /** The PMM shell at `url`: sidebar up, and the home dashboard rendering in it. */

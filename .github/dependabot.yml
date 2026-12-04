@@ -38,7 +38,6 @@ updates:
   - package-ecosystem: npm
     directories:
       - /cli
-      - /codeceptjs-e2e
     patterns:
       - "*"
     multi-ecosystem-group: all-dependencies
@@ -51,25 +50,13 @@ updates:
       - dependency-name: typescript
         versions:
           - ">=7.0.0"
-      # Both workspaces still lint through legacy `.eslintrc` and
+      # cli still lints through legacy `.eslintrc` and
       # eslint-config-airbnb-typescript@18, which peers on eslint ^8.56.0 and
       # @typescript-eslint ^7. ESLint 10 dropped eslintrc entirely. Lift both
-      # once they move to eslint.config.mjs and drop airbnb-typescript.
+      # once it moves to eslint.config.mjs and drops airbnb-typescript.
       - dependency-name: eslint
         versions:
           - ">=9.0.0"
       - dependency-name: "@typescript-eslint/*"
         versions:
           - ">=8.0.0"
-      # codeceptjs-e2e/tests/helper/mongoDB.js is written against driver v3:
-      # admin().addUser()/removeUser(), client.s.url and the
-      # useNewUrlParser/useUnifiedTopology options were all removed in v4.
-      # Lift once that helper is ported.
-      - dependency-name: mongodb
-        versions:
-          - ">=4.0.0"
-      # CodeceptJS 4 is a major the whole suite runs on. It needs its own PR
-      # with a full e2e run behind it, not a grouped bump.
-      - dependency-name: codeceptjs
-        versions:
-          - ">=4.0.0"

@@ -9,6 +9,18 @@ export default class MysqlReplicationSummary implements DashboardInterface {
     'Binlogs created hourly',
     'Relay log written hourly',
   ];
+  sourceNoDataMetrics: string[] = [
+    ...this.noDataMetrics,
+    'IO thread running',
+    'SQL thread running',
+    'Replication delay',
+    'MySQL replication lag',
+    'Relay log space',
+    'Replication channels',
+    'Replication lag by channel',
+    'Relay log space by channel',
+    'Applier lag by channel',
+  ];
 
   metrics = (serviceName: string): GrafanaPanel[] => [
     { name: 'Node', type: 'stat' },
@@ -24,14 +36,12 @@ export default class MysqlReplicationSummary implements DashboardInterface {
     { name: 'Binlogs created hourly', type: 'unknown' },
     { name: 'Relay log space', type: 'stat' },
     { name: 'Relay log written hourly', type: 'unknown' },
-    { name: 'MySQL uptime', type: 'stat' },
-    { name: 'Version', type: 'text' },
-    { name: 'Current QPS', type: 'stat' },
-    { name: 'File handlers used', type: 'stat' },
-    { name: 'Table open cache miss ratio', type: 'stat' },
-    { name: 'Table open cache size', type: 'stat' },
-    { name: 'Table definition cache size', type: 'stat' },
-    { name: 'Service', type: 'text' },
+    { name: 'Replication channels', type: 'table' },
+    { name: 'Replication lag by channel', type: 'timeSeries' },
+    { name: 'Replication threads by channel', type: 'singleStateTime' },
+    { name: 'Relay log space by channel', type: 'timeSeries' },
+    { name: 'Applier lag by channel', type: 'timeSeries' },
+    { name: 'MySQL summary', type: 'table' },
     { name: `MySQL connections - ${serviceName}`, type: 'timeSeries' },
     { name: `MySQL client thread activity - ${serviceName}`, type: 'timeSeries' },
     { name: `MySQL handlers - ${serviceName}`, type: 'timeSeries' },
@@ -52,6 +62,6 @@ export default class MysqlReplicationSummary implements DashboardInterface {
     { name: `Network traffic -  - ${serviceName}`, type: 'timeSeries' },
   ];
 
-  metricsWithData = (serviceName: string) =>
-    this.metrics(serviceName).filter((metric) => !this.noDataMetrics.includes(metric.name));
+  metricsWithData = (serviceName: string, noDataMetrics = this.noDataMetrics) =>
+    this.metrics(serviceName).filter((metric) => !noDataMetrics.includes(metric.name));
 }

@@ -5,12 +5,17 @@ interface BuildUrlParameters {
   schema?: string;
   environment?: string;
   nodeName?: string;
-  serviceName?: string;
+  serviceName?: string | string[];
   replicationSet?: string;
   refresh?: string;
   from?: string;
   to?: string;
-  cluster?: string;
+  interval?: string;
+  cluster?: string | string[];
+  set?: string;
+  metric?: string;
+  viewPanel?: string;
+  search?: string;
 }
 
 export default class UrlHelper {
@@ -49,11 +54,26 @@ export default class UrlHelper {
         case 'cluster':
           queryParams['var-cluster'] = parameters[key];
           break;
+        case 'set':
+          queryParams['var-set'] = parameters[key];
+          break;
+        case 'interval':
+          queryParams['var-interval'] = parameters[key];
+          break;
+        case 'metric':
+          queryParams['var-metric'] = parameters[key];
+          break;
+        case 'viewPanel':
+          queryParams.viewPanel = parameters[key];
+          break;
+        case 'search':
+          queryParams.dimensionSearchText = parameters[key];
+          break;
         default:
           throw new Error('Unsupported environment ' + key);
       }
     }
 
-    return buildUrl(baseUrl, { queryParams });
+    return buildUrl(baseUrl, { disableCSV: true, queryParams });
   };
 }

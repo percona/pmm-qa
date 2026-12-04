@@ -21,11 +21,6 @@ on:
         default: 'latest-tarball'
         required: false
         type: string
-      launchable_confidence:
-        description: 'Launchable subset confidence percentage'
-        default: '100%'
-        required: false
-        type: string
       setup_services:
         description: "Setup arguments, ex.: --addclient=ps,1 --ps-version=5.7"
         required: false
@@ -34,6 +29,14 @@ on:
         description: "example: @settings-fb"
         required: true
         type: string
+      arch:
+        description: "package for enabling repo"
+        required: true
+        default: "amd64"
+        type: choice
+        options:
+          - amd64
+          - arm64
       sha:
         description: "SHA (leave default if running manually)"
         default: 'null'
@@ -54,9 +57,6 @@ on:
       pmm_client_image:
         required: false
         type: string
-      launchable_confidence:
-        required: false
-        type: string
       setup_services:
         required: false
         type: string
@@ -66,12 +66,16 @@ on:
       sha:
         required: false
         type: string
+      arch:
+        type: string
+        required: false
+        default: amd64
 
 jobs:
   ui-tests-e2e:
     name: "podman e2e tests: ${{ inputs.pmm_test_flag || '@settings-fb' }}"
     #    runs-on: ubuntu-latest Mongo Replica setup fails in ubuntu-latest for some reason. Additional investigation needed
-    runs-on: ubuntu-22.04
+    runs-on: ${{ inputs.arch == 'amd64' && 'ubuntu-22.04' || 'ubuntu-22.04-arm' }}
     timeout-minutes: 60
     env:
       SHA: ${{ inputs.sha || 'null' }}
@@ -83,12 +87,12 @@ jobs:
       CLIENT_VERSION: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       WIZARD_ARGS: ${{ inputs.setup_services || '' }}
       PMM_TEST_FLAG: ${{ inputs.pmm_test_flag || '@settings-fb' }}
-      ADMIN_PASSWORD: 'admin-password'
+      ADMIN_PASSWORD: 'PMM3testuser!'
 
     steps:
       - name: Create status check
         if: ${{ github.event_name != 'pull_request' && env.SHA != 'null' }}
-        uses: percona/gh-action-github-status-action@v1
+        uses: percona/gh-action-github-status-action@v2
         continue-on-error: true
         with:
           authToken: ${{ secrets.GITHUB_TOKEN }}
@@ -100,7 +104,7 @@ jobs:
           sha: ${{ env.SHA }}
 
       - name: "Checkout PMM QA: ${{ env.PMM_QA_BRANCH }}"
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.PMM_QA_BRANCH }}
           repository: percona/pmm-qa
@@ -109,17 +113,13 @@ jobs:
       - name: Setup tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y apt-transport-https ca-certificates dirmngr ansible libaio1 libaio-dev libnuma-dev libncurses6 socat sysbench
-          sudo apt-key adv --keyserver hkp://keyserver.ubuntu.com:80 --recv 8919F6BD2B48D754
-          echo "deb https://packages.clickhouse.com/deb stable main" | sudo tee \
-              /etc/apt/sources.list.d/clickhouse.list
+          sudo apt-get install -y apt-transport-https ca-certificates dirmngr libaio1 libaio-dev libnuma-dev libncurses6 socat sysbench
           . /etc/os-release
           echo "deb https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/xUbuntu_${VERSION_ID}/ /" | sudo tee \
               /etc/apt/sources.list.d/devel:kubic:libcontainers:stable.list
           curl -L "https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/xUbuntu_${VERSION_ID}/Release.key" | sudo apt-key add -
           sudo apt-get update
-          sudo apt-get install -y clickhouse-client podman
-          sudo curl -s https://raw.githubusercontent.com/datacharmer/dbdeployer/master/scripts/dbdeployer-install.sh | bash
+          sudo apt-get install -y podman
           ls -la
           pushd ./pmm-qa
           wget https://raw.githubusercontent.com/Percona-QA/percona-qa/master/get_download_link.sh
@@ -128,7 +128,6 @@ jobs:
           sudo sysctl net.ipv4.ip_unprivileged_port_start=80
 
       - name: Setup PMM3-Server
-        working-directory: ./pmm-qa/codeceptjs-e2e
         # yamllint disable rule:line-length
         # ExecStart below is a systemd unit line inside a heredoc, not
         # shell; systemd owns its own continuation syntax.
@@ -171,6 +170,7 @@ jobs:
           DISABLE_UPDATES=1
           #ENABLE_DBAAS=1
           PMM_DEBUG=1
+          PMM_ENABLE_TELEMETRY=0
           PMM_ENABLE_INTERNAL_PG_QAN=1
           GF_SECURITY_ADMIN_PASSWORD=${{ env.ADMIN_PASSWORD }}
           PERCONA_TEST_SAAS_HOST=check-dev.percona.com:443
@@ -200,7 +200,6 @@ jobs:
           # Deliberately unexpanded: the inner bash -c does the expanding, and
           # curl's %{http_code} must reach curl literally.
           timeout 100 bash -c 'while [[ "$(curl -s -o /dev/null -w "%{http_code}" --user "admin:${ADMIN_PASSWORD}" http://127.0.0.1/v1/server/readyz)" != "200" ]]; do sleep 5; done'
-          # bash -x testdata/db_setup.sh
 
         # yamllint enable rule:line-length
       - name: Print Podman logs on failure
@@ -231,6 +230,26 @@ jobs:
           export HOST_IP
           ./pmm-framework/pmm-framework --parallel --pmm-server-ip="$HOST_IP" --pmm-server-password=${{ env.ADMIN_PASSWORD }} ${{ env.WIZARD_ARGS }}
 
+      - name: Collect pmm-framework setup logs
+        id: framework_logs
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        env:
+          ARTIFACT_LABEL: ${{ env.PMM_TEST_FLAG }}
+        run: |
+          script=pmm-qa/.github/scripts/collect-framework-logs.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script" framework-logs ADMIN_PASSWORD
+
+      - name: Upload pmm-framework setup logs
+        if: ${{ (failure() || cancelled()) && steps.framework_logs.outcome == 'success' && steps.framework_logs.outputs.artifact_name != '' }}
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: ${{ steps.framework_logs.outputs.artifact_name }}
+          path: framework-logs
+
       - name: Setup npm modules for e2e tests
         working-directory: ./pmm-qa/e2e_tests
         run: |
@@ -244,7 +263,7 @@ jobs:
           PMM_UI_URL: "http://127.0.0.1/"
         run: npx playwright test --grep "$PMM_TEST_FLAG"
 
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v9
         if: ${{ always() }}
         id: artifact_name
         with:
@@ -254,7 +273,7 @@ jobs:
 
       - name: Create status check
         if: ${{ github.event_name != 'pull_request' && env.SHA != 'null' && always() }}
-        uses: percona/gh-action-github-status-action@v1
+        uses: percona/gh-action-github-status-action@v2
         continue-on-error: true
         with:
           authToken: ${{ secrets.GITHUB_TOKEN }}
