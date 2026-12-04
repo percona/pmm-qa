@@ -173,7 +173,7 @@ All UI tests live here. See [e2e_tests/README.md](e2e_tests/README.md) for full 
 - **Browser**: Chromium only
 - **Workers**: `WORKERS` env var (default `1`; CI workflows also default to `1`)
 - **Retries**: `2` in CI, `0` locally
-- **Reporters**: list + HTML + JSON (CI uses Launchable for test subsetting)
+- **Reporters**: list + HTML + JSON (CI keeps the JSON report as `test-results-*` artifacts for the Tests page)
 - **Fixtures**: use `pmmTest` from `@fixtures/pmmTest` — not raw `test` from `@playwright/test`
 
 ### Test areas (`e2e_tests/tests/`)

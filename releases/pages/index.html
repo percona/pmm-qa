@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PMM Releases</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../site.css">
 <style>
   :root {
     --bg: #f6f7f9; --surface: #ffffff; --sunken: #eef1f5;
@@ -45,15 +43,6 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
   a { color: var(--accent); }
   .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
-  header { border-bottom: 1px solid var(--line); background: var(--surface); }
-  header .wrap { display: flex; align-items: center; gap: 24px; height: 56px; }
-  @media (max-width: 420px) { header .wrap { flex-wrap: wrap; height: auto; min-height: 56px; row-gap: 0; } }
-  .brand { font-weight: 600; letter-spacing: -.01em; text-decoration: none; color: inherit; display: flex; align-items: center; gap: 8px; }
-  .brand .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
-  nav { display: flex; gap: 16px; align-self: stretch; }
-  nav a { display: flex; align-items: center; color: var(--ink-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-  nav a:hover { color: var(--ink); }
-  nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
   main.wrap { padding: 32px 16px 64px; }
   h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.015em; margin: 0; }
   .lede { color: var(--ink-2); margin: 6px 0 20px; max-width: 75ch; }
@@ -95,9 +84,9 @@
 </style>
 </head>
 <body>
-<header><div class="wrap">
+<header class="top"><div class="wrap">
   <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>PMM QA Reports</a>
-  <nav aria-label="Reports"><a href="../nightly/">Nightly</a><a href="../performance/">Performance</a><a href="../migration/">Migration</a><a href="./" aria-current="page">Releases</a></nav>
+  <nav class="tabs" aria-label="Reports"><a href="../nightly/">Nightly</a><a href="../tests/">Tests</a><a href="../performance/">Performance</a><a href="../migration/">Migration</a><a href="./" aria-current="page">Releases</a></nav>
 </div></header>
 <main class="wrap">
   <h1>PMM Releases</h1>

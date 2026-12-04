@@ -34,9 +34,10 @@ publish() {
   mkdir -p "$dir/reports" "$dir/data" || return 1
   cp "$PAGE_SRC" "$dir/index.html" || return 1
   cp "$LANDING_SRC" "$wt/index.html" || return 1
+  cp "$(dirname "$LANDING_SRC")/site.css" "$wt/site.css" || return 1
   cp "$REPORT" "$dir/reports/${version}.json" || return 1
   jq -s 'sort_by(.version | split(".") | map(tonumber))' "$dir"/reports/*.json > "$dir/data/index.json" || return 1
-  git -C "$wt" add index.html releases/index.html "releases/reports/${version}.json" releases/data/index.json || return 1
+  git -C "$wt" add index.html site.css releases/index.html "releases/reports/${version}.json" releases/data/index.json || return 1
   if git -C "$wt" diff --cached --quiet; then echo "nothing new to publish for ${version}"; return 0; fi
   git -C "$wt" \
     -c user.name="${GIT_AUTHOR_NAME:-pmm-release-bot}" \

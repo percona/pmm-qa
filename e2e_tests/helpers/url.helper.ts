@@ -11,7 +11,7 @@ interface BuildUrlParameters {
   from?: string;
   to?: string;
   interval?: string;
-  cluster?: string;
+  cluster?: string | string[];
   set?: string;
   metric?: string;
   viewPanel?: string;
