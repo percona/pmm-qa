@@ -85,7 +85,7 @@
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>PMM QA Reports</a>
+  <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>PMM Reports</a>
   <nav class="tabs" aria-label="Reports"><a href="../nightly/">Nightly</a><a href="../tests/">Tests</a><a href="../performance/">Performance</a><a href="../migration/">Migration</a><a href="./" aria-current="page">Releases</a></nav>
 </div></header>
 <main class="wrap">
@@ -119,15 +119,16 @@ function render(reports) {
     `<span style="width:${100 * count[k] / total}%;background:var(${c})" title="${count[k]} ${k}"></span>`).join("");
   const counts = STATES.filter(([k]) => count[k]).map(([k, label, c]) =>
     `<span><i class="sw" style="background:var(${c})"></i><b>${count[k]}</b>${label}</span>`).join("");
-  const attn = steps.filter(s => s.state === "failed" || s.state === "waiting");
+  const ordered = [...new Set(steps.map(s => s.phase))].flatMap(p => steps.filter(s => s.phase === p));
+  const pos = new Map(ordered.map((s, i) => [s, i + 1]));
+  const attn = ordered.filter(s => s.state === "failed" || s.state === "waiting");
   const attnHtml = attn.length ? `<div class="attn">${attn.map(s => `<div class="row"><div>${badge(s.state)}</div>
-    <div><b>${esc(s.n)}</b> ${stepName(s)} <span class="meta">· ${esc(s.owner)}</span>${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</div></div>`).join("")}</div>`
+    <div><b>${pos.get(s)}</b> ${stepName(s)} <span class="meta">· ${esc(s.owner)}</span>${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</div></div>`).join("")}</div>`
     : `<div class="empty">Nothing failed and nothing waits on a person.</div>`;
-  const phases = [...new Set(steps.map(s => s.phase))];
   let phase = null, rows = "";
-  phases.flatMap(p => steps.filter(s => s.phase === p)).forEach(s => {
+  ordered.forEach(s => {
     if (s.phase !== phase) { phase = s.phase; rows += `<tr class="phase"><td colspan="5">${esc(phase)}</td></tr>`; }
-    rows += `<tr><td class="n">${esc(s.n)}</td><td>${stepName(s)}${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</td>
+    rows += `<tr><td class="n">${pos.get(s)}</td><td>${stepName(s)}${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</td>
       <td class="owner">${esc(s.owner)}</td><td>${badge(s.state)}</td><td class="when">${esc(when(s.at))}</td></tr>`;
   });
   const thread = safeUrl(r.thread) ? ` · <a href="${esc(r.thread)}" target="_blank" rel="noopener">release thread</a>` : "";

@@ -1,4 +1,4 @@
-/* Shared by every page of the PMM QA Reports site: palette, font and the top bar.
+/* Shared by every page of the PMM Reports site: palette, font and the top bar.
    A page links it and keeps only its own content styles, so the bar never moves between pages. */
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap");
 

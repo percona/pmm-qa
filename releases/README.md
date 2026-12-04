@@ -29,5 +29,5 @@ Do not edit `data/index.json` by hand.
 }
 ```
 
-`n` is the release checklist item. `phase` groups the steps on the page and is required. `state` is one of `done`, `failed`, `running`, `waiting` (due, waits for a
+`n` identifies the step; the page does not show it and numbers the steps 1, 2, 3… in report order, grouped by `phase`, which is required. `state` is one of `done`, `failed`, `running`, `waiting` (due, waits for a
 person), `pending` (not due yet) or `skipped`. A `failed` or `waiting` step says what and who in `note`.

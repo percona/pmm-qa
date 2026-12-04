@@ -15,7 +15,7 @@
 // The page lives on the CodeceptJS-migration branch with its data, so it changes without a gh-pages commit.
 // Its own top bar is swapped for the site's, so the bar looks the same on every tab.
 const TOP = `<header class="top"><div class="wrap">
-  <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>PMM QA Reports</a>
+  <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>PMM Reports</a>
   <nav class="tabs" aria-label="Reports"><a href="../nightly/">Nightly</a><a href="../tests/">Tests</a><a href="../performance/">Performance</a><a href="./" aria-current="page">Migration</a><a href="../releases/">Releases</a></nav>
 </div></header>`;
 fetch('https://raw.githubusercontent.com/percona/pmm-qa/CodeceptJS-migration/migration/dashboard/index.html', { cache: 'no-store' })
