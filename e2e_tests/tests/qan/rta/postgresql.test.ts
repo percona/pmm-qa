@@ -14,13 +14,6 @@ const serviceIds: string[] = [];
 const sqlCleanups: [string, string][] = [];
 
 pmmTest.beforeEach(async ({ api, grafanaHelper }) => {
-  const { services } = await api.inventoryApi.getServices();
-
-  // eslint-disable-next-line playwright/no-skipped-test -- PMM-15167: of the jobs that run @rta, only the FB rta job sets up pdpgsql
-  pmmTest.skip(
-    !services.some(({ service_name }) => new RegExp(pdpgsqlService).test(service_name)),
-    'Needs the PostgreSQL that pmm-framework --database pdpgsql sets up',
-  );
   await grafanaHelper.authorize();
   await api.realTimeAnalyticsApi.stopAllSessions();
 });
@@ -59,7 +52,7 @@ pmmTest.afterEach(async ({ api, cliHelper, postgresqlHelper }) => {
 });
 
 pmmTest(
-  'PMM-T2949 - Verify PostgreSQL services can be picked in Real-Time Analytics and their running queries show within 5 seconds @rta',
+  'PMM-T2949 - Verify PostgreSQL services can be picked in Real-Time Analytics and their running queries show within 5 seconds @postgresql-rta',
   async ({ agentsPage, api, cliHelper, page, postgresqlHelper, queryAnalytics }) => {
     const { rta } = queryAnalytics;
     const queryLabel = 'rta-pg-latency';
@@ -205,7 +198,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-T2950 - Verify Real-Time Analytics shows which session blocks a PostgreSQL query on a row, table or advisory lock @rta',
+  'PMM-T2950 - Verify Real-Time Analytics shows which session blocks a PostgreSQL query on a row, table or advisory lock @postgresql-rta',
   async ({ api, page, postgresqlHelper, queryAnalytics }) => {
     const { rta } = queryAnalytics;
     const rowLabel = 'rta-pg-row';
@@ -416,7 +409,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-T2951 - Verify Real-Time Analytics shows PostgreSQL session details, one row per parallel query and a Truncated label on cut-off queries @rta',
+  'PMM-T2951 - Verify Real-Time Analytics shows PostgreSQL session details, one row per parallel query and a Truncated label on cut-off queries @postgresql-rta',
   async ({ api, page, postgresqlHelper, queryAnalytics }) => {
     const { rta } = queryAnalytics;
     const detailsLabel = 'rta-pg-details';
@@ -567,7 +560,7 @@ pmmTest(
 );
 
 pmmTest(
-  "PMM-T2952 - Verify Real-Time Analytics explains a PostgreSQL monitoring user that can't read other users' sessions or can't log in @rta",
+  "PMM-T2952 - Verify Real-Time Analytics explains a PostgreSQL monitoring user that can't read other users' sessions or can't log in @postgresql-rta",
   async ({ api, page, postgresqlHelper, queryAnalytics }) => {
     const { rta } = queryAnalytics;
     const role = 'limited';
@@ -685,7 +678,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-T2953 - Verify Real-Time Analytics refuses a PostgreSQL service whose PMM Client is older than 3.12.0 @rta',
+  'PMM-T2953 - Verify Real-Time Analytics refuses a PostgreSQL service whose PMM Client is older than 3.12.0 @postgresql-rta',
   async ({ api, cliHelper, dockerHelper, page, postgresqlHelper, queryAnalytics }) => {
     const { rta } = queryAnalytics;
     const oldClient = 'pmm-client-3110';
@@ -739,7 +732,7 @@ pmmTest(
 );
 
 pmmTest(
-  "PMM-T2954 - Verify Query Analytics keeps PostgreSQL queries but not Real-Time Analytics' own polling, with pg_stat_monitor and pg_stat_statements @rta",
+  "PMM-T2954 - Verify Query Analytics keeps PostgreSQL queries but not Real-Time Analytics' own polling, with pg_stat_monitor and pg_stat_statements @postgresql-rta",
   async ({ agentsPage, api, page, postgresqlHelper, qanStoredMetrics, queryAnalytics, urlHelper }) => {
     const { rta } = queryAnalytics;
     const queryLabel = 'rta_pg_qan_marker';
@@ -840,7 +833,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-T2956 - Verify Real-Time Analytics works on PostgreSQL 12 without a Query ID and shows a prepared transaction as the blocker @rta',
+  'PMM-T2956 - Verify Real-Time Analytics works on PostgreSQL 12 without a Query ID and shows a prepared transaction as the blocker @postgresql-rta',
   async ({ page, postgresqlHelper, queryAnalytics, remoteDatabasesHelper }) => {
     const { rta } = queryAnalytics;
     const queryLabel = 'rta-pg12';

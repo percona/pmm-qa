@@ -184,6 +184,7 @@ For test, page-object, fixture, and helper conventions, see [CONTRIBUTING.md](./
 - `@post-release`
 - `@post-server-upgrade`
 - `@post-upgrade`
+- `@postgresql-rta`
 - `@pre-upgrade`
 - `@pt-summary-nightly`
 - `@qan`
