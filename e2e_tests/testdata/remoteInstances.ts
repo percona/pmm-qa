@@ -98,6 +98,24 @@ export const rdsMysql84 = {
   serviceName: 'pmm-qa-rds-mysql-8-4',
 };
 
+export const rdsPostgresqlInstances = (
+  [
+    ['14', 'pmm-qa-rds-pgsql-14'],
+    ['15', 'pmm-qa-postgres-15-10'],
+    ['16', 'pmm-qa-pgsql-16'],
+    ['17', 'pmm-qa-rds-pgsql-17-1'],
+  ] as const
+).map(([version, serviceName]) => ({
+  address: process.env[`PMM_QA_RDS_PGSQL${version}_HOST`] ?? '',
+  cluster: `rdsPostgres${version}-cluster`,
+  environment: `RDS Postgres${version}`,
+  password: process.env[`PMM_QA_RDS_PGSQL${version}_PASSWORD`] ?? '',
+  replicationSet: `rdsPostgres${version}-replication`,
+  serviceName,
+  tls: Number(version) >= 16,
+  username: process.env[`PMM_QA_RDS_PGSQL${version}_USER`] ?? '',
+}));
+
 export const azureCredentials = {
   clientId: process.env.AZURE_CLIENT_ID ?? '',
   clientSecret: process.env.AZURE_CLIENT_SECRET ?? '',
@@ -128,7 +146,7 @@ export const azureDatabases = [
 
 export const auroraInstanceId = 'pmm-qa-aurora3-mysql-instance-1';
 
-export const auroraMysql: AddRemoteInstance = {
+export const auroraMysql = {
   rds: {
     add_node: { node_name: auroraInstanceId, node_type: 'NODE_TYPE_REMOTE_NODE' },
     address: process.env.PMM_QA_AURORA3_MYSQL_HOST ?? '',
@@ -152,7 +170,23 @@ export const auroraMysql: AddRemoteInstance = {
     tls_skip_verify: true,
     username: 'pmm',
   },
-};
+} satisfies AddRemoteInstance;
+
+export const auroraPostgresqlInstances = (
+  [
+    ['15', 'pmm-qa-rds-aurora-15-instance-1'],
+    ['16', 'pmm-qa-aurora-postgres-16-6-instance-1'],
+  ] as const
+).map(([version, instanceId]) => ({
+  cluster: `auroraPostgres${version}-cluster`,
+  environment: `Aurora Postgres${version}`,
+  instanceId,
+  password: process.env[`PMM_QA_RDS_AURORA_PGSQL${version}_PASSWORD`] ?? '',
+  replicationSet: `auroraPostgres${version}-replication`,
+  serviceName: `aurora-postgres${version}-t2010`,
+  tls: version === '16',
+  username: process.env[`PMM_QA_RDS_AURORA_PGSQL${version}_USER`] ?? '',
+}));
 
 export const editedLabels = (
   serviceName: string,

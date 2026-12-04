@@ -24,7 +24,7 @@ This file is the **single authoritative entry point** for AI agents working with
 
 - **What**: QA repository for [Percona Monitoring and Management (PMM)](https://github.com/percona/pmm) — validates PMM Server + PMM Client across UI, CLI, infra provisioning, OS package install/upgrade, and Kubernetes helm-chart deployments.
 - **Product source**: [percona/pmm](https://github.com/percona/pmm) monorepo plus companion `*_exporter` repos. For PMM-side architecture, domain model (Node → Service → Agent) and conventions, refer to [percona/pmm AGENTS.md](https://github.com/percona/pmm/blob/main/AGENTS.md).
-- **Polyglot test repo**: TypeScript + Playwright, JavaScript + CodeceptJS, Python + Ansible, Bash + BATS.
+- **Polyglot test repo**: TypeScript + Playwright, Python + Ansible, Bash + BATS.
 - **Suite isolation**: each suite has its own dependency manifest, lint config and runner — **do not assume conventions cross between suites** unless this document explicitly says so.
 
 ## Repository Map
@@ -34,8 +34,7 @@ Each test suite has its own dependency manifest, lint config and runner. **Read 
 | Directory | Purpose | Docs / entry point |
 | ----------- | --------- | -------------------- |
 | [cli/](cli/) | Playwright-runner CLI tests for `pmm-admin` (no browser) | [README.md](cli/README.md) · [playwright.config.ts](cli/playwright.config.ts) |
-| [codeceptjs-e2e/](codeceptjs-e2e/) | **Legacy** CodeceptJS UI e2e suite — do not add new coverage unless extending an area that exists only here | [README.md](codeceptjs-e2e/README.md) · [CONTRIBUTING.md](codeceptjs-e2e/CONTRIBUTING.md) |
-| [e2e_tests/](e2e_tests/) | **Active** Playwright UI e2e suite — preferred for all new UI tests | [README.md](e2e_tests/README.md) · [CONTRIBUTING.md](e2e_tests/CONTRIBUTING.md) · [playwright.config.ts](e2e_tests/playwright.config.ts) · [fixtures/pmmTest.ts](e2e_tests/fixtures/pmmTest.ts) |
+| [e2e_tests/](e2e_tests/) | Playwright UI e2e suite — all UI tests go here | [README.md](e2e_tests/README.md) · [CONTRIBUTING.md](e2e_tests/CONTRIBUTING.md) · [playwright.config.ts](e2e_tests/playwright.config.ts) · [fixtures/pmmTest.ts](e2e_tests/fixtures/pmmTest.ts) |
 | [qa-integration/](qa-integration/) | `pmm-framework` (bash CLI) that provisions PMM Clients and monitored DBs on prebaked images on the `pmm-qa` Docker network | [pmm-framework/README.md](qa-integration/pmm_qa/pmm-framework/README.md) · [lib/config.sh](qa-integration/pmm_qa/pmm-framework/lib/config.sh) · [ARCHITECTURE.md](qa-integration/pmm_qa/pmm-framework/ARCHITECTURE.md) |
 | [psmdb_pbm_auth_tests/](psmdb_pbm_auth_tests/) | Bats suites for PSMDB backup/restore through PMM and each authentication method, run by `PMM_PSMDB_PBM_FULL.yml` after pmm-framework sets up PSMDB | [README.md](psmdb_pbm_auth_tests/README.md) |
 | [package_tests/](package_tests/) | Ansible playbooks for OS-level pmm-client install + upgrade (deb/rpm/tarball, auth modes, custom path/port, GSSAPI) | [pmm3-client_integration.yml](package_tests/pmm3-client_integration.yml) |
@@ -50,7 +49,6 @@ Each test suite has its own dependency manifest, lint config and runner. **Read 
 ```mermaid
 flowchart LR
     subgraph Drivers["GitHub Actions"]
-        ghaCjs["runner-e2e-tests-codeceptjs.yml"]
         ghaPw["runner-e2e-tests-playwright.yml"]
         ghaCli["runner-integration-cli-tests.yml"]
         ghaPkg["pmm3-package-tests-matrix.yml"]
@@ -63,7 +61,6 @@ flowchart LR
     end
 
     subgraph Suites["Test suites"]
-        cjs["codeceptjs-e2e (legacy)"]
         e2e["e2e_tests (Playwright)"]
         cli["cli (Playwright runner)"]
         pkg["package_tests (Ansible)"]
@@ -71,12 +68,11 @@ flowchart LR
     end
 
     Setup --> Suites
-    ghaCjs --> cjs
     ghaPw --> e2e
     ghaCli --> cli
     ghaPkg --> pkg
     ghaHelm --> helm
-    ghaNightly --> cjs
+    ghaNightly --> e2e
     Suites --> DUT["PMM Server + PMM Client (DUT)"]
 ```
 
@@ -84,13 +80,12 @@ flowchart LR
 
 ## CI / Pipelines
 
-All CI runs are GitHub Actions workflows under [.github/workflows/](.github/workflows/) (32 workflow files). Naming convention:
+All CI runs are GitHub Actions workflows under [.github/workflows/](.github/workflows/) (28 workflow files). Naming convention:
 
-- `runner-*.yml` — **reusable** workflow that runs one suite (drives codeceptjs-e2e, e2e_tests, cli, package_tests, easy-install, podman).
+- `runner-*.yml` — **reusable** workflow that runs one suite (drives e2e_tests, cli, package_tests, easy-install, podman).
 - `fb-*.yml` — **feature-build** wrappers invoking a runner against a PR build.
 - `*-matrix*.yml` — matrix wrappers fanning a runner across versions/OS/arch.
 - `nightly-e2e-tests-matrix.yml` — remote nightly E2E matrix (triggered by Jenkins after PMM Server is up).
-- `runner-e2e-tests-codeceptjs-remote-nightly-*.yml` — nightly remote setup and test runners for CodeceptJS.
 - `helm-tests.yml` — the only k8s entry point.
 - `lint.yml` — repo-wide lint gate (see [Linting](#linting) below); intended as a required check.
 - `nightly-test-suite.yml` — every GitHub Actions suite in one dispatch, for a release candidate or for the dev build (see [External orchestration](#external-orchestration) below).
@@ -129,7 +124,7 @@ The linters do not model `set -u`/`set -e` **runtime** aborts either. `make synt
 
 `.yamllint` runs `line-length` at **max 200** and `indentation` with `indent-sequences: whatever`; `trailing-spaces` is still off. 200 is where the repo's real ceiling sits: below it there is nothing left to fix, and every line above it is shell command text, so tightening the max means rewrapping provisioning commands rather than YAML. `indent-sequences: whatever` enforces mapping indentation — the kind that changes meaning — while leaving sequence style to the file, because the Ansible playbooks put `- name:` level with `tasks:` and normalising that would reindent every task block in the repo. Three block scalars carry a `# yamllint disable rule:line-length` region with the reason inline: their length lives inside a single-quoted command (or a systemd unit in a heredoc) that a backslash-newline cannot split. Keep the directive line itself bare — yamllint ignores a `disable` line that carries trailing prose.
 
-actionlint's embedded shellcheck is on at its own default severity — info and style included — with no suppression in `.github/actionlint.yaml` and no `SHELLCHECK_OPTS` narrowing. A `run:` block is shell, and the `.sh` files those blocks invoke are held to `-S warning`, so the inline shell is if anything checked harder than the scripts next to it. Seven findings carry an inline `# shellcheck disable=SC2016` with the reason beside them: five are `bash -c '...'` readiness polls where the inner shell must do the expanding and `%{http_code}` has to reach curl literally, two are a `sed` that substitutes a literal on purpose. Note that a `# shellcheck ...` line inside a `run:` block is script text, so directives work there — unlike yamllint, whose `disable-line` cannot reach inside a block scalar.
+actionlint's embedded shellcheck is on at its own default severity — info and style included — with no suppression in `.github/actionlint.yaml` and no `SHELLCHECK_OPTS` narrowing. A `run:` block is shell, and the `.sh` files those blocks invoke are held to `-S warning`, so the inline shell is if anything checked harder than the scripts next to it. Five findings carry an inline `# shellcheck disable=SC2016` with the reason beside them, all `bash -c '...'` readiness polls where the inner shell must do the expanding and `%{http_code}` has to reach curl literally. Note that a `# shellcheck ...` line inside a `run:` block is script text, so directives work there — unlike yamllint, whose `disable-line` cannot reach inside a block scalar.
 
 `ruff.toml` declares the rule set explicitly. `ruff check` with no config uses whatever `select` the installed ruff defaults to, and that default has widened between releases — so an unpinned ruff reports a different set of findings on CI than on your machine, which is exactly how the gate first went red. The declared set is `E4`/`E7`/`E9`/`F`, ruff's documented default and the set the baseline was measured against; `lint.yml` logs `ruff --version` so a future drift is visible in the run. Widening the set is a deliberate change, not a config to loosen — see the note in `ruff.toml` for what a broader default currently reports.
 
@@ -158,7 +153,7 @@ twice and declined both times; the reasoning, so it does not need re-deriving:
   Ruff formatter and Biome, with documented conflicts). That is the same drift
   class as the unpinned ruff above, with more tools behind one tag.
 - **It drops three checks we run:** `tsc --noEmit` (it type-checks via eslint
-  only), `docker compose config -q` over the 21 compose files, and the
+  only), `docker compose config -q` over the 11 compose files, and the
   workspace-aware `npm run lint` that resolves each workspace's own plugins.
 
 The tools it would have brought that are worth having were taken directly
@@ -169,7 +164,7 @@ single small binary, unlike the image.
 
 ## Playwright E2E Suite (`e2e_tests/`)
 
-Preferred location for all new UI tests. See [e2e_tests/README.md](e2e_tests/README.md) for full setup and run instructions.
+All UI tests live here. See [e2e_tests/README.md](e2e_tests/README.md) for full setup and run instructions.
 
 ### Configuration highlights
 
@@ -178,7 +173,7 @@ Preferred location for all new UI tests. See [e2e_tests/README.md](e2e_tests/REA
 - **Browser**: Chromium only
 - **Workers**: `WORKERS` env var (default `1`; CI workflows also default to `1`)
 - **Retries**: `2` in CI, `0` locally
-- **Reporters**: list + HTML + JSON (CI uses Launchable for test subsetting)
+- **Reporters**: list + HTML + JSON (CI keeps the JSON report as `test-results-*` artifacts for the Tests page)
 - **Fixtures**: use `pmmTest` from `@fixtures/pmmTest` — not raw `test` from `@playwright/test`
 
 ### Test areas (`e2e_tests/tests/`)
@@ -207,15 +202,15 @@ Tests use class-based page objects in `e2e_tests/pages/`:
 
 ### Test titles and Zephyr keys
 
-Every test title starts with the real key of the Zephyr case it automates, in the same format for Playwright and CodeceptJS.
-CodeceptJS reports each result to that case; Playwright has no Zephyr reporter yet, so there the key is for traceability only.
+Every test title starts with the real key of the Zephyr case it automates.
+No reporter posts Playwright results to Zephyr yet, so the key is for traceability only.
 
 | Test covers | Title |
 | --- | --- |
 | One case | `PMM-T2087 - Verify description @tag` |
 | Several cases | `PMM-T948 + PMM-T947 - Verify A, Verify B @tag` |
 
-- The CodeceptJS reporter splits the title on ` - ` and then on ` + ` ([reporter_helper.js](codeceptjs-e2e/tests/helper/reporter_helper.js)), so keep both separators exactly.
+- Keep both separators exactly: the keys end at ` - ` and are joined by ` + `, so they can be parsed back out of the title.
 - Use the key of the case being automated. A test with no case gets one created in Zephyr first; a key is never invented.
 - When an existing test already covers a case's steps, add the key to that test's title with ` + ` instead of writing a second test.
 
@@ -255,7 +250,7 @@ Agents working here capture reusable lessons with the `skill-gardener` skill; le
 - Use `e2e_tests/api/` helpers for test setup/teardown via REST API
 - Use path aliases (`@pages/`, `@helpers/`) in imports
 - Use Playwright's `test.step()` for readable test structure — a **value-returning** `const x = await pmmTest.step(...)` needs expression statements as neighbours: `@stylistic/padding-line-between-statements` in `e2e_tests/eslint.config.mjs` forbids a blank line between adjacent `const`s while requiring one around block-like statements, so placing one next to another `const` is unsatisfiable and `--fix` answers with `ESLintCircularFixesWarning`
-- Read suite-specific docs before contributing to `cli/`, `codeceptjs-e2e/`, or `package_tests/`
+- Read suite-specific docs before contributing to `cli/` or `package_tests/`
 - Validating **your own** unmerged script against a live environment: run it from the PR ref, never a working-tree path — `git show origin/<branch>:<path> >/tmp/x.sh` — then fingerprint what actually executed (grep a token unique to the new code) and confirm its result against a raw ground-truth listing. A dry run of a reaper from a checkout sitting on `main` reported `volumes=0`; the PR's own code found 64, against 66 orphans the raw API listing confirmed. The same rule covers anything deployed: verify the deployed artifact's *content*, not a diff against a checkout that may itself be stale. This is for code you are the author of — **reviewing** someone's PR never runs its tooling (`qa-code-review` section 1); inspect it instead
 - Write a skill or agent that wraps an **external CLI against the installed binary** — install the version CI actually pins and read `--help` for the real subcommand tree before documenting a single command
 - Set **both** git identity fields on a fresh worktree before committing — `git -C "$WT" config user.name` and `git -C "$WT" config user.email`, copied from the repo's previous commit by the same author. A single `-c user.name=…` override leaves the container's default email on the commit, and the amend and force-push that would fix it are denied as destructive, so the PR carries the mismatch
@@ -266,7 +261,6 @@ Agents working here capture reusable lessons with the `skill-gardener` skill; le
 - Don't hardcode PMM Server URLs — use `PMM_UI_URL` env var
 - Don't hardcode admin passwords — use `ADMIN_PASSWORD` env var (default `admin`)
 - Don't skip cleanup — CI runs accumulate state across tests
-- Don't mix Playwright Test and CodeceptJS patterns — new UI tests go in `e2e_tests/` (Playwright)
 - Don't write a command into a skill or agent on someone else's say-so — vendor docs or a reviewer's suggestion alike; run it in the environment that file targets first. Vendor docs may describe an unreleased, renamed or separately-packaged tool whose commands the installed one doesn't have, and a reviewer's suggestion is a hypothesis until it runs: two on #1274 were unworkable in this environment and only execution showed it. Where it can't be run or authenticated while authoring, mark command names and flags verified but output field names **unverified**, with an instruction to print one payload and correct them on the first real run, rather than inventing plausible keys — the next session reads an unverified command as confirmed, which is worse than an acknowledged gap
 
 ## Environment Variables

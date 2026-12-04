@@ -40,7 +40,7 @@ jobs:
                 | map(select(.[1] | IN($minors[]))) | sort[] | map(tostring) | join(".")')
           RC_VERSION=$(curl -fsS 'https://hub.docker.com/v2/repositories/perconalab/pmm-server/tags?page_size=100&name=rc&ordering=last_updated' \
             | jq -r 'first(.results[].name | select(test("-rc$")))')
-          DEV_LATEST_VERSION=$(curl -fsS https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/refs/heads/v3/VERSION)
+          DEV_LATEST_VERSION=$(curl -fsS https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/HEAD/VERSION)
           if [ "$NIGHTLY_TESTS" = true ]; then
             GA_UPGRADE_TAG=perconalab/pmm-server:3-dev-latest
             GA_UPGRADE_VERSION=$DEV_LATEST_VERSION

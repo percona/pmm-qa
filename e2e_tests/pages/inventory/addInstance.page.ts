@@ -53,7 +53,9 @@ export default class AddInstancePage extends BasePage {
     useTls: this.grafanaIframe().getByTestId('tls-field-label'),
   };
   elements = {
-    disableCollectorsLabel: this.grafanaIframe().getByTestId(/^(mysql_)?disable_collectors-field-label$/),
+    disableCollectorsLabel: this.grafanaIframe().getByTestId(
+      /^(mysql_|postgresql_)?disable_collectors-field-label$/,
+    ),
     nodes: this.grafanaIframe().getByTestId('nodes-selectbox'),
     noDiscoveryResults: this.grafanaIframe().getByTestId('table-no-data'),
     pgStatMonitor: this.grafanaIframe().getByRole('radio', { name: 'PG Stat Monitor' }),
@@ -64,6 +66,7 @@ export default class AddInstancePage extends BasePage {
   };
   inputs = {
     accessKey: this.grafanaIframe().getByTestId('aws_access_key-text-input'),
+    autoDiscoveryLimit: this.grafanaIframe().getByTestId('autoDiscoveryLimit-number-input'),
     availabilityZone: this.grafanaIframe().getByTestId('az-text-input'),
     azureClientId: this.grafanaIframe().getByTestId('azure_client_id-text-input'),
     azureClientSecret: this.grafanaIframe().getByTestId('azure_client_secret-password-input'),
@@ -72,7 +75,9 @@ export default class AddInstancePage extends BasePage {
     cluster: this.grafanaIframe().getByTestId('cluster-text-input'),
     customLabels: this.grafanaIframe().getByTestId('custom_labels-textarea-input'),
     database: this.grafanaIframe().getByTestId('database-text-input'),
-    disableCollectors: this.grafanaIframe().getByTestId(/^(mysql_)?disable_collectors-text-input$/),
+    disableCollectors: this.grafanaIframe().getByTestId(
+      /^(mysql_|postgresql_)?disable_collectors-text-input$/,
+    ),
     environment: this.grafanaIframe().getByTestId('environment-text-input'),
     host: this.grafanaIframe().getByTestId('address-text-input'),
     maxQueryLength: this.grafanaIframe().getByTestId('maxQueryLength-text-input'),
@@ -96,7 +101,7 @@ export default class AddInstancePage extends BasePage {
   };
   messages = {
     disableCollectorsError: this.grafanaIframe().getByTestId(
-      /^(mysql_)?disable_collectors-field-error-message$/,
+      /^(mysql_|postgresql_)?disable_collectors-field-error-message$/,
     ),
     hostRequired: this.grafanaIframe().getByTestId('address-field-error-message'),
     maxQueryLengthError: this.grafanaIframe().getByTestId('maxQueryLength-field-error-message'),
@@ -198,11 +203,19 @@ export default class AddInstancePage extends BasePage {
 
   fillDiscoveredRdsInstance = async (
     awsCredentials: { accessKey: string; secretKey: string },
-    fields: Parameters<AddInstancePage['fillDiscoveredInstanceFields']>[0],
+    fields: Parameters<AddInstancePage['fillRdsInstanceForm']>[0],
   ) => {
-    await this.discoverRds(awsCredentials.accessKey, awsCredentials.secretKey);
-    await this.builders.discoveredInstance(fields.serviceName).click({ timeout: Timeouts.THIRTY_SECONDS });
+    await this.openDiscoveredRdsInstance(awsCredentials, fields.serviceName);
+    await this.fillRdsInstanceForm(fields);
+  };
+
+  fillRdsInstanceForm = async (
+    fields: Parameters<AddInstancePage['fillDiscoveredInstanceFields']>[0] & { tls?: boolean },
+  ) => {
     await this.selectNode('pmm-server');
+
+    if (fields.tls) await this.buttons.useTls.check();
+
     await this.fillDiscoveredInstanceFields(fields);
   };
 
@@ -238,6 +251,22 @@ export default class AddInstancePage extends BasePage {
     await this.inputs.tlsKey.fill(certificates.key);
   };
 
+  openDiscoveredAzureInstance = async (
+    azureCredentials: Parameters<AddInstancePage['discoverAzure']>[0],
+    instanceId: string,
+  ) => {
+    await this.discoverAzure(azureCredentials);
+    await this.builders.discoveredInstance(instanceId).click({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
+  openDiscoveredRdsInstance = async (
+    awsCredentials: { accessKey: string; secretKey: string },
+    instanceId: string,
+  ) => {
+    await this.discoverRds(awsCredentials.accessKey, awsCredentials.secretKey);
+    await this.builders.discoveredInstance(instanceId).click({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
   parseUrl = async (url: string) => {
     await this.buttons.parseFromUrl.click({ timeout: Timeouts.THIRTY_SECONDS });
     await this.inputs.url.fill(url, { timeout: Timeouts.THIRTY_SECONDS });
@@ -248,6 +277,11 @@ export default class AddInstancePage extends BasePage {
   selectNode = async (nodeName: string) => {
     await this.elements.nodes.click({ timeout: Timeouts.ONE_MINUTE });
     await this.builders.nodeOption(nodeName).click({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
+  setAutoDiscoveryLimit = async (limit: string) => {
+    await this.builders.radioLabel('Custom').click();
+    await this.inputs.autoDiscoveryLimit.fill(limit);
   };
 
   verifyPgStatMonitorIsDefault = async () => {

@@ -6,7 +6,7 @@ import InventoryApi from '@api/inventory.api';
 import { AddRdsParameters, AddRdsResponse, AddServiceResponse, RdsExporter } from '@interfaces/inventory';
 
 // The Percona QA RDS instances listen on a non-default port, all in one region.
-const rdsPort = 42_001;
+export const rdsPort = 42_001;
 const rdsRegion = 'us-east-2';
 
 export default class ManagementApi {
@@ -20,17 +20,22 @@ export default class ManagementApi {
           aws_access_key: parameters.awsAccessKey,
           aws_secret_key: parameters.awsSecretKey,
           cluster: parameters.cluster,
-          engine: 'DISCOVER_RDS_ENGINE_MYSQL',
+          engine:
+            parameters.engine === 'postgresql'
+              ? 'DISCOVER_RDS_ENGINE_POSTGRESQL'
+              : 'DISCOVER_RDS_ENGINE_MYSQL',
           environment: parameters.environment,
           instance_id: parameters.instanceId,
           node_name: parameters.serviceName,
           password: parameters.password,
           port: rdsPort,
-          qan_mysql_perfschema: true,
+          qan_mysql_perfschema: parameters.engine !== 'postgresql',
+          qan_postgresql_pgstatements: parameters.engine === 'postgresql',
           rds_exporter: !!parameters.rdsExporter,
           region: rdsRegion,
           replication_set: parameters.replicationSet,
           service_name: parameters.serviceName,
+          tls: parameters.tls,
           tls_skip_verify: true,
           username: parameters.username,
         },
@@ -51,7 +56,7 @@ export default class ManagementApi {
     type: keyof AddServiceResponse,
     name: string,
     port: number,
-    credentials: Record<string, string> = {},
+    credentials: Record<string, unknown> = {},
   ): Promise<{ node_id: string; service_id: string }> => {
     let service = { node_id: '', service_id: '' };
 
