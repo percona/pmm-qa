@@ -31,3 +31,7 @@ Do not edit `data/index.json` by hand.
 
 `n` identifies the step; the page does not show it and numbers the steps 1, 2, 3… in report order, grouped by `phase`, which is required. `state` is one of `done`, `failed`, `running`, `waiting` (due, waits for a
 person), `pending` (not due yet) or `skipped`. A `failed` or `waiting` step says what and who in `note`.
+
+The site is public, so a report carries no security details and no personal contact data: the publisher rejects CVE and GHSA
+ids, email addresses and Slack mentions in any field. A failed security step says only that it failed and points to the release
+thread.

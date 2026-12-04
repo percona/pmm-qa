@@ -15,6 +15,9 @@ jq -e '(.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and (.updated | type == "
     and (.state | IN("done", "failed", "running", "waiting", "pending", "skipped"))
     and ((.state | IN("failed", "waiting") | not) or (.note | type == "string" and length > 0)))' "$REPORT" >/dev/null \
   || { echo "report needs version X.Y.Z, updated, and steps with n, phase, name, a known state, and a note when failed or waiting" >&2; exit 1; }
+# The site is public: security issues and personal contact data stay in the release thread (Data Classification Policy).
+leak="$(jq -r '[.. | strings | select(test("CVE-[0-9]{4}-[0-9]+|GHSA-[0-9a-z]{4}-|[^@/[:space:]]+@[^@/[:space:]]+\\.[a-z]{2,}|<[@!]"; "i"))] | first // empty' "$REPORT")"
+[ -z "$leak" ] || { echo "report must not carry CVE or GHSA ids, email addresses or Slack mentions: $leak" >&2; exit 1; }
 version="$(jq -r .version "$REPORT")"
 summary="$(jq -r '[.steps[].state] | group_by(.) | map("\(length) \(.[0])") | join(", ")' "$REPORT")"
 
