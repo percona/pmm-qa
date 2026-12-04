@@ -113,7 +113,8 @@ export default class Dashboards extends BasePage {
     polystatValue: (panelName: string, label: string) =>
       this.builders
         .panelContentByExactName(panelName)
-        .locator(`text.toplabel:text-is("${label}") + text[class^="valueLabel"]`),
+        .getByText(label, { exact: true })
+        .locator('xpath=following-sibling::*[starts-with(@class, "valueLabel")][1]'),
     removeAdHocFilter: (key: string) =>
       this.grafanaIframe().getByRole('button', { name: `Remove filter with key ${key}` }),
     removeSelectedVariableValue: (variableName: DropdownName) =>
@@ -130,7 +131,10 @@ export default class Dashboards extends BasePage {
         .locator('[class*="multi-value-container"], [class*="singleValue"]'),
     // A stat panel with several series prints each title with its value in the next sibling, as plain divs.
     statValue: (panelName: string, title: string) =>
-      this.builders.panelContentByExactName(panelName).locator(`div:text-is("${title}") + div`),
+      this.builders
+        .panelContentByExactName(panelName)
+        .getByText(title, { exact: true })
+        .locator('xpath=following-sibling::div[1]'),
     tableCell: (panelName: string, rowIndex: number, columnIndex: number) =>
       this.builders
         .tableRows(panelName)
