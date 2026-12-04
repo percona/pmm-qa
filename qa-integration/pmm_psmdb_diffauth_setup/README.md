@@ -8,7 +8,8 @@ Server and Kerberos services with its own.
 
 - `docker-compose-pmm-psmdb.yaml`: the stack.
 - `generate_certs.sh`: the CA, server and client certificates, made with
-  easy-rsa into `certs/` (git-ignored); the CodeceptJS TLS tests read them.
+  easy-rsa into `certs/` (git-ignored) and mounted at `/mongodb_certs` in
+  `psmdb-server`; `diffauth.bats` and the Playwright TLS tests read them.
 - `conf/mongod.conf`, `init/setup_psmdb.js`: mongod's config and the users and
   roles it starts with.
 

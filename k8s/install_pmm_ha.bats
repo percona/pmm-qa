@@ -326,20 +326,55 @@ argocd_install() {
     [[ "$output" == *"--timeout must be like 15m"* ]]
 }
 
-@test "helm install still runs helm upgrade and patches the eks Service, without Argo CD" {
+@test "helm install still runs helm upgrade and sets the eks LoadBalancer through chart values, without Argo CD" {
     fake_cluster
     run "$SCRIPT" --platform eks --chart-branch main \
         --image perconalab/pmm-server:3-dev-latest --external-access
     echo "$output"
     [ "$status" -eq 0 ]
     grep -q "^helm upgrade --install pmm-operators " "$FAKE/calls"
-    grep -q "^helm upgrade --install pmm-ha " "$FAKE/calls"
-    grep -q "^kubectl patch svc pmm-ha-haproxy" "$FAKE/calls"
+    pmm_install="$(grep "^helm upgrade --install pmm-ha " "$FAKE/calls")"
+    [[ "$pmm_install" == *"--set haproxy.service.type=LoadBalancer"* ]]
+    [[ "$pmm_install" == *'--set-string haproxy.service.annotations.service\.beta\.kubernetes\.io/aws-load-balancer-type=nlb'* ]]
+    [[ "$pmm_install" == *'--set-string haproxy.service.annotations.service\.beta\.kubernetes\.io/aws-load-balancer-scheme=internet-facing'* ]]
+    refute grep -q "^kubectl patch svc" "$FAKE/calls"
     refute grep -q "argocd\|haproxy-tls-secret\|PMM_CLICKHOUSE_DATASOURCE_PASSWORD" "$FAKE/calls"
     grep -q "PG_PASSWORD=" "$FAKE/calls"
     refute grep -q "^install_method=\|^argocd" "$SUMMARY_FILE"
     grep -q "^postgres_password=." "$SUMMARY_FILE"
     grep -qx "chart=from-helm-list-1.0.0" "$SUMMARY_FILE"
+}
+
+@test "helm install on lke sets the LoadBalancer through chart values, without AWS annotations" {
+    fake_cluster
+    run "$SCRIPT" --platform lke --chart-branch main \
+        --image perconalab/pmm-server:3-dev-latest --external-access
+    echo "$output"
+    [ "$status" -eq 0 ]
+    pmm_install="$(grep "^helm upgrade --install pmm-ha " "$FAKE/calls")"
+    [[ "$pmm_install" == *"--set haproxy.service.type=LoadBalancer"* ]]
+    [[ "$pmm_install" != *"aws-load-balancer"* ]]
+    refute grep -q "^kubectl patch svc" "$FAKE/calls"
+}
+
+@test "helm install without --external-access passes no haproxy service values" {
+    fake_cluster
+    run "$SCRIPT" --platform eks --chart-branch main \
+        --image perconalab/pmm-server:3-dev-latest
+    echo "$output"
+    [ "$status" -eq 0 ]
+    pmm_install="$(grep "^helm upgrade --install pmm-ha " "$FAKE/calls")"
+    [[ "$pmm_install" != *"haproxy.service"* ]]
+}
+
+@test "a user --set haproxy.service.type comes after the external-access one, so it wins" {
+    fake_cluster
+    run "$SCRIPT" --platform eks --chart-branch main \
+        --image perconalab/pmm-server:3-dev-latest --external-access --set haproxy.service.type=NodePort
+    echo "$output"
+    [ "$status" -eq 0 ]
+    pmm_install="$(grep "^helm upgrade --install pmm-ha " "$FAKE/calls")"
+    [[ "$pmm_install" == *"haproxy.service.type=LoadBalancer"*"haproxy.service.type=NodePort"* ]]
 }
 
 released_render() {
