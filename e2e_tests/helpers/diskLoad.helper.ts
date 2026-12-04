@@ -4,9 +4,10 @@ import CliHelper from '@helpers/cli.helper';
 export type IostatRow = Record<string, number>;
 
 export interface DiskLoadWindow {
-  // End of the iostat window, on a 5-minute boundary so Grafana's 5m step has a point exactly there.
-  end: number;
   iostat: Record<string, IostatRow>;
+  // Dashboard URL parameters from the end of the iostat window, on a 5-minute boundary so Grafana's 5m step
+  // has a point exactly there.
+  range: { from: string; interval: string; to: string };
 }
 
 export interface CombinedIostat {
@@ -64,6 +65,9 @@ export const combinePhysicalDisks = (iostat: Record<string, IostatRow>): Combine
     writeSize: (sum(rows, 'wkB/s') * 1_024) / writeOps,
   };
 };
+
+export const deviceBandwidth = (iostat: Record<string, IostatRow>, device: string) =>
+  iostat[device]['rkB/s'] + iostat[device]['wkB/s'];
 
 export default class DiskLoadHelper {
   readonly workDirs = { lvmAndRaid: '/var/tmp/pmm-io-lvm-raid', twoDisks: '/var/tmp/pmm-io-two-disks' };
@@ -177,9 +181,11 @@ export default class DiskLoadHelper {
       }
     }
 
+    const end = Math.floor(Number(read('iostat_end')) / 300) * 300;
+
     return {
-      end: Math.floor(Number(read('iostat_end')) / 300) * 300,
       iostat,
+      range: { from: String(end * 1_000), interval: '5m', to: String((end + 60) * 1_000) },
     };
   };
 

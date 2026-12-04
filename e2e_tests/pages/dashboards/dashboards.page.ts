@@ -3,7 +3,7 @@ import { GrafanaPanel } from '@interfaces/grafanaPanel';
 import { GetService } from '@interfaces/inventory';
 import apiEndpoints from '@helpers/apiEndpoints';
 import { replaceWildcards } from '@helpers/metrics.helper';
-import { grafanaValuePattern, parseGrafanaValue } from '@helpers/grafanaValue.helper';
+import { grafanaValuePattern, parseGrafanaValue } from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
 import BasePage, { DropdownName } from '@pages/base.page';
 import { ValkeyDashboards, ValkeyDashboardsType } from '@valkey';
@@ -297,7 +297,7 @@ export default class Dashboards extends BasePage {
         .innerText({ timeout: Timeouts.THIRTY_SECONDS }),
     );
 
-  // Reads a legend calc such as "2.18K ops/s" as a number, scaled by its SI prefix.
+  // Reads a legend calc such as "2.18K ops/s" as a number in base units.
   getLegendCalc = async (panelName: string, seriesName: string, calc = 'Mean'): Promise<number> => {
     const headers = (await this.builders.panelLegendHeaders(panelName).allTextContents()).map((text) =>
       text.trim(),
@@ -309,13 +309,11 @@ export default class Dashboards extends BasePage {
     const text =
       (await this.builders.panelLegendRow(panelName, seriesName).locator('td').nth(column).textContent()) ??
       '';
-    const [, value, prefix = ''] = /([\d.]+)\s*([KMBT]?)/.exec(text) ?? [];
+    const value = parseGrafanaValue(text);
 
-    if (value === undefined) throw new Error(`${panelName} ${seriesName} ${calc} is not a number: "${text}"`);
+    if (Number.isNaN(value)) throw new Error(`${panelName} ${seriesName} ${calc} is not a number: "${text}"`);
 
-    return (
-      parseFloat(value) * { '': 1, B: 1e9, K: 1e3, M: 1e6, T: 1e12 }[prefix as '' | 'B' | 'K' | 'M' | 'T']
-    );
+    return value;
   };
 
   getLegendMaxSeconds = async (panelName: string, seriesName: string) => {
@@ -581,7 +579,6 @@ export default class Dashboards extends BasePage {
     expect.soft(missingMetrics, `Metrics without data are: ${missingMetrics}`).toHaveLength(0);
   };
 
-  // Disk IO Utilization is the busiest disk's %util, so it never goes above 100%.
   verifyDiskUtilization = async (reading: Locator, busiestDiskPercent: number, description: string) => {
     const percent = (await this.getReading(reading)) * 100;
 
