@@ -11,10 +11,6 @@ on:
         description: 'Upgrade every version to 3-dev-latest instead of the latest RC'
         default: false
         type: boolean
-      upgrade_image:
-        description: 'Nightly upgrade target instead of perconalab/pmm-server:3-dev-latest, e.g. a feature build'
-        default: ''
-        type: string
   workflow_call:
     inputs:
       pmm_qa_branch:
@@ -25,10 +21,6 @@ on:
         description: 'Upgrade every version to 3-dev-latest instead of the latest RC'
         default: false
         type: boolean
-      upgrade_image:
-        description: 'Nightly upgrade target instead of perconalab/pmm-server:3-dev-latest, e.g. a feature build'
-        default: ''
-        type: string
 
 jobs:
   prepare:
@@ -41,7 +33,6 @@ jobs:
         shell: bash
         env:
           NIGHTLY_TESTS: ${{ inputs.nightly_tests }}
-          UPGRADE_IMAGE: ${{ inputs.upgrade_image }}
         run: |
           VERSIONS=$(curl -fsS 'https://hub.docker.com/v2/repositories/percona/pmm-server/tags?page_size=100' \
             | jq -r '[.results[].name | select(test("^3\\.[0-9]+\\.[0-9]+$")) | split(".") | map(tonumber)]
@@ -51,7 +42,7 @@ jobs:
             | jq -r 'first(.results[].name | select(test("-rc$")))')
           DEV_LATEST_VERSION=$(curl -fsS https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/HEAD/VERSION)
           if [ "$NIGHTLY_TESTS" = true ]; then
-            GA_UPGRADE_TAG=${UPGRADE_IMAGE:-perconalab/pmm-server:3-dev-latest}
+            GA_UPGRADE_TAG=perconalab/pmm-server:3-dev-latest
             GA_UPGRADE_VERSION=$DEV_LATEST_VERSION
             GA_CLIENT_REPOSITORY=experimental
           else
