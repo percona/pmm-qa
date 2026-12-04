@@ -138,8 +138,6 @@ jobs:
     name: CLI integration (pmm-cli-integration-tests)
     needs: [plan, resolve]
     uses: ./.github/workflows/integration-cli-tests.yml
-    secrets:
-      LAUNCHABLE_TOKEN: ${{ secrets.LAUNCHABLE_TOKEN }}
     with:
       pmm_qa_branch: ${{ inputs.pmm_qa_branch }}
       pmm_server_image: ${{ needs.resolve.outputs.server_image }}
@@ -155,8 +153,6 @@ jobs:
       matrix:
         include: ${{ fromJson(needs.plan.outputs.compat_matrix) }}
     uses: ./.github/workflows/integration-cli-tests.yml
-    secrets:
-      LAUNCHABLE_TOKEN: ${{ secrets.LAUNCHABLE_TOKEN }}
     with:
       pmm_qa_branch: ${{ inputs.pmm_qa_branch }}
       pmm_server_image: ${{ needs.resolve.outputs.server_image }}
