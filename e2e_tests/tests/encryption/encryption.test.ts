@@ -231,19 +231,8 @@ pmmTest.describe('Valkey TLS and S3 location secrets', () => {
   let upgradeRequest: APIRequestContext | undefined;
   let upgradeVolume = '';
 
-  pmmTest.beforeAll(async ({ cliHelper }) => {
-    cliHelper
-      .execute(
-        `mkdir -p ${valkeyTlsDir} && cd ${valkeyTlsDir} && ` +
-          'openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=pmm-qa-encryption-ca -keyout ca.key -out ca.crt && ' +
-          `openssl req -newkey rsa:2048 -nodes -subj /CN=${valkeyContainer} -keyout server.key -out server.csr && ` +
-          `echo subjectAltName=DNS:${valkeyContainer} > server.ext && ` +
-          'openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 -extfile server.ext -out server.crt && ' +
-          'openssl req -newkey rsa:2048 -nodes -subj /CN=pmm-encryption-client -keyout client.key -out client.csr && ' +
-          'openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 -out client.crt && ' +
-          'chmod 644 *',
-      )
-      .assertSuccess();
+  pmmTest.beforeAll(async ({ cliHelper, encryptionHelper }) => {
+    encryptionHelper.writeTlsFiles(valkeyTlsDir, valkeyContainer);
     valkeyTls.ca = readFileSync(`${valkeyTlsDir}/ca.crt`, 'utf8');
     valkeyTls.cert = readFileSync(`${valkeyTlsDir}/client.crt`, 'utf8');
     valkeyTls.key = readFileSync(`${valkeyTlsDir}/client.key`, 'utf8');

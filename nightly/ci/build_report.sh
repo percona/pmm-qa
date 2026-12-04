@@ -3,7 +3,8 @@
 # Usage: build_report.sh <results.json>, where results.json is the orchestrator's
 # `results` map: {"<lane>": {"job", "number", "url", "result"}}. A lane named
 # "<family> / <leaf>" is grouped under <family>. A lane whose url is a GitHub Actions
-# run is expanded into that run's jobs (GH_TOKEN, if set, authenticates the API calls).
+# run is expanded into that run's jobs, and its test-results-* artifacts become the report's
+# `tests` (GH_TOKEN, if set, authenticates the API calls; the artifacts need it).
 # Env: BUILD_NUMBER, BUILD_URL, IMAGE_TAG, CLIENT_VERSION; optional GH_TOKEN.
 # Writes to stdout.
 set -Eeuo pipefail
@@ -38,9 +39,43 @@ while IFS=$'\t' read -r lane run_id; do
 done < <(jq -r 'to_entries[] | select(.value.url | test("github.com/.*/actions/runs/")) |
   [.key, (.value.url | capture("actions/runs/(?<id>[0-9]+)").id)] | @tsv' "$RESULTS")
 
+# Per-test results: every test-results-* artifact the GitHub lanes uploaded. Downloading an
+# artifact needs a token, so without GH_TOKEN the report simply has no tests.
+: > "$tmp/tests.ndjson"
+if [ -z "${GH_TOKEN:-}" ]; then
+  echo "warning: GH_TOKEN is not set; the report will have no per-test results" >&2
+else
+  while IFS=$'\t' read -r lane run_id run_url; do
+    [[ "$run_id" =~ ^[0-9]+$ ]] || continue
+    page=1
+    while :; do
+      curl -fsS --retry 3 --retry-all-errors --retry-delay 5 --max-time 60 -o "$tmp/arts.json" \
+        -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+        "https://api.github.com/repos/percona/pmm-qa/actions/runs/${run_id}/artifacts?per_page=100&page=${page}" || {
+        echo "warning: could not list artifacts of run ${run_id}; its tests are missing" >&2
+        break
+      }
+      while read -r art_id; do
+        curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 --max-time 120 -o "$tmp/art.zip" \
+          -H "Authorization: Bearer ${GH_TOKEN}" \
+          "https://api.github.com/repos/percona/pmm-qa/actions/artifacts/${art_id}/zip" &&
+          python3 -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read("test-results.json"))' \
+            "$tmp/art.zip" > "$tmp/art.json" &&
+          jq -c --arg lane "$lane" --arg url "$run_url" '.tests[] + {lane: $lane, url: $url}' "$tmp/art.json" >> "$tmp/tests.ndjson" ||
+          echo "warning: could not read artifact ${art_id} of run ${run_id}" >&2
+      done < <(jq -r '.artifacts[] | select(.name | startswith("test-results-")) | select(.expired | not) | .id' "$tmp/arts.json")
+      [ "$(jq '.artifacts | length' "$tmp/arts.json")" -lt 100 ] && break
+      page=$((page + 1))
+    done
+  done < <(jq -r 'to_entries[] | select(.value.url | test("github.com/.*/actions/runs/")) |
+    [.key, (.value.url | capture("actions/runs/(?<id>[0-9]+)").id), .value.url] | @tsv' "$RESULTS")
+fi
+jq -s '.' "$tmp/tests.ndjson" > "$tmp/tests.json"
+
 jq -n \
   --slurpfile results "$RESULTS" \
   --slurpfile gh "$tmp/gh.json" \
+  --slurpfile tests "$tmp/tests.json" \
   --arg run_id "jenkins-${BUILD_NUMBER}" \
   --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --arg tag "$IMAGE_TAG" \
@@ -54,7 +89,7 @@ jq -n \
   # Report groups: the unit the page summarises and the Investigate button covers.
   def jenkins_group:
     if   startswith("upgrade / ami ") then "Upgrade AMI"
-    elif . == "nightly / gssapi" or . == "ha" or . == "ha backup-restore" or . == "openshift" then "HA, OpenShift & GSSAPI"
+    elif . == "nightly / gssapi" or . == "ha" or . == "ha backup-restore" or . == "ha upgrade" or . == "openshift" then "HA, OpenShift & GSSAPI"
     elif startswith("nightly / ") then "Nightly"
     elif startswith("compat / ") then "Nightly Compatibility"
     elif startswith("ui / ") then "UI"
@@ -110,5 +145,6 @@ jq -n \
                elif any($jobs[]; .result == "unstable") then "unstable" else "pass" end),
       summary: "\($ran | map(select(.result == "success")) | length)/\($ran | length) jobs passed",
       jobs: $jobs,
+      tests: $tests[0],
       investigations: []
     }'

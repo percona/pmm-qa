@@ -6,7 +6,7 @@ import InventoryApi from '@api/inventory.api';
 import { AddRdsParameters, AddRdsResponse, AddServiceResponse, RdsExporter } from '@interfaces/inventory';
 
 // The Percona QA RDS instances listen on a non-default port, all in one region.
-const rdsPort = 42_001;
+export const rdsPort = 42_001;
 const rdsRegion = 'us-east-2';
 
 export default class ManagementApi {
@@ -56,7 +56,7 @@ export default class ManagementApi {
     type: keyof AddServiceResponse,
     name: string,
     port: number,
-    credentials: Record<string, string> = {},
+    credentials: Record<string, unknown> = {},
   ): Promise<{ node_id: string; service_id: string }> => {
     let service = { node_id: '', service_id: '' };
 
