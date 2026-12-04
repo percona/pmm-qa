@@ -257888,30 +257888,20 @@
         "link": "https://pmm.cd.percona.com/job/pmm3-ui-tests-nightly-gha/1606/",
         "by": "Investigator routine",
         "at": "2026-12-04T05:57:59Z"
+      },
+      {
+        "suites": [
+          "CLI Integration",
+          "CLI Integration Compatibility",
+          "E2E Tests"
+        ],
+        "verdict": "unstable",
+        "summary": "18 jobs hit their 40-90 min timeouts in setup (Setup PMM Client / Setup PMM-Client) with apt-get update hung after 'Get:5 https://archive.ubuntu.com/ubuntu jammy-security InRelease' during the 00:27-03:41Z Ubuntu mirror stall (the same stall that hung compat 3.9.0); a fresh integration-cli-tests run on main passed 39/39 with that setup step under 70 s per job. apt-get update has no timeout of its own, so a stalled mirror consumes the whole job budget.",
+        "link": "https://github.com/percona/pmm-qa/actions/runs/47310924230",
+        "by": "Investigator routine",
+        "at": "2026-12-04T11:12:50Z"
       }
     ],
-    "claims": [
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-04T04:41:11Z",
-        "suites": [
-          "CLI Integration"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-04T04:41:11Z",
-        "suites": [
-          "CLI Integration Compatibility"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-04T04:41:11Z",
-        "suites": [
-          "E2E Tests"
-        ]
-      }
-    ]
+    "claims": []
   }
 ]
