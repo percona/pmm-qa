@@ -253,7 +253,7 @@ pmmTest.describe('PMM tests for mongodb dashboards', () => {
           message: 'Feature Compatibility Version is not correct.',
           timeout: Timeouts.THIRTY_SECONDS,
         })
-        .toBe(parseFloat(process.env.PSMDB_VERSION || '8.0'));
+        .toBe(parseFloat(process.env.PSMDB_VERSION || '8.3'));
     },
   );
 
@@ -273,7 +273,7 @@ pmmTest.describe('PMM tests for mongodb dashboards', () => {
           message: 'Feature Compatibility Version is not correct.',
           timeout: Timeouts.THIRTY_SECONDS,
         })
-        .toBe(parseFloat(process.env.PSMDB_VERSION || '8.0'));
+        .toBe(parseFloat(process.env.PSMDB_VERSION || '8.3'));
     },
   );
 
