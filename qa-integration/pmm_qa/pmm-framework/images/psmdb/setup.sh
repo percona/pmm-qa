@@ -16,8 +16,9 @@
 # SCAN_SHARD=rs1 or rs2 a load of queries that examine many documents per one returned;
 # 'standalone_no_pbm' is one mongod in its own container, with no replica set and no PBM.
 # QUERY_SOURCE=mongolog makes every mongod and mongos log to a file for QAN to read.
+# OPERATIONS=true prepares every node for Operations for MongoDB scans.
 setup_psmdb() {
-  local version ol client setup_type profile gssapi minio mongot mongot_version storage hot_shard scan_shard option query_source external_pbm tarball='' suffix
+  local version ol client setup_type profile gssapi minio mongot mongot_version storage hot_shard scan_shard option query_source external_pbm operations tarball='' suffix
   version=$(resolved_version PSMDB_VERSION PSMDB "$DB_VERSION")
   ol=$(resolve_value PSMDB OL_VERSION DB_CONFIG)
   client=$(resolved_client_version PSMDB DB_CONFIG)
@@ -37,6 +38,7 @@ setup_psmdb() {
   mongot_version=$(resolve_value PSMDB MONGOT_VERSION DB_CONFIG)
   storage=$(resolve_value PSMDB STORAGE_ENGINE DB_CONFIG)
   storage=${storage,,}
+  operations=$(bool_string "$(resolve_value PSMDB OPERATIONS DB_CONFIG)")
   suffix=$RANDOM
 
   case $setup_type in
@@ -66,6 +68,9 @@ setup_psmdb() {
       die 'PSMDB EXTERNAL_PBM=true needs PBM, which SETUP_TYPE=standalone_no_pbm does not run.'
     [[ $minio == true ]] || die 'PSMDB EXTERNAL_PBM=true needs MINIO=true: the backups go to its storage.'
     [[ $profile != extra ]] || die 'PSMDB EXTERNAL_PBM=true does not support the extra compose profile.'
+  fi
+  if [[ $operations == true && $setup_type == standalone_no_pbm ]]; then
+    die 'PSMDB OPERATIONS=true needs the writable cgroups of the replica set or sharded containers, which SETUP_TYPE=standalone_no_pbm does not give.'
   fi
   step "Prepare image pmm-qa/psmdb:$version-ol$ol" ensure_image psmdb "$version-ol$ol"
   # The standalone runs the image by name: retagging would clobber the replica set running beside it.
@@ -179,6 +184,31 @@ psmdb_mask_pbm_agent() {
   must docker exec "$1" systemctl mask --now pbm-agent
 }
 
+# An Operations for MongoDB scan runs in a venv that Nomad builds with the node's python3, and logs
+# in as the user in root's .mongodb_uri. An arbiter holds no users, so it gets no file.
+# Usage: psmdb_operations_node NODE OL_VERSION [ARBITER...]
+psmdb_operations_node() {
+  local node=$1 ol=$2 arbiter
+  shift 2
+  # Only an image that lacks them (OL8 has no python3) installs them: dnf refreshes every
+  # repository it reads first, minutes per node, so it reads the OS ones alone.
+  if ! psmdb_operations_ready "$node"; then
+    retry_on "$PMM_REPO_ERRORS|metadata_lock" 3 "the Operations for MongoDB packages on $node" \
+      docker exec --user root "$node" dnf install -y '--disablerepo=*' "--enablerepo=ol${ol}_baseos_latest" \
+      "--enablerepo=ol${ol}_appstream" python3 python3-pip iproute >/dev/null
+    psmdb_operations_ready "$node" ||
+      die "python3 on $node cannot build the venv an Operations for MongoDB scan runs in."
+  fi
+  for arbiter; do
+    [[ $node != "$arbiter" ]] || return 0
+  done
+  must docker exec --user root "$node" sh -ceu "umask 077; echo mongodb://pmm:pmmpass@$node:27017 >/root/.mongodb_uri"
+}
+
+psmdb_operations_ready() {
+  docker exec --user root "$1" sh -c 'command -v ip && python3 -m venv --copies /tmp/pmm-qa-venv-check && rm -rf /tmp/pmm-qa-venv-check' >/dev/null 2>&1
+}
+
 # Usage: psmdb_pbm_uri REPLICA_SET NODE...
 psmdb_pbm_uri() {
   local set=$1 hosts
@@ -247,8 +277,14 @@ psmdb_client() {
 # Usage: psmdb_register NODE NODE_NAME SERVICE_NAME PMM_ADMIN_ADD_ARGS...
 psmdb_register() {
   local node=$1 node_name=$2 service=$3
-  local -a debug=() query=()
+  local -a debug=() query=() force=()
   shift 3
+  # An Operations for MongoDB scan connects to a service at its node's name, so the node takes the
+  # container's, which resolves on pmm-qa. Forced: a node of that name may outlive an earlier run.
+  if [[ $operations == true ]]; then
+    node_name=$node
+    force=(-e PMM_AGENT_SETUP_FORCE=1)
+  fi
   if [[ $query_source != profiler ]]; then
       if [[ $query_source != profiler && ! ( $setup_type == psa && $node == rs103 ) ]]; then
         query=("--query-source=$query_source")
@@ -260,7 +296,7 @@ psmdb_register() {
   # The containers join PSMDB_NETWORKS, and the address pmm-agent would detect can be on one PMM Server
   # is not on, which breaks pull mode. The container name resolves on pmm-qa, which both share.
   retry_on "$PMM_TRANSIENT_ERRORS" 10 "pmm-agent setup on $node" \
-    docker exec -e "PMM_AGENT_SETUP_NODE_ADDRESS=$node" -e "PMM_AGENT_SETUP_NODE_NAME=$node_name" "$node" pmm-agent setup \
+    docker exec -e "PMM_AGENT_SETUP_NODE_ADDRESS=$node" -e "PMM_AGENT_SETUP_NODE_NAME=$node_name" "${force[@]}" "$node" pmm-agent setup \
     --config-file=/usr/local/percona/pmm/config/pmm-agent.yaml "${debug[@]}" >/dev/null
   # Started only now: `pmm-agent setup` skips the reload of an agent not yet listening,
   # and needs --config-file when none is running.
@@ -359,6 +395,9 @@ psmdb_replica_set() {
   fi
   step 'Wait for PMM Server' wait_pmm_server_ready
   step 'Install PMM Client' each_node nodes psmdb_client
+  if [[ $operations == true ]]; then
+    step 'Prepare the nodes for Operations for MongoDB' each_node nodes psmdb_operations_node "$ol" "$arbiter" "${arbiter/103/203}"
+  fi
   if [[ $external_pbm == true ]]; then
     local -a members=(rs101 rs102 rs103)
     if [[ -n $arbiter ]]; then
@@ -522,6 +561,9 @@ psmdb_sharded() {
   fi
   step 'Wait for PMM Server' wait_pmm_server_ready
   step 'Install PMM Client' each_node clients psmdb_client
+  if [[ $operations == true ]]; then
+    step 'Prepare the nodes for Operations for MongoDB' each_node clients psmdb_operations_node "$ol"
+  fi
   if [[ $external_pbm == true ]]; then
     step 'Disable the members pbm-agent' each_node nodes psmdb_mask_pbm_agent
     psmdb_external_pbm "$(psmdb_pbm_uri rscfg rscfg01 rscfg02 rscfg03)" "${nodes[@]}"
