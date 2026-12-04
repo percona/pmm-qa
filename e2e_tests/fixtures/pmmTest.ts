@@ -23,12 +23,14 @@ import ServicesPage from '@pages/inventory/services.page';
 import AgentsPage from '@pages/inventory/agents.page';
 import EditServicePage from '@pages/inventory/editService.page';
 import PortalRemoval from '@pages/portalRemoval.page';
+import PluginsPage from '@pages/plugins.page';
 import PageNotFoundPage from '@pages/pageNotFound.page';
 import QueryAnalytics from '@pages/qan/queryAnalytics.page';
 import RealTimeAnalyticsPage from '@pages/qan/rta/realTimeAnalytics.page';
 import RemoteDatabasesHelper from '@helpers/remoteDatabases.helper';
 import NodesPage from '@pages/inventory/nodes.page';
 import MongoDBHelper from '@helpers/mongodb.helper';
+import MySQLHelper from '@helpers/mysql.helper';
 import PostgresqlHelper from '@helpers/postgresql.helper';
 import PcsmHelper from '@helpers/pcsm.helper';
 import MongotHelper from '@helpers/mongot.helper';
@@ -60,6 +62,7 @@ import StorageLocationsPage from '@pages/backup/storageLocations.page';
 import BackupInventoryPage from '@pages/backup/backupInventory.page';
 import { getServerVersion, serverVersionBelow } from '@helpers/version.helper';
 import { minPmmVersion } from '@helpers/versionGates';
+import { quarantineFor } from '@helpers/quarantine';
 import AlertStatusPage from '@pages/alerts/alertStatus.page';
 import AlertThresholdsPage from '@pages/alerts/alertThresholds.page';
 import AdvisorsCatalogPage from '@pages/advisors/advisorsCatalog.page';
@@ -105,6 +108,7 @@ const pmmTest = base.extend<{
   k8sHelper: K8sHelper;
   mongoDbHelper: MongoDBHelper;
   postgresqlHelper: PostgresqlHelper;
+  mySqlDbHelper: MySQLHelper;
   api: Api;
   qanStoredMetrics: QanStoredMetrics;
   scheduledBackupsPage: ScheduledBackupsPage;
@@ -118,6 +122,7 @@ const pmmTest = base.extend<{
   leftNavigation: LeftNavigation;
   pageNotFoundPage: PageNotFoundPage;
   pcsmHelper: PcsmHelper;
+  pluginsPage: PluginsPage;
   mongotHelper: MongotHelper;
   portalRemoval: PortalRemoval;
   queryAnalytics: QueryAnalytics;
@@ -127,6 +132,7 @@ const pmmTest = base.extend<{
   serverAdminSettingsPage: ServerAdminSettingsPage;
   statsAndLicensePage: StatsAndLicensePage;
   storageLocationsPage: StorageLocationsPage;
+  quarantine: undefined;
   vacuumDashboardPage: VacuumDashboard;
   versionGate: undefined;
   updatesPage: UpdatesPage;
@@ -199,8 +205,8 @@ const pmmTest = base.extend<{
   downloadsPage: async ({ page }, use) => await use(new DownloadsPage(page)),
   dumpPage: async ({ page }, use) => await use(new DumpPage(page)),
   editServicePage: async ({ page }, use) => await use(new EditServicePage(page)),
-  encryptionHelper: async ({ cliHelper, postgresqlHelper }, use) =>
-    await use(new EncryptionHelper(cliHelper, postgresqlHelper)),
+  encryptionHelper: async ({ cliHelper, dockerHelper, postgresqlHelper }, use) =>
+    await use(new EncryptionHelper(cliHelper, dockerHelper, postgresqlHelper)),
   externalPostgresHelper: async ({ cliHelper }, use) => await use(new ExternalPostgresHelper(cliHelper)),
   grafanaDatabaseHelper: async (
     { api, cliHelper, dashboard, dockerHelper, grafanaHelper, page, request, usersPage },
@@ -256,9 +262,22 @@ const pmmTest = base.extend<{
     await use(mongoDbHelper);
   },
   mongotHelper: async ({ cliHelper }, use) => await use(new MongotHelper(cliHelper)),
+  mySqlDbHelper: async ({ credentials }, use) => {
+    const mySqlDbHelper = new MySQLHelper({
+      database: 'mysql',
+      host: '127.0.0.1',
+      password: credentials.perconaServer.password,
+      port: 3_306,
+      username: credentials.perconaServer.username,
+    });
+
+    await use(mySqlDbHelper);
+    await mySqlDbHelper.close();
+  },
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
   pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),
+  pluginsPage: async ({ page }, use) => await use(new PluginsPage(page)),
   portalRemoval: async ({ page }, use) => {
     const portalRemoval = new PortalRemoval(page);
 
@@ -271,6 +290,15 @@ const pmmTest = base.extend<{
 
     await use(qanStoredMetrics);
   },
+  quarantine: [
+    async ({}, use, testInfo) => {
+      const entry = quarantineFor(testInfo);
+
+      testInfo.skip(!!entry, entry ? `Quarantined until ${entry.until}: ${entry.reason}` : '');
+      await use(undefined);
+    },
+    { auto: true },
+  ],
   queryAnalytics: async ({ page }, use) => {
     const queryAnalytics = new QueryAnalytics(page);
 
