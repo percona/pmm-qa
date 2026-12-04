@@ -4157,6 +4157,16 @@
       "link": "https://perconadev.atlassian.net/browse/PMM-15784",
       "by": "Investigator routine",
       "at": "2026-12-04T05:06:08Z"
+    },
+    {
+      "suites": [
+        "Nightly Compatibility"
+      ],
+      "verdict": "unstable",
+      "summary": "Compat client 3.9.0's GH run 47237840705 hung for 3h+ in Nightly 2/4's 'Setup npm modules' step from 02:13Z, the same window in which azure.archive.ubuntu.com stalled the arm64 lane's playwright install-deps for minutes per package; Jenkins re-run #1606 with identical parameters passed (153 tests, npm setup under a minute per shard).",
+      "link": "https://pmm.cd.percona.com/job/pmm3-ui-tests-nightly-gha/1606/",
+      "by": "Investigator routine",
+      "at": "2026-12-04T05:57:59Z"
     }
   ],
   "claims": [
@@ -4179,13 +4189,6 @@
       "at": "2026-12-04T04:41:11Z",
       "suites": [
         "E2E Tests"
-      ]
-    },
-    {
-      "by": "Investigator routine",
-      "at": "2026-12-04T04:41:11Z",
-      "suites": [
-        "Nightly Compatibility"
       ]
     }
   ]
