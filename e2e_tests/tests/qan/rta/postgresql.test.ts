@@ -652,8 +652,8 @@ pmmTest(
 
     await pmmTest.step('Stop the role from logging in and start the session again', async () => {
       expect(postgresqlHelper.query(pdpgsql.node_name, `ALTER ROLE ${role} NOLOGIN;`)).toBe('ALTER ROLE');
-      // eslint-disable-next-line playwright/no-wait-for-timeout -- a start before pmm-agent reports the stop (about 1.5 s) is lost: pmm-managed writes its stale disabled agent row back
-      await page.waitForTimeout(Timeouts.THREE_SECONDS);
+      // eslint-disable-next-line playwright/no-wait-for-timeout -- PMM-16066: Real-Time Analytics returns a stopped session's queries for 30 s after Stop, and they would show in the restarted session's live table
+      await page.waitForTimeout(Timeouts.THIRTY_SECONDS + Timeouts.FIVE_SECONDS);
       await rta.inputs.clusterService.click();
       await rta.selectServiceOptions([serviceId]);
       await queryAnalytics.buttons.startSessionButton.click();
