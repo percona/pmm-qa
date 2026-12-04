@@ -27,9 +27,7 @@ pmmTest.describe('PMM tests for mongodb dashboards', () => {
     },
   );
 
-  // skip-until: 2027-01-07 -- Top Hottest Collections panels flap to No data at the 30s high resolution the upgrade suite sets (PMM-15714).
-  // eslint-disable-next-line playwright/no-skipped-test -- product bug PMM-15714, see the skip-until line above.
-  pmmTest.skip(
+  pmmTest(
     'PMM-T2012 - Verify MongoDB Sharded Cluster Summary @pmm-psmdb-sharding-integration @post-upgrade',
     async ({ api, dashboard, page, urlHelper }) => {
       const shardNames = ['rs1', 'rs2'];
