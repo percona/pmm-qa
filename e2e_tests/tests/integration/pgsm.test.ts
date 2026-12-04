@@ -544,7 +544,7 @@ pmmTest(
         }),
       );
       await qanStoredMetrics.waitForLoad();
-      await qanStoredMetrics.searchByValue('pg_database_size(pg_database.datname)');
+      await qanStoredMetrics.searchByValue('pg_postmaster_start_time');
       await qanStoredMetrics.waitForLoad();
       await qanStoredMetrics.selectRow(1);
     }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.FIVE_MINUTES });
