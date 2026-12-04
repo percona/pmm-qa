@@ -46,7 +46,14 @@ on:
       sha:
         required: false
         type: string
-    
+      launchable_confidence:
+        description: 'Ignored: Launchable is gone, kept for FB branches that have not merged Percona-Lab/pmm-submodules#4776'
+        required: false
+        type: string
+    secrets:
+      LAUNCHABLE_TOKEN:
+        description: 'Ignored, as launchable_confidence'
+        required: false
 
 jobs:
   help-tests:
