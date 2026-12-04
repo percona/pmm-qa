@@ -1,17 +1,15 @@
 import pmmTest from '@fixtures/pmmTest';
+import { CleanupStep, runCleanups } from '@helpers/cleanup.helper';
 import { remotePostgresql } from '@helpers/remoteDatabases.helper';
 import { Timeouts } from '@helpers/timeouts';
 import { ServiceType } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 
 const pdpgsqlService = '^pdpgsql_pmm_\\d+_1_\\d+$';
-const table = 'rta_qa_t';
-const createTable = `CREATE TABLE ${table} (id int PRIMARY KEY, v int); INSERT INTO ${table} SELECT g, 0 FROM generate_series(1, 1000) g;`;
-const dropTable = `SET lock_timeout = '10s'; DROP TABLE IF EXISTS ${table};`;
+const cleanups: CleanupStep[] = [];
 const containers: string[] = [];
-const nodeIds: string[] = [];
+const nodeNames: string[] = [];
 const serviceIds: string[] = [];
-const sqlCleanups: [string, string][] = [];
 
 pmmTest.beforeEach(async ({ api, grafanaHelper }) => {
   await grafanaHelper.authorize();
@@ -19,36 +17,20 @@ pmmTest.beforeEach(async ({ api, grafanaHelper }) => {
 });
 
 pmmTest.afterEach(async ({ api, cliHelper, postgresqlHelper }) => {
-  const failures: string[] = [];
-
-  const attempt = async (step: string, cleanup: () => unknown) => {
-    try {
-      await cleanup();
-    } catch (error) {
-      failures.push(`${step}: ${error}`);
-    }
-  };
-
-  await attempt('stop sessions', () => api.realTimeAnalyticsApi.stopAllSessions());
-  await attempt('close psql sessions', () => postgresqlHelper.closeSessions());
-
-  for (const serviceId of serviceIds.splice(0)) {
-    await attempt(`remove service ${serviceId}`, () => api.managementApi.removeService(serviceId));
-  }
-
-  for (const nodeId of nodeIds.splice(0)) {
-    await attempt(`remove node ${nodeId}`, () => api.inventoryApi.deleteNode(nodeId, true));
-  }
-
-  for (const container of containers.splice(0)) {
-    await attempt(`remove ${container}`, () => cliHelper.removeContainer(container));
-  }
-
-  for (const [container, sql] of sqlCleanups.splice(0)) {
-    await attempt(sql, () => postgresqlHelper.query(container, sql));
-  }
-
-  if (failures.length > 0) throw new Error(`Cleanup failed:\n${failures.join('\n')}`);
+  await runCleanups([
+    ['stop sessions', () => api.realTimeAnalyticsApi.stopAllSessions()],
+    ['close psql sessions', () => postgresqlHelper.closeSessions()],
+    ...serviceIds
+      .splice(0)
+      .map((id): CleanupStep => [`remove service ${id}`, () => api.managementApi.removeService(id)]),
+    ...nodeNames
+      .splice(0)
+      .map((name): CleanupStep => [`remove node ${name}`, () => api.inventoryApi.removeNodesByName([name])]),
+    ...containers
+      .splice(0)
+      .map((name): CleanupStep => [`remove ${name}`, () => cliHelper.removeContainer(name)]),
+    ...cleanups.splice(0),
+  ]);
 });
 
 pmmTest(
@@ -201,6 +183,7 @@ pmmTest(
   'PMM-T2950 - Verify Real-Time Analytics shows which session blocks a PostgreSQL query on a row, table or advisory lock @postgresql-rta',
   async ({ api, page, postgresqlHelper, queryAnalytics }) => {
     const { rta } = queryAnalytics;
+    const table = 'rta_qa_t2950';
     const rowLabel = 'rta-pg-row';
     const ddlLabel = 'rta-pg-ddl';
     const advisoryLabel = 'rta-pg-advisory';
@@ -210,8 +193,8 @@ pmmTest(
     const ddlStatements: Promise<string>[] = [];
     const pdpgsql = await api.inventoryApi.getServiceDetailsByRegex(pdpgsqlService);
 
-    sqlCleanups.push([pdpgsql.node_name, dropTable]);
-    postgresqlHelper.query(pdpgsql.node_name, createTable);
+    postgresqlHelper.createTable(pdpgsql.node_name, table);
+    cleanups.push([`drop ${table}`, () => postgresqlHelper.dropTable(pdpgsql.node_name, table)]);
 
     const a = await postgresqlHelper.openSession(pdpgsql.node_name);
     const b = await postgresqlHelper.openSession(pdpgsql.node_name);
@@ -412,14 +395,15 @@ pmmTest(
   'PMM-T2951 - Verify Real-Time Analytics shows PostgreSQL session details, one row per parallel query and a Truncated label on cut-off queries @postgresql-rta',
   async ({ api, page, postgresqlHelper, queryAnalytics }) => {
     const { rta } = queryAnalytics;
+    const table = 'rta_qa_t2951';
     const detailsLabel = 'rta-pg-details';
     const parallelLabel = 'rta_pg_parallel';
     const longLabel = 'rta-pg-long';
     const shortLabel = 'rta-pg-short';
     const pdpgsql = await api.inventoryApi.getServiceDetailsByRegex(pdpgsqlService);
 
-    sqlCleanups.push([pdpgsql.node_name, dropTable]);
-    postgresqlHelper.query(pdpgsql.node_name, createTable);
+    postgresqlHelper.createTable(pdpgsql.node_name, table);
+    cleanups.push([`drop ${table}`, () => postgresqlHelper.dropTable(pdpgsql.node_name, table)]);
 
     const details = await postgresqlHelper.openSession(pdpgsql.node_name);
     const parallel = await postgresqlHelper.openSession(pdpgsql.node_name);
@@ -569,8 +553,11 @@ pmmTest(
     const ownUserLabel = 'rta-pg-own-user';
     const pdpgsql = await api.inventoryApi.getServiceDetailsByRegex(pdpgsqlService);
 
-    sqlCleanups.push([pdpgsql.node_name, `DROP ROLE IF EXISTS ${role};`]);
     postgresqlHelper.query(pdpgsql.node_name, `CREATE ROLE ${role} LOGIN PASSWORD '${role}';`);
+    cleanups.push([
+      `drop role ${role}`,
+      () => postgresqlHelper.query(pdpgsql.node_name, `DROP ROLE IF EXISTS ${role};`),
+    ]);
 
     const serviceId = postgresqlHelper.addService(
       pdpgsql.node_name,
@@ -686,8 +673,8 @@ pmmTest(
     const pdpgsql = await api.inventoryApi.getServiceDetailsByRegex(pdpgsqlService);
 
     containers.push(oldClient);
+    nodeNames.push(oldClient);
     await dockerHelper.startPmmClient(oldClient, 'percona/pmm-client:3.11.0');
-    nodeIds.push(cliHelper.getPmmAdminStatusField(oldClient, 'Node ID'));
 
     expect(cliHelper.getPmmAdminStatusField(oldClient, 'Node name')).toBe(oldClient);
     expect(cliHelper.getPmmAdminStatusField(oldClient, 'pmm-agent version')).toBe('3.11.0');
@@ -836,13 +823,14 @@ pmmTest(
   'PMM-T2956 - Verify Real-Time Analytics works on PostgreSQL 12 without a Query ID and shows a prepared transaction as the blocker @postgresql-rta',
   async ({ page, postgresqlHelper, queryAnalytics, remoteDatabasesHelper }) => {
     const { rta } = queryAnalytics;
+    const table = 'rta_qa_t2956';
     const queryLabel = 'rta-pg12';
     const preparedLabel = 'rta-pg12-prepared';
     const { pg12 } = await remoteDatabasesHelper.add({
       pg12: remotePostgresql('postgres:12.22 -c max_prepared_transactions=10'),
     });
 
-    postgresqlHelper.query(pg12.name, createTable);
+    postgresqlHelper.createTable(pg12.name, table);
 
     const a = await postgresqlHelper.openSession(pg12.name);
     const b = await postgresqlHelper.openSession(pg12.name);

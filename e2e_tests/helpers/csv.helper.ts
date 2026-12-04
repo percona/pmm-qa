@@ -4,28 +4,36 @@ export const parseCsv = (text: string): Record<string, string>[] => {
   let record: string[] = [];
   let field = '';
   let quoted = false;
+  let started = false;
 
   for (let index = 0; index < text.length; index++) {
     const char = text[index];
 
-    if (quoted && char === '"' && text[index + 1] === '"') {
-      field += char;
-      index++;
-    } else if (char === '"') {
-      quoted = !quoted;
-    } else if (!quoted && char === ',') {
-      record.push(field);
-      field = '';
-    } else if (!quoted && char === '\n') {
-      records.push([...record, field.replace(/\r$/, '')]);
+    if (!quoted && (char === '\n' || (char === '\r' && text[index + 1] === '\n'))) {
+      if (char === '\r') index++;
+
+      records.push([...record, field]);
       record = [];
       field = '';
+      started = false;
     } else {
-      field += char;
+      started = true;
+
+      if (quoted && char === '"' && text[index + 1] === '"') {
+        field += char;
+        index++;
+      } else if (char === '"') {
+        quoted = !quoted;
+      } else if (!quoted && char === ',') {
+        record.push(field);
+        field = '';
+      } else {
+        field += char;
+      }
     }
   }
 
-  if (record.length > 0 || field !== '') records.push([...record, field]);
+  if (started) records.push([...record, field]);
 
   const [header = [], ...rows] = records;
   const columns = header.map((column) => column.replace(/^\uFEFF/, ''));

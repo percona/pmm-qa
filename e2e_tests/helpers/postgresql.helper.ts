@@ -85,7 +85,6 @@ export default class PostgresqlHelper {
     private readonly dockerHelper: DockerHelper,
   ) {}
 
-  // Returns the ID of the service pmm-admin in CONTAINER adds.
   addService = (container: string, args: string) =>
     (
       JSON.parse(
@@ -107,14 +106,19 @@ export default class PostgresqlHelper {
   // A psql waiting for a lock reads no more input, so its backend is ended first.
   closeSessions = () => {
     const sessions = this.sessions.splice(0);
+    const failures: string[] = [];
 
-    try {
-      for (const { container, pid } of sessions) {
+    for (const { container, pid } of sessions) {
+      try {
         this.query(container, `SELECT pg_terminate_backend(${pid});`);
+      } catch (error) {
+        failures.push(`pid ${pid} in ${container}: ${error}`);
       }
-    } finally {
-      for (const session of sessions) session.close();
     }
+
+    for (const session of sessions) session.close();
+
+    if (failures.length > 0) throw new Error(`Could not end psql backends:\n${failures.join('\n')}`);
   };
 
   createDatabaseIfMissing = (container: string, name: string) => {
@@ -122,6 +126,15 @@ export default class PostgresqlHelper {
       this.query(container, `CREATE DATABASE ${name};`);
     }
   };
+
+  createTable = (container: string, table: string) =>
+    this.query(
+      container,
+      `CREATE TABLE ${table} (id int PRIMARY KEY, v int); INSERT INTO ${table} SELECT g, 0 FROM generate_series(1, 1000) g;`,
+    );
+
+  dropTable = (container: string, table: string) =>
+    this.query(container, `SET lock_timeout = '10s'; DROP TABLE IF EXISTS ${table};`);
 
   // The pg_stat_activity rows of the queries that contain LABEL, with start times in UTC to the second.
   getActivity = (container: string, label: string) =>

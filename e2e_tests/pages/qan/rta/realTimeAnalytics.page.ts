@@ -249,7 +249,6 @@ export default class RealTimeAnalyticsPage extends BasePage {
     await this.elements.queryTextColumnHeader.click();
   };
 
-  // Each exported row keyed by its CSV header.
   exportQueries = async () => {
     const downloadPromise = this.page.waitForEvent('download');
 
