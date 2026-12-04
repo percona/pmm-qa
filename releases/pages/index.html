@@ -123,10 +123,10 @@ function render(reports) {
   const attnHtml = attn.length ? `<div class="attn">${attn.map(s => `<div class="row"><div>${badge(s.state)}</div>
     <div><b>${esc(s.n)}</b> ${stepName(s)} <span class="meta">· ${esc(s.owner)}</span>${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</div></div>`).join("")}</div>`
     : `<div class="empty">Nothing failed and nothing waits on a person.</div>`;
-  const phases = [...new Set(steps.map(s => s.phase || ""))];
+  const phases = [...new Set(steps.map(s => s.phase))];
   let phase = null, rows = "";
-  phases.flatMap(p => steps.filter(s => (s.phase || "") === p)).forEach(s => {
-    if (s.phase && s.phase !== phase) { phase = s.phase; rows += `<tr class="phase"><td colspan="5">${esc(phase)}</td></tr>`; }
+  phases.flatMap(p => steps.filter(s => s.phase === p)).forEach(s => {
+    if (s.phase !== phase) { phase = s.phase; rows += `<tr class="phase"><td colspan="5">${esc(phase)}</td></tr>`; }
     rows += `<tr><td class="n">${esc(s.n)}</td><td>${stepName(s)}${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</td>
       <td class="owner">${esc(s.owner)}</td><td>${badge(s.state)}</td><td class="when">${esc(when(s.at))}</td></tr>`;
   });
