@@ -23,11 +23,6 @@ on:
         default: 'latest-tarball'
         required: false
         type: string
-      launchable_confidence:
-        description: 'Launchable subset confidence percentage'
-        default: '100%'
-        required: false
-        type: string
       sha:
         description: "SHA (leave default if running manually)"
         default: 'null'
@@ -48,27 +43,18 @@ on:
       pmm_client_version:
         required: true
         type: string
-      launchable_confidence:
-        required: false
-        type: string
       sha:
         required: false
         type: string
     
-    secrets:
-      LAUNCHABLE_TOKEN:
-        required: true
 
 jobs:
   help-tests:
     name: 'Integration tests'
     uses: ./.github/workflows/integration-cli-tests.yml
-    secrets:
-      LAUNCHABLE_TOKEN: ${{ secrets.LAUNCHABLE_TOKEN }}
     with:
       sha: ${{ inputs.sha || github.event.pull_request.head.sha ||  'null' }}
       pmm_qa_branch: ${{ inputs.pmm_qa_branch || 'main' }}
       pmm_server_image: ${{ inputs.pmm_server_image || 'perconalab/pmm-server:3-dev-latest' }}
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
-      launchable_confidence: ${{ inputs.launchable_confidence || '100%' }}

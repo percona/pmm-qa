@@ -42,6 +42,7 @@ const apiEndpoints = {
     start: '/v1/dumps:start',
   },
   grafana: {
+    adminSettings: '/graph/api/admin/settings',
     alertmanager: '/graph/api/alertmanager/grafana/api/v2',
     dashboardByUid: '/graph/api/dashboards/uid',
     dashboards: '/graph/api/dashboards/db',
@@ -49,6 +50,7 @@ const apiEndpoints = {
     datasources: '/graph/api/datasources',
     dsQuery: '/graph/api/ds/query',
     folders: '/graph/api/folders',
+    health: '/graph/api/health',
     prometheusRules: '/graph/api/prometheus/grafana/api/v1/rules',
     provisioningAlertRules: '/graph/api/v1/provisioning/alert-rules',
     receivers: '/graph/apis/notifications.alerting.grafana.app/v0alpha1/namespaces/default/receivers',

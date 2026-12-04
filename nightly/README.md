@@ -22,7 +22,7 @@ these groups, which is the unit the page summarises and one Investigate button c
 | Nightly | Jenkins | `nightly / docker`, `docker arm64`, `ami`, `helm`, `ha` |
 | Nightly Compatibility | Jenkins | `compat / client <version>` |
 | UI | Jenkins | `ui / <tag>` |
-| HA, OpenShift & GSSAPI | Jenkins | `ha`, `ha backup-restore`, `openshift`, `nightly / gssapi` |
+| HA, OpenShift & GSSAPI | Jenkins | `ha`, `ha backup-restore`, `ha upgrade`, `openshift`, `nightly / gssapi` |
 | E2E Tests | GitHub | `E2E Tests Matrix` |
 | CLI Integration | GitHub | `CLI integration` |
 | CLI Integration Compatibility | GitHub | `Compatibility CLI (<version>)` |
@@ -67,8 +67,29 @@ knows nothing about this report.
 In CI, set `PAGES_REMOTE` (or `GITHUB_TOKEN` and `GITHUB_REPOSITORY`) so the push is
 authenticated; in a session the git credentials of the checkout are used.
 
+## Tests page and quarantine
+
+Every Playwright job in the GitHub suites uploads a `test-results-*` artifact
+(`nightly/ci/compact_results.js` over Playwright's JSON report). With `GH_TOKEN` set,
+`build_report.sh` adds those results to the report as `tests`; `publish_report.sh` keeps
+them in `nightly/tests/<run_id>.json` for the last 30 runs (`HISTORY_RUNS`) and builds
+`nightly/data/tests.json`, which the Tests page (`pages/tests/index.html`, served at
+`tests/`) reads. A test is keyed by its `id` annotation, else its PMM-T key, else file and
+title; its `area` and `story` annotations show on the page.
+
+`e2e_tests/quarantine.json` lists skipped tests: `{"test", "until", "reason", "by"}`. The
+`quarantine` auto fixtures of both suites (e2e_tests and cli) skip a listed test through `until`;
+it runs again the day after.
+The page's Quarantine button copies a new entry and opens the file in GitHub's editor. The
+change is a pull request, so a skip starts only once a pmm-qa code owner merges it.
+The page groups tests by folder and spec file, job, tag or area; each group opens on its own.
+
+The Nightly page's "Release candidates" filter (`#rc`) lists the builds whose image tag
+ends in `-rc`, as the QA evidence for a release.
+
 ## Site layout
 
-`pages/index.html` is the site landing page (two cards: Nightly and Performance); the
-publisher writes it to the `gh-pages` root. The performance dashboard lives under
+`pages/index.html` is the site landing page; the nightly publisher writes it, `pages/site.css`,
+`pages/tests/` and `pages/migration/` to the `gh-pages` root. Every page links `site.css` for
+the palette, font and top bar: add a tab there and in each page's `<nav class="tabs">`. The performance dashboard lives under
 `performance/`, published by `performance/ci/publish_report.sh`.
