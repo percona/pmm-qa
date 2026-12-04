@@ -173,6 +173,7 @@ For test, page-object, fixture, and helper conventions, see [CONTRIBUTING.md](./
 - `@max-length`
 - `@menu`
 - `@mongodb-exporter`
+- `@mysql-rta`
 - `@new-navigation`
 - `@nightly`
 - `@nomad`
