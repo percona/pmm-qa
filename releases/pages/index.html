@@ -51,8 +51,8 @@
     border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; }
   .versions a[aria-current="true"] { color: var(--surface); background: var(--ink); border-color: var(--ink); }
   .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 20px; margin-bottom: 16px; }
-  .top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
-  .top h2 { font-size: 20px; margin: 0; font-weight: 600; }
+  .rtop { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+  .rtop h2 { font-size: 20px; margin: 0; font-weight: 600; }
   .meta { color: var(--ink-3); font-size: 13px; }
   .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--sunken); margin: 16px 0 12px; }
   .bar span { display: block; height: 100%; }
@@ -71,6 +71,7 @@
   td.when { white-space: nowrap; color: var(--ink-2); width: 120px; }
   td.owner { color: var(--ink-2); width: 110px; }
   .note { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+  .mmeta { display: none; color: var(--ink-3); font-size: 12px; margin-top: 2px; }
   .badge { display: inline-block; font: 500 12px "IBM Plex Mono", monospace; padding: 1px 8px; border-radius: 4px; white-space: nowrap; }
   .s-done { color: var(--pass); background: var(--pass-bg); }
   .s-failed { color: var(--fail); background: var(--fail-bg); }
@@ -79,14 +80,26 @@
   .s-pending, .s-skipped { color: var(--idle); background: var(--idle-bg); }
   .s-skipped { text-decoration: line-through; }
   @media (max-width: 700px) {
-    td.owner, th.owner, td.when, th.when { display: none; }
+    .panel { padding: 16px; }
+    .attn .row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    table, tbody { display: block; }
+    thead { display: none; }
+    tbody tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px;
+      padding: 10px 0; border-bottom: 1px solid var(--line); }
+    tbody tr td { border: 0; padding: 0; width: auto; }
+    td.step { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
+    td.st { grid-column: 3; grid-row: 1; justify-self: end; }
+    td.owner, td.when { display: none; }
+    .mmeta { display: block; }
+    tbody tr.phase { display: block; padding: 0; border: 0; }
+    tbody tr.phase td { display: block; padding: 6px 10px; }
   }
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>PMM Reports</a>
-  <nav class="tabs" aria-label="Reports"><a href="../nightly/">Nightly</a><a href="../tests/">Tests</a><a href="../performance/">Performance</a><a href="../migration/">Migration</a><a href="./" aria-current="page">Releases</a></nav>
+  <nav class="tabs" aria-label="Reports"><a href="../nightly/">Nightly</a><a href="../tests/">Tests</a><a href="../performance/">Performance</a><a href="../migration/">Migration</a><span class="sep" aria-hidden="true"></span><a href="./" aria-current="page">Releases</a></nav>
 </div></header>
 <main class="wrap">
   <h1>PMM Releases</h1>
@@ -128,13 +141,13 @@ function render(reports) {
   let phase = null, rows = "";
   ordered.forEach(s => {
     if (s.phase !== phase) { phase = s.phase; rows += `<tr class="phase"><td colspan="5">${esc(phase)}</td></tr>`; }
-    rows += `<tr><td class="n">${pos.get(s)}</td><td>${stepName(s)}${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</td>
-      <td class="owner">${esc(s.owner)}</td><td>${badge(s.state)}</td><td class="when">${esc(when(s.at))}</td></tr>`;
+    rows += `<tr><td class="n">${pos.get(s)}</td><td class="step">${stepName(s)}${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}<div class="mmeta">${[esc(s.owner), esc(when(s.at))].filter(Boolean).join(" · ")}</div></td>
+      <td class="owner">${esc(s.owner)}</td><td class="st">${badge(s.state)}</td><td class="when">${esc(when(s.at))}</td></tr>`;
   });
   const thread = safeUrl(r.thread) ? ` · <a href="${esc(r.thread)}" target="_blank" rel="noopener">release thread</a>` : "";
   view.innerHTML = `
     <div class="panel">
-      <div class="top"><h2>PMM ${esc(r.version)}</h2><div class="meta">Updated ${esc(when(r.updated))}${thread}</div></div>
+      <div class="rtop"><h2>PMM ${esc(r.version)}</h2><div class="meta">Updated ${esc(when(r.updated))}${thread}</div></div>
       <div class="bar" role="img" aria-label="${steps.length} steps">${bar}</div>
       <div class="counts">${counts}</div>
     </div>
