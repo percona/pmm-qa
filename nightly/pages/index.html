@@ -111,7 +111,7 @@
   .run-row:hover { background: var(--sunken); }
   .rail { align-self: stretch; }
   .rail.s-pass { background: var(--pass); } .rail.s-fail { background: var(--fail); } .rail.s-warn { background: var(--warn); } .rail.s-idle { background: var(--idle); }
-  .run-row .tag { font-weight: 600; }
+  .run-row .tag { font-weight: 600; overflow-wrap: anywhere; }
   .run-row .when { color: var(--ink-3); font-size: 13px; }
   .meter { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--sunken); }
   .meter span { display: block; }
@@ -189,10 +189,10 @@
 
   @media (max-width: 760px) {
     main.wrap { padding-top: 24px; }
-    .run-row { grid-template-columns: 4px 1fr auto; row-gap: 8px; }
+    .run-row { grid-template-columns: 4px minmax(0, 1fr) auto; row-gap: 8px; }
     .run-row .col-meter { grid-column: 2 / 4; grid-row: 2; }
     .run-row .col-pill { grid-column: 2; grid-row: 3; }
-    .run-row .findings { grid-column: 3; grid-row: 3; justify-self: end; }
+    .run-row .findings { grid-column: 3; grid-row: 3; justify-self: end; white-space: nowrap; }
     .run-row .go { grid-row: 1; grid-column: 3; }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     details.group > summary { grid-template-columns: 4px 20px minmax(0, 1fr) 36px; row-gap: 8px; }
