@@ -257868,6 +257868,16 @@
         "link": "https://github.com/percona/pmm-qa/pull/1893",
         "by": "Investigator routine",
         "at": "2026-12-04T05:06:00Z"
+      },
+      {
+        "suites": [
+          "Nightly"
+        ],
+        "verdict": "product bug",
+        "summary": "Nightly docker arm64 shard 3/4 failed PMM-T2051 because the PostgreSQL Replication Overview 'Replicas' panel had no data, the known defect PMM-15784: the panel keys on flush_lag, which PostgreSQL nulls once replication is idle longer than the dashboard range.",
+        "link": "https://perconadev.atlassian.net/browse/PMM-15784",
+        "by": "Investigator routine",
+        "at": "2026-12-04T05:06:08Z"
       }
     ],
     "claims": [
@@ -257890,13 +257900,6 @@
         "at": "2026-12-04T04:41:11Z",
         "suites": [
           "E2E Tests"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-04T04:41:11Z",
-        "suites": [
-          "Nightly"
         ]
       },
       {
