@@ -1,10 +1,20 @@
 import { test as base, expect } from '@playwright/test';
 import { getPmmAdminVersion } from '@helpers/pmm-admin';
 import { minPmmClientVersion, versionBelow } from '@helpers/versionGates';
+import { quarantineFor } from '@helpers/quarantine';
 
-export const test = base.extend<{ pmmClientContainer: string; versionGate: void }>({
+export const test = base.extend<{ pmmClientContainer: string; quarantine: void; versionGate: void }>({
   // Container whose pmm-admin the spec drives; empty means the host's pmm-admin.
   pmmClientContainer: ['', { option: true }],
+  quarantine: [
+    async ({}, use, testInfo) => {
+      const entry = quarantineFor(testInfo);
+
+      testInfo.skip(!!entry, entry ? `Quarantined until ${entry.until}: ${entry.reason}` : '');
+      await use(undefined);
+    },
+    { auto: true },
+  ],
   versionGate: [
     async ({ pmmClientContainer }, use, testInfo) => {
       const testId = testInfo.title.match(/PMM-T\d+/)?.[0];
