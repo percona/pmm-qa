@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PMM QA Reports</title>
+<title>PMM Reports</title>
 <link rel="stylesheet" href="site.css">
 <style>
   * { box-sizing: border-box; }
@@ -21,17 +21,20 @@
   .card h2 { font-size: 18px; font-weight: 600; margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .card p { color: var(--ink-2); margin: 6px 0 0; }
   .go { color: var(--ink-3); font-size: 20px; line-height: 1; }
+  h2.group { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 12px; }
+  h2.group.sep { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); }
   @media (max-width: 700px) { .cards { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="brand" href="./"><span class="dot" aria-hidden="true"></span>PMM QA Reports</a>
-  <nav class="tabs" aria-label="Reports"><a href="nightly/">Nightly</a><a href="tests/">Tests</a><a href="performance/">Performance</a><a href="migration/">Migration</a></nav>
+  <a class="brand" href="./"><span class="dot" aria-hidden="true"></span>PMM Reports</a>
+  <nav class="tabs" aria-label="Reports"><a href="nightly/">Nightly</a><a href="tests/">Tests</a><a href="performance/">Performance</a><a href="migration/">Migration</a><span class="sep" aria-hidden="true"></span><a href="releases/">Releases</a></nav>
 </div></header>
 <main class="wrap">
-  <h1>PMM QA Reports</h1>
+  <h1>PMM Reports</h1>
   <p class="lede">Automated test results for PMM, published by the pipelines that produce them.</p>
+  <h2 class="group">Quality</h2>
   <div class="cards">
     <a class="card" href="nightly/">
       <h2>Nightly <span class="go" aria-hidden="true">›</span></h2>
@@ -48,6 +51,13 @@
     <a class="card" href="migration/">
       <h2>Migration <span class="go" aria-hidden="true">›</span></h2>
       <p>CodeceptJS to Playwright, complete: finished on 2026-12-01 with all 98 sources closed, 77 migrated and 21 retired. Kept as a record of the tracker.</p>
+    </a>
+  </div>
+  <h2 class="group sep">Release</h2>
+  <div class="cards">
+    <a class="card" href="releases/">
+      <h2>Releases <span class="go" aria-hidden="true">›</span></h2>
+      <p>Every step of each PMM release and its state (done, failed, waiting on a person), published by the release-orchestrator agent on each run.</p>
     </a>
   </div>
 </main>
