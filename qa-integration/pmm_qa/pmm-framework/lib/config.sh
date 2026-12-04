@@ -96,7 +96,7 @@ register_database PSMDB \
 register_database SSL_PSMDB \
   "${DB_VERSIONS[PSMDB]}" \
   'CLIENT_VERSION MINIO' \
-  'DEFAULT_VERSION=8.0' \
+  'DEFAULT_VERSION=8.3' \
   'CLIENT_VERSION=latest-tarball' 'MINIO=false'
 
 # Its source and target replica sets run on the psmdb image; setup_pcsm

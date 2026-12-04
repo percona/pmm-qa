@@ -1023,7 +1023,7 @@ STUB
   dispatch_setup
 
   ! grep -q 'replica_member/local' "$DOCKER_CALLS" || false
-  grep -q '^    image: pmm-qa/psmdb:8.0-ol9$' "$BATS_TEST_TMPDIR/override.yml"
+  grep -q '^    image: pmm-qa/psmdb:8.3-ol9$' "$BATS_TEST_TMPDIR/override.yml"
   ! grep -q 'minio createbucket' "$DOCKER_CALLS" || false
   # shellcheck disable=SC2016
   grep -Fq 'PMM_AGENT_SERVER_PASSWORD: "${ADMIN_PASSWORD}"' "$BATS_TEST_TMPDIR/override.yml"
