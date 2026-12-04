@@ -12,8 +12,9 @@ command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 [ -s "$REPORT" ] || { echo "missing or empty: $REPORT" >&2; exit 1; }
 jq -e '(.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and (.updated | type == "string") and (.steps | type == "array")
   and all(.steps[]; (.n | type == "string") and (.name | type == "string")
-    and (.state | IN("done", "failed", "running", "waiting", "pending", "skipped")))' "$REPORT" >/dev/null \
-  || { echo "report needs version X.Y.Z, updated, and steps with n, name and a known state" >&2; exit 1; }
+    and (.state | IN("done", "failed", "running", "waiting", "pending", "skipped"))
+    and ((.state | IN("failed", "waiting") | not) or (.note | type == "string" and length > 0)))' "$REPORT" >/dev/null \
+  || { echo "report needs version X.Y.Z, updated, and steps with n, name, a known state, and a note when failed or waiting" >&2; exit 1; }
 version="$(jq -r .version "$REPORT")"
 summary="$(jq -r '[.steps[].state] | group_by(.) | map("\(length) \(.[0])") | join(", ")' "$REPORT")"
 
