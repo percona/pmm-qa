@@ -185,7 +185,7 @@ jobs:
           script=pmm-qa/.github/scripts/collect-framework-logs.sh
           # Older pmm-qa refs checked out by callers predate the script.
           [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
-          bash "$script" framework-logs ADMIN_PASSWORD LAUNCHABLE_TOKEN
+          bash "$script" framework-logs ADMIN_PASSWORD
 
       - name: Upload pmm-framework setup logs
         if: ${{ (failure() || cancelled()) && steps.framework_logs.outcome == 'success' && steps.framework_logs.outputs.artifact_name != '' }}
@@ -211,6 +211,25 @@ jobs:
       - name: 'Run HA e2e tests: ${{ env.TAGS_FOR_TESTS }}'
         working-directory: pmm-qa/e2e_tests/
         run: npx playwright test --grep "${TAGS_FOR_TESTS}"
+
+      - name: Keep test results for the Tests page
+        if: always()
+        id: test_results
+        working-directory: pmm-qa/e2e_tests
+        continue-on-error: true
+        run: |
+          [[ -f output/results.json ]] || { echo "no results to keep"; exit 0; }
+          node ../nightly/ci/compact_results.js output/results.json "e2e ha ${TAGS_FOR_TESTS}" > test-results.json
+          echo "name=test-results-$(date +%s%N)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload test results
+        if: ${{ always() && steps.test_results.outputs.name != '' }}
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: ${{ steps.test_results.outputs.name }}
+          path: pmm-qa/e2e_tests/test-results.json
+          retention-days: 30
 
       # Printed to the log rather than uploaded: workflow logs and artifacts are
       # world-readable on a public repo, and `describe`/`logs` output is far more
