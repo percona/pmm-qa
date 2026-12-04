@@ -5,11 +5,14 @@ import GrafanaHelper from '@helpers/grafana.helper';
 import QanStoredMetrics from '@pages/qan/storedMetrics/storedMetrics.page';
 import CliHelper from '@helpers/cli.helper';
 import DockerHelper from '@helpers/docker.helper';
+import EncryptionHelper from '@helpers/encryption.helper';
 import AccessControlHelper from '@helpers/accessControl.helper';
+import AccessRolesPage from '@pages/accessRoles.page';
 import ArgoCdHelper from '@helpers/argocd.helper';
 import ClickHouseHelper from '@helpers/clickhouse.helper';
 import Credentials from '@helpers/credentials.helper';
 import ExternalPostgresHelper from '@helpers/externalPostgres.helper';
+import TlsHelper from '@helpers/tls.helper';
 import Api from '@api/api';
 import HelpPage from '@pages/helpCenter.page';
 import TourPage from '@pages/tour.page';
@@ -17,15 +20,22 @@ import Mocks from '@helpers/mocks.helper';
 import LeftNavigation from '@pages/navigation.page';
 import ServicesPage from '@pages/inventory/services.page';
 import AgentsPage from '@pages/inventory/agents.page';
+import EditServicePage from '@pages/inventory/editService.page';
 import PortalRemoval from '@pages/portalRemoval.page';
+import PluginsPage from '@pages/plugins.page';
 import PageNotFoundPage from '@pages/pageNotFound.page';
 import QueryAnalytics from '@pages/qan/queryAnalytics.page';
 import RealTimeAnalyticsPage from '@pages/qan/rta/realTimeAnalytics.page';
 import RemoteDatabasesHelper from '@helpers/remoteDatabases.helper';
 import NodesPage from '@pages/inventory/nodes.page';
 import MongoDBHelper from '@helpers/mongodb.helper';
+import MySQLHelper from '@helpers/mysql.helper';
+import PostgresqlHelper from '@helpers/postgresql.helper';
+import PcsmHelper from '@helpers/pcsm.helper';
+import MongotHelper from '@helpers/mongot.helper';
 import K8sHelper from '@helpers/k8s.helper';
 import HaBackupHelper from '@helpers/haBackup.helper';
+import HaClickHouseHelper from '@helpers/haClickHouse.helper';
 import HaClusterHelper from '@helpers/haCluster.helper';
 import HelmHelper from '@helpers/helm.helper';
 import VacuumDashboard from '@pages/dashboards/postgresql/vacuumDashboard';
@@ -42,6 +52,7 @@ import ChangePasswordPage from '@pages/changePassword.page';
 import ServerApi from '@api/server.api';
 import SearchDashboardsPage from '@pages/searchDashboards.page';
 import ServiceAccountsPage from '@pages/serviceAccounts.page';
+import UsersPage from '@pages/users.page';
 import AlertingPage from '@pages/alerting.page';
 import DumpPage from '@pages/dump.page';
 import AddInstancePage from '@pages/inventory/addInstance.page';
@@ -50,6 +61,7 @@ import StorageLocationsPage from '@pages/backup/storageLocations.page';
 import BackupInventoryPage from '@pages/backup/backupInventory.page';
 import { getServerVersion, serverVersionBelow } from '@helpers/version.helper';
 import { minPmmVersion } from '@helpers/versionGates';
+import { quarantineFor } from '@helpers/quarantine';
 import AlertStatusPage from '@pages/alerts/alertStatus.page';
 import AlertThresholdsPage from '@pages/alerts/alertThresholds.page';
 import AdvisorsCatalogPage from '@pages/advisors/advisorsCatalog.page';
@@ -60,6 +72,7 @@ import TestState from '@helpers/upgradeState.helper';
 
 const pmmTest = base.extend<{
   accessControlHelper: AccessControlHelper;
+  accessRolesPage: AccessRolesPage;
   advisorInsightsPage: AdvisorInsightsPage;
   advisorRunsPage: AdvisorRunsPage;
   advisorSchedulerPage: AdvisorSchedulerPage;
@@ -81,14 +94,19 @@ const pmmTest = base.extend<{
   dashboard: Dashboard;
   dataSourcesPage: DataSourcesPage;
   dumpPage: DumpPage;
+  editServicePage: EditServicePage;
+  encryptionHelper: EncryptionHelper;
   externalPostgresHelper: ExternalPostgresHelper;
   grafanaHelper: GrafanaHelper;
   haBackupHelper: HaBackupHelper;
+  haClickHouseHelper: HaClickHouseHelper;
   haClusterHelper: HaClusterHelper;
   helmHelper: HelmHelper;
   highAvailabilityPage: HighAvailabilityPage;
   k8sHelper: K8sHelper;
   mongoDbHelper: MongoDBHelper;
+  postgresqlHelper: PostgresqlHelper;
+  mySqlDbHelper: MySQLHelper;
   api: Api;
   qanStoredMetrics: QanStoredMetrics;
   scheduledBackupsPage: ScheduledBackupsPage;
@@ -101,6 +119,9 @@ const pmmTest = base.extend<{
   mocks: Mocks;
   leftNavigation: LeftNavigation;
   pageNotFoundPage: PageNotFoundPage;
+  pcsmHelper: PcsmHelper;
+  pluginsPage: PluginsPage;
+  mongotHelper: MongotHelper;
   portalRemoval: PortalRemoval;
   queryAnalytics: QueryAnalytics;
   nodesPage: NodesPage;
@@ -109,14 +130,18 @@ const pmmTest = base.extend<{
   serverAdminSettingsPage: ServerAdminSettingsPage;
   statsAndLicensePage: StatsAndLicensePage;
   storageLocationsPage: StorageLocationsPage;
+  quarantine: undefined;
   vacuumDashboardPage: VacuumDashboard;
   versionGate: undefined;
   updatesPage: UpdatesPage;
+  usersPage: UsersPage;
   downloadsPage: DownloadsPage;
   testState: TestState;
+  tlsHelper: TlsHelper;
 }>({
   accessControlHelper: async ({ api, cliHelper, grafanaHelper }, use) =>
     await use(new AccessControlHelper(api, cliHelper, grafanaHelper)),
+  accessRolesPage: async ({ page }, use) => await use(new AccessRolesPage(page)),
   addInstancePage: async ({ page }, use) => await use(new AddInstancePage(page)),
   advisorInsightsPage: async ({ page }, use) => await use(new AdvisorInsightsPage(page)),
   advisorRunsPage: async ({ page }, use) => await use(new AdvisorRunsPage(page)),
@@ -177,6 +202,9 @@ const pmmTest = base.extend<{
   dockerHelper: async ({ cliHelper }, use) => await use(new DockerHelper(cliHelper)),
   downloadsPage: async ({ page }, use) => await use(new DownloadsPage(page)),
   dumpPage: async ({ page }, use) => await use(new DumpPage(page)),
+  editServicePage: async ({ page }, use) => await use(new EditServicePage(page)),
+  encryptionHelper: async ({ cliHelper, dockerHelper, postgresqlHelper }, use) =>
+    await use(new EncryptionHelper(cliHelper, dockerHelper, postgresqlHelper)),
   externalPostgresHelper: async ({ cliHelper }, use) => await use(new ExternalPostgresHelper(cliHelper)),
   grafanaHelper: async ({ page }, use) => {
     const grafanaHelper = new GrafanaHelper(page);
@@ -184,6 +212,7 @@ const pmmTest = base.extend<{
     await use(grafanaHelper);
   },
   haBackupHelper: async ({ k8sHelper }, use) => await use(new HaBackupHelper(k8sHelper)),
+  haClickHouseHelper: async ({ k8sHelper }, use) => await use(new HaClickHouseHelper(k8sHelper)),
   haClusterHelper: async ({ k8sHelper }, use) => await use(new HaClusterHelper(k8sHelper)),
   helmHelper: async ({}, use) => await use(new HelmHelper()),
   helpPage: async ({ page }, use) => {
@@ -214,18 +243,44 @@ const pmmTest = base.extend<{
 
     await use(mongoDbHelper);
   },
+  mongotHelper: async ({ cliHelper }, use) => await use(new MongotHelper(cliHelper)),
+  mySqlDbHelper: async ({ credentials }, use) => {
+    const mySqlDbHelper = new MySQLHelper({
+      database: 'mysql',
+      host: '127.0.0.1',
+      password: credentials.perconaServer.password,
+      port: 3_306,
+      username: credentials.perconaServer.username,
+    });
+
+    await use(mySqlDbHelper);
+    await mySqlDbHelper.close();
+  },
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
+  pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),
+  pluginsPage: async ({ page }, use) => await use(new PluginsPage(page)),
   portalRemoval: async ({ page }, use) => {
     const portalRemoval = new PortalRemoval(page);
 
     await use(portalRemoval);
   },
+  postgresqlHelper: async ({ cliHelper, dockerHelper }, use) =>
+    await use(new PostgresqlHelper(cliHelper, dockerHelper)),
   qanStoredMetrics: async ({ page }, use) => {
     const qanStoredMetrics = new QanStoredMetrics(page);
 
     await use(qanStoredMetrics);
   },
+  quarantine: [
+    async ({}, use, testInfo) => {
+      const entry = quarantineFor(testInfo);
+
+      testInfo.skip(!!entry, entry ? `Quarantined until ${entry.until}: ${entry.reason}` : '');
+      await use(undefined);
+    },
+    { auto: true },
+  ],
   queryAnalytics: async ({ page }, use) => {
     const queryAnalytics = new QueryAnalytics(page);
 
@@ -247,6 +302,7 @@ const pmmTest = base.extend<{
   statsAndLicensePage: async ({ page }, use) => await use(new StatsAndLicensePage(page)),
   storageLocationsPage: async ({ page }, use) => await use(new StorageLocationsPage(page)),
   testState: async ({}, use) => await use(new TestState()),
+  tlsHelper: async ({ cliHelper }, use) => await use(new TlsHelper(cliHelper)),
   tour: async ({ page }, use) => {
     const tour = new TourPage(page);
 
@@ -258,6 +314,7 @@ const pmmTest = base.extend<{
 
     await use(urlHelper);
   },
+  usersPage: async ({ page }, use) => await use(new UsersPage(page)),
   vacuumDashboardPage: async ({ page }, use) => await use(new VacuumDashboard(page)),
   // Registering this as a beforeEach hook would only gate the first spec file that imports this
   // module, since the module is evaluated once and the hook attaches to the file loading at that

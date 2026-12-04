@@ -1,5 +1,6 @@
 import { expect, Locator } from '@playwright/test';
 import { AccessServiceType } from '@interfaces/accessControl';
+import apiEndpoints from '@helpers/apiEndpoints';
 import { Timeouts } from '@helpers/timeouts';
 import BasePage from '@pages/base.page';
 
@@ -120,6 +121,7 @@ export default class StoredMetricsPage extends BasePage {
       .locator(workloadRows)
       .filter({ hasNot: this.page.getByRole('cell', { name: /^explain\b/i }) })
       .first(),
+    histograms: this.grafanaIframe().getByTestId('histogram-collapse-container'),
     iframe: this.page.locator('iframe').first(),
     latencyChart: this.grafanaIframe().locator('.latency-chart-container'),
     metricTooltip: this.grafanaIframe().locator('.ant-tooltip-content'),
@@ -158,7 +160,9 @@ export default class StoredMetricsPage extends BasePage {
       .getByRole('tablist')
       .filter({ hasNot: this.page.getByRole('tab', { exact: true, name: 'Details' }) })
       .getByRole('tab'),
+    topQuery: this.grafanaIframe().getByTestId('top-query'),
     totalCount: this.grafanaIframe().locator('//*[@data-testid="qan-total-items"]'),
+    workloadRows: this.grafanaIframe().locator(workloadRows),
   };
   inputs = {
     addColumn: this.grafanaIframe().locator('.add-columns-selector input'),
@@ -182,6 +186,19 @@ export default class StoredMetricsPage extends BasePage {
   changeMainMetric = async (metricName: string) => {
     await this.buttons.mainMetric.click();
     await this.builders.mainMetricOption(metricName).click();
+  };
+
+  countHistograms = async (firstRow: number) => {
+    const rowCount = await this.elements.workloadRows.count();
+    let histograms = 0;
+
+    for (let row = firstRow; row <= rowCount; row++) {
+      await this.selectRow(row);
+      await this.buttons.closeDetails.waitFor({ timeout: Timeouts.THIRTY_SECONDS });
+      histograms += await this.elements.histograms.visible().count();
+    }
+
+    return histograms;
   };
 
   expandFilterGroup = async (groupName: string) => {
@@ -285,6 +302,16 @@ export default class StoredMetricsPage extends BasePage {
   hoverQueryInfo = async (rowNumber: number) => {
     await this.builders.queryInfoIcon(rowNumber).hover();
     await expect(this.elements.queryTooltipText).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
+  openAndWaitForReport = async (url: string) => {
+    const report = this.page.waitForResponse((response) =>
+      response.url().includes(apiEndpoints.qan.getReport),
+    );
+
+    await this.page.goto(url);
+    await report;
+    await this.waitForLoad();
   };
 
   openDetailsTab = async (tabName: 'Examples' | 'Explain' | 'Tables') => {

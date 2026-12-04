@@ -42,6 +42,14 @@
     regexp: '^#replication:'
     replace: 'replication:\n  replSetName: "rs1"'
 
+# A pmm-agent service that does not run as root reaches the socket through the
+# mongod group.
+- name: open the mongod socket to the mongod group
+  replace:
+    path: /etc/mongod.conf
+    regexp: '^net:'
+    replace: 'net:\n  unixDomainSocket:\n    filePermissions: 0770'
+
 - name: start mongod service
   service: name=mongod state=started
 
@@ -54,6 +62,43 @@
 
 - name: initiate mongod replica set
   command: mongo --eval 'rs.initiate()'
+
+# A tarball install has no pmm-agent service: the playbook starts pmm-agent itself, as root.
+- name: check whether systemd runs pmm-agent
+  command: systemctl is-active pmm-agent
+  register: pmm_agent_active
+  changed_when: false
+  failed_when: false
+
+- name: add the mongod group to the pmm-agent service
+  when: pmm_agent_active.rc == 0
+  block:
+    - name: create the drop-in directory of the pmm-agent service
+      file:
+        path: /etc/systemd/system/pmm-agent.service.d
+        state: directory
+        mode: "0755"
+
+    - name: write the drop-in that adds the mongod group
+      copy:
+        dest: /etc/systemd/system/pmm-agent.service.d/20-db-groups.conf
+        content: |
+          [Service]
+          SupplementaryGroups=mongod
+        mode: "0644"
+
+    - name: restart the pmm-agent service
+      systemd:
+        name: pmm-agent
+        state: restarted
+        daemon_reload: true
+
+    - name: wait for pmm-agent to connect to PMM Server again
+      shell: pmm-admin list {{ port_flag if port_flag is defined else '' }} | grep pmm_agent | awk -F' ' '{print $2}'
+      register: pmm_agent_status
+      until: pmm_agent_status.stdout.find('Connected') != -1
+      delay: 2
+      retries: 30
 
 - name: add mongodb metrics to monitoring with agent_pass
   command: >-

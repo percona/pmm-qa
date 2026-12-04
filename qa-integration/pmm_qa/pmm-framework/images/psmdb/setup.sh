@@ -9,10 +9,15 @@
 # -- happens here, polling for readiness instead of sleeping 60 s per step.
 #
 # SETUP_TYPE pss/psa is the replica set (COMPOSE_PROFILES=extra adds a second
-# one, rs201-rs203); 'shards' and 'sharding' are the sharded cluster.
+# one, rs201-rs203); 'shards' and 'sharding' are the sharded cluster; 'standalone_no_pbm'
+# is one mongod in its own container, with no replica set and no PBM.
+# MONGOT=true runs Percona Search for MongoDB beside rs101-rs103.
+# HOT_SHARD=rs1 or rs2 adds a write load that only that shard takes, and
+# SCAN_SHARD=rs1 or rs2 a load of queries that examine many documents per one returned;
+# 'standalone_no_pbm' is one mongod in its own container, with no replica set and no PBM.
 # QUERY_SOURCE=mongolog makes every mongod and mongos log to a file for QAN to read.
 setup_psmdb() {
-  local version ol client setup_type profile gssapi minio query_source tarball='' suffix
+  local version ol client setup_type profile gssapi minio mongot mongot_version storage hot_shard scan_shard option query_source external_pbm tarball='' suffix
   version=$(resolved_version PSMDB_VERSION PSMDB "$DB_VERSION")
   ol=$(resolve_value PSMDB OL_VERSION DB_CONFIG)
   client=$(resolved_client_version PSMDB DB_CONFIG)
@@ -21,26 +26,60 @@ setup_psmdb() {
   profile=$(resolve_value PSMDB COMPOSE_PROFILES DB_CONFIG)
   gssapi=$(resolve_value PSMDB GSSAPI DB_CONFIG)
   minio=$(bool_string "$(resolve_value PSMDB MINIO DB_CONFIG)")
+  hot_shard=$(resolve_value PSMDB HOT_SHARD DB_CONFIG)
+  hot_shard=${hot_shard,,}
+  scan_shard=$(resolve_value PSMDB SCAN_SHARD DB_CONFIG)
+  scan_shard=${scan_shard,,}
   query_source=$(resolve_value PSMDB QUERY_SOURCE DB_CONFIG)
   query_source=${query_source,,}
+  external_pbm=$(bool_string "$(resolve_value PSMDB EXTERNAL_PBM DB_CONFIG)")
+  mongot=$(bool_string "$(resolve_value PSMDB MONGOT DB_CONFIG)")
+  mongot_version=$(resolve_value PSMDB MONGOT_VERSION DB_CONFIG)
+  storage=$(resolve_value PSMDB STORAGE_ENGINE DB_CONFIG)
+  storage=${storage,,}
   suffix=$RANDOM
 
   case $setup_type in
-    pss | psa | shards | sharding) ;;
+    pss | psa | shards | sharding | standalone_no_pbm) ;;
     *) die "Unsupported PSMDB SETUP_TYPE '$setup_type'." ;;
   esac
+  if [[ $mongot == true ]] && ! psmdb_mongot_supported; then
+    die 'MONGOT needs PSMDB 8.3 or newer and a pss or psa replica set on wiredTiger.'
+  fi
   case $query_source in
     profiler | mongolog | none) ;;
     *) die "Unsupported PSMDB QUERY_SOURCE '$query_source'." ;;
   esac
+  for option in "HOT_SHARD=$hot_shard" "SCAN_SHARD=$scan_shard"; do
+    case ${option#*=}:$setup_type in
+      :* | rs[12]:shards | rs[12]:sharding) ;;
+      *:shards | *:sharding) die "PSMDB ${option%%=*} must be rs1 or rs2, got '${option#*=}'." ;;
+      *) die "PSMDB ${option%%=*} needs SETUP_TYPE=sharding, got '$setup_type'." ;;
+    esac
+  done
+  if [[ $setup_type == standalone_no_pbm && ($(bool_string "$gssapi") == true || $profile == extra ||
+    $(resolve_value PSMDB STORAGE_ENGINE DB_CONFIG) == [iI][nN][mM][eE][mM][oO][rR][yY]) ]]; then
+    die 'PSMDB SETUP_TYPE=standalone_no_pbm does not support GSSAPI, the extra compose profile or the inMemory STORAGE_ENGINE.'
+  fi
+  if [[ $external_pbm == true ]]; then
+    [[ $setup_type != standalone_no_pbm ]] ||
+      die 'PSMDB EXTERNAL_PBM=true needs PBM, which SETUP_TYPE=standalone_no_pbm does not run.'
+    [[ $minio == true ]] || die 'PSMDB EXTERNAL_PBM=true needs MINIO=true: the backups go to its storage.'
+    [[ $profile != extra ]] || die 'PSMDB EXTERNAL_PBM=true does not support the extra compose profile.'
+  fi
   step "Prepare image pmm-qa/psmdb:$version-ol$ol" ensure_image psmdb "$version-ol$ol"
-  must docker tag "pmm-qa/psmdb:$version-ol$ol" replica_member/local
+  # The standalone runs the image by name: retagging would clobber the replica set running beside it.
+  if [[ $setup_type != standalone_no_pbm ]]; then
+    must docker tag "pmm-qa/psmdb:$version-ol$ol" replica_member/local
+  fi
   tarball=$(fetch_client_tarball "$client") || die "Could not fetch $client."
   (
     cd "$QA_INTEGRATION_ROOT/pmm_psmdb-pbm_setup" || die 'pmm_psmdb-pbm_setup is missing.'
     export PMM_SERVER_CONTAINER_ADDRESS=$PMM_SERVER_HOST:$PMM_SERVER_PORT ADMIN_PASSWORD
     ADMIN_PASSWORD=$(admin_password)
-    if [[ $setup_type == ps? ]]; then
+    if [[ $setup_type == standalone_no_pbm ]]; then
+      psmdb_standalone "pmm-qa/psmdb:$version-ol$ol"
+    elif [[ $setup_type == ps? ]]; then
       psmdb_replica_set
     else
       psmdb_sharded
@@ -51,6 +90,7 @@ setup_psmdb() {
 readonly PSMDB_NETWORKS=(pmm-qa qa-integration pmm-ui-tests_pmm-network pmm2-upgrade-tests_pmm-network pmm2-ui-tests_pmm-network)
 readonly PSMDB_CONTAINERS=(rs101 rs102 rs103 rs201 rs202 rs203 rscfg01 rscfg02 rscfg03 mongos chunk-churn kerberos)
 readonly PSMDB_ROOT_URI=mongodb://root:root@127.0.0.1:27017/admin
+readonly PSMDB_MONGOT_IMAGE=percona/percona-search-mongodb
 
 # Usage: psmdb_start COMPOSE_FILE
 psmdb_start() {
@@ -58,6 +98,8 @@ psmdb_start() {
   for network in "${PSMDB_NETWORKS[@]}"; do
     docker network inspect "$network" >/dev/null 2>&1 || must docker network create "$network" >/dev/null
   done
+  # A mongot from an earlier run lives in its member's network namespace: remove it first.
+  fresh_containers mongot1 mongot2 mongot3
   must docker compose -f "$1" down -v --remove-orphans
   docker rm -fv "${PSMDB_CONTAINERS[@]}" >/dev/null 2>&1 || true
   if [[ $minio == true ]]; then
@@ -133,17 +175,67 @@ psmdb_pbm_agent() {
   must docker exec "$1" systemctl restart pbm-agent
 }
 
-# Install PMM Client and run pmm-agent under systemd, logging to
+psmdb_mask_pbm_agent() {
+  must docker exec "$1" systemctl mask --now pbm-agent
+}
+
+# Usage: psmdb_pbm_uri REPLICA_SET NODE...
+psmdb_pbm_uri() {
+  local set=$1 hosts
+  shift
+  hosts=$(printf '%s:27017,' "$@")
+  printf 'mongodb://pbm:pbmpass@%s/?replicaSet=%s' "${hosts%,}" "$set"
+}
+
+psmdb_pbm_install() {
+  retry_on "$PMM_REPO_ERRORS|metadata_lock" 3 "PBM install on $1" docker exec --user root "$1" sh -ceu "
+    dnf install -y https://repo.percona.com/yum/percona-release-latest.noarch.rpm
+    percona-release enable pbm release
+    dnf install -y percona-backup-mongodb-$PBM_VERSION.el9 cronie" >/dev/null
+}
+
+# Usage: psmdb_external_pbm CLUSTER_URI NODE...
+psmdb_external_pbm() {
+  local uri=$1 name=pbm-external node
+  shift
+  ensure_pmm_network
+  fresh_containers "$name"
+  log_info '==> Start the external PBM container'
+  must docker run --detach --name "$name" --hostname "$name" --label pmm-qa.engine=psmdb --network pmm-qa \
+    --volume "$PWD/conf/pbm:/etc/pbm:ro" "${SYSTEMD_RUN[@]}" "$BASE_OS" /usr/sbin/init >/dev/null
+  retry 30 'systemd in the external PBM container' docker exec "$name" test -d /run/systemd/system
+  step 'Install PBM' psmdb_pbm_install "$name"
+  # The package's unit, with an environment file per member.
+  must docker exec "$name" sh -ceu "sed 's#/etc/sysconfig/pbm-agent#&-%i#' /usr/lib/systemd/system/pbm-agent.service >/etc/systemd/system/pbm-agent@.service
+    systemctl daemon-reload"
+  for node in "$@"; do
+    must docker exec "$name" sh -c "echo 'PBM_MONGODB_URI=mongodb://pbm:pbmpass@$node:27017' >/etc/sysconfig/pbm-agent-$node"
+    must docker exec "$name" systemctl enable --now "pbm-agent@$node"
+  done
+  retry 60 'the PBM storage configuration' docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm config --file /etc/pbm/minio.yaml >/dev/null
+  # --file starts a storage resync without waiting for it, and PBM refuses any config change while one runs.
+  retry_on 'another operation in progress' 60 'the PBM PITR configuration' \
+    docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm config --set pitr.enabled=true --set pitr.oplogSpanMin=1 >/dev/null
+  must docker exec "$name" sh -c "printf '%s\n' 'PBM_MONGODB_URI=$uri' '*/15 * * * * root /usr/bin/pbm backup --type=logical >>/var/log/pbm-external-backup.log 2>&1' >/etc/cron.d/pbm-external-backup"
+  must docker exec "$name" systemctl enable --now crond
+  # Until every agent passes its storage check PBM nominates no node for it, and a backup started now stalls.
+  retry 60 'every pbm-agent to be OK' docker exec -e "PBM_MONGODB_URI=$uri" "$name" sh -c "[ \"\$(pbm status | grep -c 'pbm-agent.*OK')\" -eq $# ]" >/dev/null
+  # The base PITR needs, and something to show before the cron job's first run.
+  retry 60 'the first backup' docker exec -e "PBM_MONGODB_URI=$uri" "$name" pbm backup --type=logical --wait >/dev/null
+}
+
+# Install PMM Client and run pmm-agent under systemd as root, logging to
 # /var/log/pmm-agent.log with the Kerberos keytab.
 psmdb_client() {
   install_pmm_client "$1" "$client" "$tarball"
-  # The log and keytab go in a drop-in: a package upgrade replaces the unit itself.
+  # The user, log and keytab go in a drop-in: a package upgrade replaces the unit itself.
+  # Root, as in the other setups: the unit's own pmm-agent user exists only where a package created it.
   # shellcheck disable=SC2016 # expanded by the container's shell
   must docker exec "$1" sh -ceu '
     unit=/usr/lib/systemd/system/pmm-agent.service
     [ -f $unit ] || install -D -m 0644 "$(find /tmp/pmm-client -name pmm-agent.service -print -quit)" $unit
     mkdir -p /etc/systemd/system/pmm-agent.service.d
-    printf "%s\n" "[Service]" "StandardError=file:/var/log/pmm-agent.log" \
+    printf "%s\n" "[Service]" "User=root" "Group=root" "StandardError=file:/var/log/pmm-agent.log" \
       "Environment=\"KRB5_CLIENT_KTNAME=/keytabs/mongodb.keytab\"" >/etc/systemd/system/pmm-agent.service.d/pmm-qa.conf
     ln -sf /usr/local/percona/pmm/bin/pmm-agent /usr/sbin/pmm-agent
     ln -sf /usr/local/percona/pmm/bin/pmm-admin /usr/sbin/pmm-admin
@@ -165,8 +257,10 @@ psmdb_register() {
   if [[ $(bool_string "$CLIENT_DEBUG") == true ]]; then
     debug=(--debug)
   fi
+  # The containers join PSMDB_NETWORKS, and the address pmm-agent would detect can be on one PMM Server
+  # is not on, which breaks pull mode. The container name resolves on pmm-qa, which both share.
   retry_on "$PMM_TRANSIENT_ERRORS" 10 "pmm-agent setup on $node" \
-    docker exec -e "PMM_AGENT_SETUP_NODE_NAME=$node_name" "$node" pmm-agent setup \
+    docker exec -e "PMM_AGENT_SETUP_NODE_ADDRESS=$node" -e "PMM_AGENT_SETUP_NODE_NAME=$node_name" "$node" pmm-agent setup \
     --config-file=/usr/local/percona/pmm/config/pmm-agent.yaml "${debug[@]}" >/dev/null
   # Started only now: `pmm-agent setup` skips the reload of an agent not yet listening,
   # and needs --config-file when none is running.
@@ -227,8 +321,10 @@ psmdb_replica_set() {
     name_part=_gssapi
   fi
   export COMPOSE_PROJECT_NAME=psmdb_pss COMPOSE_PROFILES=$profile
-  if [[ $(resolve_value PSMDB STORAGE_ENGINE DB_CONFIG) == [iI][nN][mM][eE][mM][oO][rR][yY] ]]; then
+  if [[ $storage == inmemory ]]; then
     config_dir=./conf/mongod-rs-inmemory
+  elif [[ $mongot == true ]]; then
+    config_dir=./conf/mongod-rs-mongot
   fi
   if [[ $query_source == mongolog ]]; then
     config_dir=$(psmdb_mongolog_config "$config_dir" mongod.conf /var/log/mongo/mongod.log)
@@ -248,14 +344,36 @@ psmdb_replica_set() {
   if [[ $profile == extra ]]; then
     step 'Initiate the extra replica set' psmdb_replset rs "${arbiter/103/203}" "$external" rs201 rs202 rs203
   fi
+  # An arbiter holds no data to index.
+  local -a mongots=()
+  if [[ $mongot == true ]]; then
+    for node in rs101 rs102 rs103; do
+      if [[ $node != "$arbiter" ]]; then
+        mongots+=("$node")
+      fi
+    done
+    step 'Create the mongot user' psmdb_mongot_user
+    step "Pull $PSMDB_MONGOT_IMAGE:$mongot_version" retry_on "$PMM_TRANSIENT_ERRORS" 5 'pulling mongot' \
+      docker pull "$PSMDB_MONGOT_IMAGE:$mongot_version" >/dev/null
+    step 'Start mongot' each_node mongots psmdb_mongot_start
+  fi
   step 'Wait for PMM Server' wait_pmm_server_ready
   step 'Install PMM Client' each_node nodes psmdb_client
-  step 'Configure PBM' each_node nodes psmdb_pbm_agent
-  must docker exec rs101 pbm config --file /etc/pbm/minio.yaml >/dev/null
-  if [[ -n $arbiter ]]; then
-    must docker exec rs103 systemctl stop pbm-agent
-    if [[ $profile == extra ]]; then
-      must docker exec rs203 systemctl stop pbm-agent
+  if [[ $external_pbm == true ]]; then
+    local -a members=(rs101 rs102 rs103)
+    if [[ -n $arbiter ]]; then
+      members=(rs101 rs102)
+    fi
+    step 'Disable the members pbm-agent' each_node nodes psmdb_mask_pbm_agent
+    psmdb_external_pbm "$(psmdb_pbm_uri rs "${members[@]}")" "${members[@]}"
+  else
+    step 'Configure PBM' each_node nodes psmdb_pbm_agent
+    must docker exec rs101 pbm config --file /etc/pbm/minio.yaml >/dev/null
+    if [[ -n $arbiter ]]; then
+      must docker exec rs103 systemctl stop pbm-agent
+      if [[ $profile == extra ]]; then
+        must docker exec rs203 systemctl stop pbm-agent
+      fi
     fi
   fi
 
@@ -281,10 +399,69 @@ psmdb_replica_set() {
         "--host=$node" --port=27017
     fi
   done
+  # The same labels as the member, which the MongoDB Search dashboards filter by.
+  for node in "${mongots[@]}"; do
+    pmm_register "$node" pmm-admin add external --listen-port=9946 "--service-name=mongot${node: -1}_$suffix" \
+      --environment=psmdb-dev --cluster=replicaset --replication-set=rs
+  done
   step 'Wait for exporters' each_node nodes wait_exporters /var/log/pmm-agent.log mongodb_exporter
 
   step 'Load data' psmdb_rs_data
+  if [[ $mongot == true ]]; then
+    step 'Create search indexes' psmdb_search_data
+  fi
   report_agent_status "${nodes[@]}"
+}
+
+psmdb_mongot_supported() {
+  [[ $setup_type == ps? && $storage != inmemory && $(printf '%s\n' 8.3 "$version" | sort -V | head -n 1) == 8.3 ]]
+}
+
+psmdb_mongot_user() {
+  psmdb_js rs101 "$PSMDB_ROOT_URI" 'db.getSiblingDB("admin").createUser({ user: "mongotUser", pwd: "mongotpass", roles: [{ role: "searchCoordinator", db: "admin" }] })' >/dev/null ||
+    die 'Creating the mongotUser failed.'
+}
+
+# mongot refuses a password file others can read, and a bind mount would be owned
+# by the host user, so it is written inside the container at each start.
+# Usage: psmdb_mongot_start NODE  (rs10N runs mongotN)
+psmdb_mongot_start() {
+  local name=mongot${1: -1}
+  # shellcheck disable=SC2016 # expanded by the container's shell
+  must docker run --detach --name "$name" --label pmm-qa.engine=psmdb --network "container:$1" \
+    --volume "$QA_INTEGRATION_ROOT/pmm_psmdb-pbm_setup/conf/mongot/mongot.yml:/etc/mongot/mongot.yml:ro" \
+    --env MONGOT_PASSWORD=mongotpass --entrypoint sh "$PSMDB_MONGOT_IMAGE:$mongot_version" -c '
+      rm -f /etc/mongot/secrets/passwordFile
+      (umask 0377 && printf %s "$MONGOT_PASSWORD" >/etc/mongot/secrets/passwordFile)
+      exec /entrypoint.sh mongot --config /etc/mongot/mongot.yml' >/dev/null
+  retry 120 "$name to serve" docker exec "$1" curl -fsS http://127.0.0.1:8080/health >/dev/null
+}
+
+# One full-text and one vector index on search.movies, each proven with a query.
+psmdb_search_data() {
+  # shellcheck disable=SC2016 # $search and friends are MongoDB's
+  psmdb_js rs101 "$PSMDB_ROOT_URI" '
+    const movies = db.getSiblingDB("search").movies;
+    movies.insertMany([
+      { title: "Apollo 13", plot: "Astronauts fight to return to Earth after an explosion in space.", embedding: [0.9, 0.1, 0.1] },
+      { title: "Jaws", plot: "A great white shark terrorises a seaside town.", embedding: [0.1, 0.9, 0.1] },
+      { title: "Alien", plot: "The crew of a spaceship meets a deadly creature in deep space.", embedding: [0.8, 0.2, 0.3] },
+      { title: "Heat", plot: "A detective hunts a crew of professional thieves in Los Angeles.", embedding: [0.1, 0.1, 0.9] }]);
+    db.getSiblingDB("search").runCommand({ createSearchIndexes: "movies", indexes: [
+      { name: "default", definition: { mappings: { dynamic: true } } },
+      { name: "vector_index", type: "vectorSearch",
+        definition: { fields: [{ type: "vector", path: "embedding", numDimensions: 3, similarity: "cosine" }] } }] });' >/dev/null ||
+    die 'Creating the search indexes failed.'
+  # shellcheck disable=SC2016
+  retry 180 'the search indexes to become queryable' psmdb_true rs101 "$PSMDB_ROOT_URI" \
+    'db.getSiblingDB("search").movies.aggregate([{ $listSearchIndexes: {} }]).toArray().filter(i => i.queryable).length == 2'
+  # shellcheck disable=SC2016
+  psmdb_true rs101 "$PSMDB_ROOT_URI" '
+    const movies = db.getSiblingDB("search").movies;
+    movies.aggregate([{ $search: { index: "default", text: { query: "space", path: "plot" } } }]).toArray().length > 0 &&
+      movies.aggregate([{ $vectorSearch: { index: "vector_index", path: "embedding", queryVector: [1, 0, 0],
+        numCandidates: 4, limit: 2 } }]).toArray().length > 0' ||
+    die 'A $search or $vectorSearch query on search.movies returned nothing.'
 }
 
 psmdb_rs_data() {
@@ -335,9 +512,26 @@ psmdb_sharded() {
   for shard in 'rs1/rs101:27017,rs102:27017,rs103:27017' 'rs2/rs201:27017,rs202:27017,rs203:27017'; do
     step "Add shard ${shard%%/*}" psmdb_add_shard "$shard"
   done
+  # Started before any member is added to PMM, so every sample PMM records already carries them,
+  # and the scan collection's seed inserts are never scraped as writes.
+  if [[ -n $hot_shard ]]; then
+    step "Start the write load on shard $hot_shard" psmdb_hot_shard_traffic
+  fi
+  if [[ -n $scan_shard ]]; then
+    step "Start the scan load on shard $scan_shard" psmdb_scan_shard_traffic
+  fi
   step 'Wait for PMM Server' wait_pmm_server_ready
   step 'Install PMM Client' each_node clients psmdb_client
-  step 'Configure PBM' each_node nodes psmdb_pbm_agent
+  if [[ $external_pbm == true ]]; then
+    step 'Disable the members pbm-agent' each_node nodes psmdb_mask_pbm_agent
+    psmdb_external_pbm "$(psmdb_pbm_uri rscfg rscfg01 rscfg02 rscfg03)" "${nodes[@]}"
+  else
+    step 'Configure PBM' each_node nodes psmdb_pbm_agent
+    # Storage for the PBM a person drives by hand; PMM's own backups set theirs.
+    if [[ $minio == true ]]; then
+      must docker exec rscfg01 pbm config --file /etc/pbm/minio.yaml >/dev/null
+    fi
+  fi
 
   log_info '==> Register with PMM'
   for node in "${nodes[@]}"; do
@@ -366,6 +560,55 @@ psmdb_sharded() {
 
 psmdb_traffic() {
   COMPOSE_FILE=docker-compose-sharded.yaml must bash ./generate_opcountersrepl_traffic.sh >/dev/null
+}
+
+psmdb_hot_shard_traffic() {
+  TARGET_SHARD=$hot_shard must bash ./generate_shard_write_traffic.sh >/dev/null
+}
+
+psmdb_scan_shard_traffic() {
+  TARGET_SHARD=$scan_shard LOAD=scan must bash ./generate_shard_write_traffic.sh >/dev/null
+}
+
+# One mongod with authentication and no replica set. Its pbm-agent is masked, so
+# the exporter sees a server PBM does not manage. No host port is published.
+# Usage: psmdb_standalone IMAGE
+psmdb_standalone() {
+  local image=$1 name=psmdb-standalone config_dir=$PWD/conf/mongod-standalone
+  local -x PMM_AGENT_SERVER_PASSWORD=$ADMIN_PASSWORD
+  if [[ $query_source == mongolog ]]; then
+    config_dir=$(psmdb_mongolog_config "$config_dir" mongod.conf /var/log/mongo/mongod.log)
+  fi
+  ensure_pmm_network
+  fresh_containers "$name"
+  log_info '==> Start the standalone container'
+  must docker run --detach --name "$name" --hostname "$name" --label pmm-qa.engine=psmdb --network pmm-qa \
+    -e "PMM_AGENT_SERVER_ADDRESS=$PMM_SERVER_CONTAINER_ADDRESS" -e PMM_AGENT_SERVER_USERNAME=admin \
+    -e PMM_AGENT_SERVER_PASSWORD -e PMM_AGENT_SERVER_INSECURE_TLS=1 \
+    --volume "$config_dir:/etc/mongod" --volume "$PWD/conf/datagen:/etc/datagen:ro" \
+    "${SYSTEMD_RUN[@]}" "$image" >/dev/null
+  step 'Wait for mongod' psmdb_wait_mongod "$name"
+  step 'Disable pbm-agent' docker exec "$name" systemctl mask --now pbm-agent
+  step 'Create users' psmdb_standalone_users "$name"
+  step 'Wait for PMM Server' wait_pmm_server_ready
+  step 'Install PMM Client' psmdb_client "$name"
+
+  log_info '==> Register with PMM'
+  psmdb_register "$name" "$name._$suffix" "${name}_$suffix" --environment=psmdb-dev --cluster=standalone \
+    --username=pmm --password=pmmpass "--host=$name" --port=27017
+  step 'Wait for exporters' wait_exporters "$name" /var/log/pmm-agent.log mongodb_exporter
+  step 'Load data' psmdb_standalone_data "$name"
+  report_agent_status "$name"
+}
+
+# The localhost exception sometimes refuses the first user just after mongod starts,
+# and creates nothing, so retrying that refusal is safe.
+psmdb_standalone_users() {
+  retry_on 'requires authentication' 30 "creating the users on $1" psmdb_js "$1" "$(psmdb_users_js false)" >/dev/null
+}
+
+psmdb_standalone_data() {
+  must docker exec "$1" mgodatagen -f /etc/datagen/replicaset.json --uri=mongodb://pmm:pmmpass@127.0.0.1:27017 >/dev/null
 }
 
 # TLS and LDAP from pmm_psmdb_diffauth_setup's compose stack. A throwaway compose override disables the stack's own pmm-server and kerberos

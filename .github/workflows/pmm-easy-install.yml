@@ -5,7 +5,7 @@ on:
     inputs:
       easy_install_branch:
         description: 'Repository branch for easy install script'
-        default: 'v3'
+        default: 'main'
         required: false
         type: string
 
@@ -15,7 +15,7 @@ jobs:
     uses: ./.github/workflows/runner-easy-install.yml
     secrets: inherit
     with:
-      easy_install_branch: ${{ inputs.easy_install_branch || 'v3' }}
+      easy_install_branch: ${{ inputs.easy_install_branch || 'main' }}
       os: ${{ 'ubuntu-noble' }}
 
   easy_install_ol9:
@@ -23,7 +23,7 @@ jobs:
     uses: ./.github/workflows/runner-easy-install.yml
     secrets: inherit
     with:
-      easy_install_branch: ${{ inputs.easy_install_branch || 'v3' }}
+      easy_install_branch: ${{ inputs.easy_install_branch || 'main' }}
       os: ${{ 'ol-9' }}
 
   easy_install_rocky_9:
@@ -31,5 +31,5 @@ jobs:
     uses: ./.github/workflows/runner-easy-install.yml
     secrets: inherit
     with:
-      easy_install_branch: ${{ inputs.easy_install_branch || 'v3' }}
+      easy_install_branch: ${{ inputs.easy_install_branch || 'main' }}
       os: ${{ 'rocky-9' }}
