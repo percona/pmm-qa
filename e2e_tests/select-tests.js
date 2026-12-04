@@ -7,10 +7,10 @@ const args = process.argv.slice(2);
 const targetTag = args[0];
 
 if (!targetTag) {
-  console.error('Usage: node launchable-prepare.js <tag-or-regex>');
+  console.error('Usage: node select-tests.js <tag-or-regex>');
   console.error('Examples:');
-  console.error('  node launchable-prepare.js @new-navigation');
-  console.error('  node launchable-prepare.js "@new-navigation|@pmm-ps-pxc-haproxy-integration"');
+  console.error('  node select-tests.js @new-navigation');
+  console.error('  node select-tests.js "@new-navigation|@pmm-ps-pxc-haproxy-integration"');
   process.exit(1);
 }
 
@@ -61,15 +61,15 @@ function findTestsWithTag(tagExpression) {
   return matchingFiles;
 }
 
-function writeToSubsetFile(files) {
+function writeTestFiles(files) {
   const relativeFiles = files.map((file) => path.relative(process.cwd(), file));
   const content = relativeFiles.join('\n');
 
   try {
-    fs.writeFileSync('test_list.txt', content, 'utf8');
-    console.log(`\nResults written to test_list.txt (${files.length} files)`);
+    fs.writeFileSync('test-files.txt', content, 'utf8');
+    console.log(`\nResults written to test-files.txt (${files.length} files)`);
   } catch (err) {
-    console.error('Error writing to test_list.txt:', err.message);
+    console.error('Error writing to test-files.txt:', err.message);
   }
 }
 
@@ -81,15 +81,15 @@ function main() {
   if (matchingFiles.length === 0) {
     console.log(`No test files found containing tag: ${targetTag}`);
     // Write empty file
-    writeToSubsetFile([]);
+    writeTestFiles([]);
   } else {
     console.log(`Found ${matchingFiles.length} test file(s) with tag "${targetTag}":`);
     matchingFiles.forEach((file) => {
       console.log(`  ${path.relative(process.cwd(), file)}`);
     });
 
-    // Write results to subset.txt
-    writeToSubsetFile(matchingFiles);
+    // Write results to test-files.txt
+    writeTestFiles(matchingFiles);
   }
 }
 

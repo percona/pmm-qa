@@ -93,13 +93,15 @@ test.describe('TLS PSMDB pmm-admin update', { tag: '@ssl-psmdb' }, () => {
     test('PMM-T2794 - Verify pmm-admin update mongodb turns TLS off and on', async ({}) => {
       const { exporterId } = await addService();
 
-      const off = await pmmAdmin.updateServiceOk(containerName, 'mongodb', `${serviceName} --no-tls --skip-connection-check`);
-      expect(pmmAdmin.getChangedSettings(off)).toEqual(['--no-tls (was --tls)']);
-      expect((await pmmApi.getServerAgent(exporterId)).tls, 'TLS is not turned off on PMM Server').toBe(false);
+      const setTls = async (flags: string, tls: boolean) => pmmAdmin.updateServiceUntilPersisted(containerName, 'mongodb', `${serviceName} ${flags}`, async () => {
+        expect((await pmmApi.getServerAgent(exporterId)).tls, `TLS is not turned ${tls ? 'on' : 'off'} on PMM Server`).toBe(tls);
+      });
 
-      const on = await pmmAdmin.updateServiceOk(containerName, 'mongodb', `${serviceName} --tls`);
+      const off = await setTls('--no-tls --skip-connection-check', false);
+      expect(pmmAdmin.getChangedSettings(off)).toEqual(['--no-tls (was --tls)']);
+
+      const on = await setTls('--tls', true);
       expect(pmmAdmin.getChangedSettings(on)).toEqual(['--tls (was --no-tls)']);
-      expect((await pmmApi.getServerAgent(exporterId)).tls, 'TLS is not turned on on PMM Server').toBe(true);
       await pmmAdmin.expectAgentsRunning(containerName, [exporterId], true);
       await expectMongoUp();
     });
