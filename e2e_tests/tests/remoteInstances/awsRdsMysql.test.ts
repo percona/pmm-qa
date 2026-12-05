@@ -216,11 +216,9 @@ for (const instance of rdsMysqlInstances) {
         'rdsosmetrics_memory_total',
         'rdsosmetrics_cpuUtilization_total',
       ]) {
-        await api.grafanaApi.waitForMetric(
-          `${metric}{node_id="${node_id}"}`,
-          Timeouts.THIRTY_SECONDS,
-          'now-5m',
-        );
+        // aws_rds_* come from the exporter's /basic endpoint, scraped once per low resolution (60 s by
+        // default), and a retry re-adds the instance under a new node_id, so its first sample can be a minute away.
+        await api.grafanaApi.waitForMetric(`${metric}{node_id="${node_id}"}`, Timeouts.TWO_MINUTES, 'now-5m');
       }
     },
   );
