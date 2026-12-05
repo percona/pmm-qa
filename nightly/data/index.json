@@ -262066,7 +262066,18 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
+    "investigations": [
+      {
+        "suites": [
+          "UI"
+        ],
+        "verdict": "test bug",
+        "summary": "ui @instances: PMM-T603 gave aws_rds_cpu_credit_usage_average 30 s, but the RDS exporter's /basic endpoint is scraped once per 60 s (LR), and after any failure in the spec the afterAll removes the RDS nodes and ensureRds re-adds them under new node IDs; on a fresh server main timed out on 5 of 7 attempts (#12787), the fix waiting 2 min passed 3/3 with first samples at 43-66 s (#12788).",
+        "link": "https://github.com/percona/pmm-qa/pull/1903",
+        "by": "Investigator routine",
+        "at": "2026-12-05T16:12:55Z"
+      }
+    ],
     "claims": [
       {
         "by": "Investigator routine",
@@ -262101,13 +262112,6 @@
         "at": "2026-12-05T15:23:50Z",
         "suites": [
           "Package ARM"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-05T15:23:50Z",
-        "suites": [
-          "UI"
         ]
       }
     ]
