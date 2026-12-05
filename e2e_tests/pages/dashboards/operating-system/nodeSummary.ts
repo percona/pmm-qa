@@ -3,6 +3,10 @@ import { GrafanaPanel } from '@interfaces/grafanaPanel';
 
 export default class NodeSummaryDashboard implements DashboardInterface {
   url = 'graph/d/node-instance-summary/node-summary';
+  diskIo = {
+    latency: { name: 'Disk IO Latency', read: 'Read Latency', write: 'Write Latency' },
+    load: { name: 'Disk IO Load', read: 'Read Load', total: 'Total', write: 'Write Load' },
+  };
   metrics: GrafanaPanel[] = [
     { name: 'System Uptime', type: 'stat' },
     { name: 'Virtual CPUs', type: 'stat' },
