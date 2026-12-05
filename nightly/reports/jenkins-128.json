@@ -4160,28 +4160,19 @@
       "duration_s": null
     }
   ],
-  "investigations": [],
-  "claims": [
+  "investigations": [
     {
-      "by": "Investigator routine",
-      "at": "2026-12-05T22:47:42Z",
       "suites": [
-        "CLI Integration Compatibility"
-      ]
-    },
-    {
-      "by": "Investigator routine",
-      "at": "2026-12-05T22:47:42Z",
-      "suites": [
-        "E2E Tests"
-      ]
-    },
-    {
-      "by": "Investigator routine",
-      "at": "2026-12-05T22:47:42Z",
-      "suites": [
+        "CLI Integration Compatibility",
+        "E2E Tests",
         "Package ARM"
-      ]
+      ],
+      "verdict": "unstable",
+      "summary": "4 GitHub-hosted jobs (3.9.0 pmm-client docker, 3.9.1 Percona Server 8.0, ARM64 @exporters, ubuntu2204-arm64 custom_path) could not start PMM Server because host port 443 was already in use on the runner before any step bound it (docker and podman alike); re-running only those jobs on fresh runners passed with real tests (13, 50 and 3 passed; ansible failed=0). Fourth night with this runner fault (117, 121, 127).",
+      "link": "https://github.com/percona/pmm-qa/actions/runs/47562169901/attempts/2",
+      "by": "Investigator routine",
+      "at": "2026-12-05T23:01:34Z"
     }
-  ]
+  ],
+  "claims": []
 }
