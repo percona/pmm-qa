@@ -262076,6 +262076,16 @@
         "link": "https://github.com/percona/pmm-qa/pull/1903",
         "by": "Investigator routine",
         "at": "2026-12-05T16:12:55Z"
+      },
+      {
+        "suites": [
+          "Nightly"
+        ],
+        "verdict": "test bug",
+        "summary": "nightly ha: percona/pmm#6313 (merged Dec 4) scopes Node Summary's Service Types and Services panels to the selected node, and PMM-T2039 opens it for the HA leader pod's node, which monitors no service (PostgreSQL is registered on the pg-db pods' nodes), so both show 'No services monitored on this node'; reproduced on a CHAOS k3s HA cluster on main, and the fix passes there.",
+        "link": "https://github.com/percona/pmm-qa/pull/1902",
+        "by": "Investigator routine",
+        "at": "2026-12-05T16:13:08Z"
       }
     ],
     "claims": [
@@ -262091,13 +262101,6 @@
         "at": "2026-12-05T15:23:50Z",
         "suites": [
           "E2E Tests"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-05T15:23:50Z",
-        "suites": [
-          "Nightly"
         ]
       },
       {
