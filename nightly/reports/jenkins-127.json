@@ -4180,36 +4180,20 @@
       "link": "https://github.com/percona/pmm-qa/pull/1902",
       "by": "Investigator routine",
       "at": "2026-12-05T16:13:08Z"
+    },
+    {
+      "suites": [
+        "CLI Integration Compatibility",
+        "E2E Tests",
+        "Package AMD",
+        "Package ARM"
+      ],
+      "verdict": "unstable",
+      "summary": "7 GitHub-hosted jobs (3.9.0 HA Proxy, ARM64 @disconnect, ol8-amd64 custom_path, ol9-arm64 custom_path/auth_register/custom_port, debian13-arm64 custom_port) could not start PMM Server because host port 443 was already in use on the runner before any step bound it, on docker and podman, amd64 and arm64 alike; re-running only those jobs on fresh runners passed (run attempt 2). Third night with this runner fault (117, 121).",
+      "link": "https://github.com/percona/pmm-qa/actions/runs/47518543473/attempts/2",
+      "by": "Investigator routine",
+      "at": "2026-12-05T16:13:15Z"
     }
   ],
-  "claims": [
-    {
-      "by": "Investigator routine",
-      "at": "2026-12-05T15:23:50Z",
-      "suites": [
-        "CLI Integration Compatibility"
-      ]
-    },
-    {
-      "by": "Investigator routine",
-      "at": "2026-12-05T15:23:50Z",
-      "suites": [
-        "E2E Tests"
-      ]
-    },
-    {
-      "by": "Investigator routine",
-      "at": "2026-12-05T15:23:50Z",
-      "suites": [
-        "Package AMD"
-      ]
-    },
-    {
-      "by": "Investigator routine",
-      "at": "2026-12-05T15:23:50Z",
-      "suites": [
-        "Package ARM"
-      ]
-    }
-  ]
+  "claims": []
 }
