@@ -4160,5 +4160,14 @@
       "duration_s": 5
     }
   ],
-  "investigations": []
+  "investigations": [],
+  "claims": [
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-07T20:52:00Z",
+      "suites": [
+        "Integrations"
+      ]
+    }
+  ]
 }
