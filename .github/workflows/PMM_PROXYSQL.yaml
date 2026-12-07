@@ -76,7 +76,7 @@ jobs:
         with:
           ref: ${{ inputs.pmm_qa_branch || 'main' }}
 
-      - name: Prepare the runner (apt timeouts, free host ports 80/443)
+      - name: Prepare the runner (resilient apt-get update, free host ports 80/443)
         run: |
           script=.github/scripts/prepare-gh-runner.sh
           # Older pmm-qa refs checked out by callers predate the script.

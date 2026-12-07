@@ -7,19 +7,51 @@
 #   in use". The holder is printed (so the log finally says what it is) and
 #   stopped.
 # - A stalled Ubuntu mirror hung `apt-get update` until the job timeout
-#   (nights 125-126). With a read timeout and retries apt fails over instead.
+#   (nights 125-126). apt-get-wrapper.sh bounds every update and retries it on
+#   independent mirrors added to the image's failover lists below.
 #
-# Usage: prepare-gh-runner.sh [port ...]   (default: 80 443)
+# Usage: prepare-gh-runner.sh [--apt-only | port ...]   (default ports: 80 443)
 # Exits non-zero only when a port stays bound, as the server start would fail.
 set -uo pipefail
 
-[ $# -gt 0 ] || set -- 80 443
+if [ "${1:-}" = --apt-only ]; then
+  set --
+elif [ $# -eq 0 ]; then
+  set -- 80 443
+fi
 
-sudo tee /etc/apt/apt.conf.d/99-pmm-qa-ci >/dev/null <<'EOF'
-Acquire::Retries "5";
-Acquire::http::Timeout "30";
-Acquire::https::Timeout "30";
-EOF
+add_fallback_mirrors() {
+  local list=$1 uri n
+  shift
+  [ -f "$list" ] || return 0
+  n=$(grep -c . "$list")
+  for uri in "$@"; do
+    grep -q "^$uri" "$list" && continue
+    n=$((n + 1))
+    printf '%s\tpriority:%s\n' "$uri" "$n" | sudo tee -a "$list" >/dev/null
+    echo "$list $uri" | sudo tee -a /etc/apt/apt-mirrors.fallback >/dev/null
+  done
+}
+
+setup_apt() {
+  local ports_list=/etc/apt/apt-mirrors-ports.txt sources
+  sudo install -m 0755 "$(dirname "$0")/apt-get-wrapper.sh" /usr/local/sbin/apt-get
+
+  # arm64 images read ports.ubuntu.com directly, with no failover list to extend.
+  sources=$(sudo grep -rlE 'https?://ports\.ubuntu\.com/ubuntu-ports' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null)
+  if [ -n "$sources" ]; then
+    printf 'http://ports.ubuntu.com/ubuntu-ports/\tpriority:1\n' | sudo tee "$ports_list" >/dev/null
+    # shellcheck disable=SC2086 # one path per line, none with spaces
+    sudo sed -i -E "s#https?://ports\.ubuntu\.com/ubuntu-ports/?([[:space:]]|\$)#mirror+file:$ports_list\1#" $sources
+  fi
+
+  # Kept in sync with the primary; mirrors.edge.kernel.org lagged two days when checked.
+  add_fallback_mirrors /etc/apt/apt-mirrors.txt http://mirrors.mit.edu/ubuntu/ https://mirrors.ocf.berkeley.edu/ubuntu/
+  add_fallback_mirrors "$ports_list" http://mirrors.mit.edu/ubuntu-ports/ https://mirrors.ocf.berkeley.edu/ubuntu-ports/
+
+  echo "apt-get as root resolves to $(sudo sh -c 'command -v apt-get')"
+  sudo cat /etc/apt/apt-mirrors.txt "$ports_list" 2>/dev/null
+}
 
 listeners() { sudo ss -Hltnp "sport = :$1" 2>/dev/null; }
 listener_pids() { listeners "$1" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u; }
@@ -79,6 +111,8 @@ free_port() {
   listeners "$port"
   return 1
 }
+
+setup_apt
 
 rc=0
 for port in "$@"; do
