@@ -4160,5 +4160,42 @@
       "duration_s": null
     }
   ],
-  "investigations": []
+  "investigations": [],
+  "claims": [
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-07T03:17:13Z",
+      "suites": [
+        "CLI Integration Compatibility"
+      ]
+    },
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-07T03:17:13Z",
+      "suites": [
+        "E2E Tests"
+      ]
+    },
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-07T03:17:13Z",
+      "suites": [
+        "Integrations"
+      ]
+    },
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-07T03:17:13Z",
+      "suites": [
+        "Package ARM"
+      ]
+    },
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-07T03:17:13Z",
+      "suites": [
+        "Upgrade"
+      ]
+    }
+  ]
 }
