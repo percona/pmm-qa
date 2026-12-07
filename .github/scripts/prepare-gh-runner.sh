@@ -55,6 +55,13 @@ is_protected() {
   return 1
 }
 
+is_protected_unit() {
+  case "$1" in
+    docker.* | containerd.* | podman* | user@*) return 0 ;;
+  esac
+  return 1
+}
+
 remove_publishers() {
   local port=$1 engine ids
   for engine in "sudo docker" "sudo podman" podman; do
@@ -73,6 +80,7 @@ stop_holder() {
     # systemd holds the socket for a socket-activated service.
     for sock in $(systemctl list-sockets --all --no-legend 2>/dev/null | awk -v p=":$port" '$1 ~ p"$" {print $2}'); do
       echo "socket unit: $sock"
+      is_protected_unit "$sock" && { echo "::error::Port $port belongs to $sock; leaving it alone."; return 1; }
       sudo systemctl stop "$sock" "${sock%.socket}.service" || true
     done
     return 0
@@ -84,8 +92,7 @@ stop_holder() {
   unit=$(ps -o unit= -p "$pid" 2>/dev/null | tr -d ' ')
   echo "systemd unit: ${unit:-none}"
   case "$unit" in
-    docker.service | containerd.service | podman*.service | user@*.service) ;;
-    *.service) sudo systemctl stop "${unit%.service}.socket" "$unit" 2>/dev/null || true ;;
+    *.service) is_protected_unit "$unit" || sudo systemctl stop "${unit%.service}.socket" "$unit" 2>/dev/null || true ;;
   esac
   sudo kill "$pid" 2>/dev/null || true
 }
