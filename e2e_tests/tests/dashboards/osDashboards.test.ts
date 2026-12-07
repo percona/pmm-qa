@@ -12,6 +12,8 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 pmmTest(
   'PMM-T2039 - Open the Node Summary Dashboard and verify Metrics are present and graphs are displayed @nightly  @dashboards @gssapi-nightly',
   async ({ api, dashboard, page, urlHelper }) => {
+    const { noDataMetrics } = dashboard.os.nodeSummary;
+
     await page.goto(
       urlHelper.buildUrlWithParameters(dashboard.os.nodeSummary.url, {
         from: 'now-1h',
@@ -20,7 +22,10 @@ pmmTest(
       }),
     );
     await dashboard.verifyMetricsPresent(dashboard.os.nodeSummary.metrics);
-    await dashboard.verifyAllPanelsHaveData(dashboard.os.nodeSummary.noDataMetrics);
+    // An HA PMM Server pod's node monitors no service: its PostgreSQL is registered on the pg-db pods' nodes.
+    await dashboard.verifyAllPanelsHaveData(
+      (await api.haApi.isEnabled()) ? [...noDataMetrics, 'Service Types', 'Services'] : noDataMetrics,
+    );
   },
 );
 
