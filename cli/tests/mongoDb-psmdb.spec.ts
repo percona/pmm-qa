@@ -150,14 +150,25 @@ test.describe('Percona Server MongoDB (PSMDB) CLI tests', { tag: '@psmdb' }, () 
     const agentId = await addMongoServiceAndGetExporterId(containerName, serviceName, replIpPort, () => servicesToRemove.push(serviceName));
     const changeAgent = (flags: string) => inventoryChangeAgent(containerName, ChangeAgentType.MongodbExporter, agentId, flags);
 
-    let output = await cli.exec(changeAgent('--agent-env-vars=KRB5_CLIENT_KTNAME,DOES_NOT_EXIST_VAR'));
-    await output.assertSuccess();
-    await output.outContainsMany([
-      'Environment variables : KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR',
-      'updated environment variable names: KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR',
-    ]);
+    // The exporter is still reporting its first start, and such a status report can revert the change (PMM-15835).
+    const envVarsStored = async () => {
+      expect((await pmmApi.getServerAgent(agentId)).environment_variable_names, 'Environment variable names are not stored on PMM Server')
+        .toEqual(['KRB5_CLIENT_KTNAME', 'DOES_NOT_EXIST_VAR']);
+    };
+    await cli.execUntilPersisted(
+      [changeAgent('--agent-env-vars=KRB5_CLIENT_KTNAME,DOES_NOT_EXIST_VAR')],
+      [
+        'Environment variables : KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR',
+        'updated environment variable names: KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR',
+      ],
+      async () => {
+        await envVarsStored();
+        await sleep(3_000);
+        await envVarsStored();
+      },
+    );
 
-    output = await cli.exec(changeAgent('--log-level=debug'));
+    let output = await cli.exec(changeAgent('--log-level=debug'));
     await output.assertSuccess();
     await output.outContains('Environment variables : KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR');
 
