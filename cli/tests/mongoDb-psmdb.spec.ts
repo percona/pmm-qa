@@ -1,6 +1,8 @@
 import { expect, requirePmmClient, test } from '@helpers/test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import * as cli from '@helpers/cli-helper';
 import { runOnPrimary } from '@helpers/mongo';
+import * as pmmApi from '@helpers/pmm-api-helper';
 import * as pbm from '@helpers/pbm';
 import {
   ChangeAgentType, addMongoServiceAndGetExporterId, getPmmAdminMinorVersion, inventoryChangeAgent, removeMongoService,
@@ -185,8 +187,15 @@ test.describe('Percona Server MongoDB (PSMDB) CLI tests', { tag: '@psmdb' }, () 
     const agentId = await addMongoServiceAndGetExporterId(containerName, serviceName, replIpPort, () => servicesToRemove.push(serviceName));
     const changeAgent = (flags: string) => inventoryChangeAgent(containerName, ChangeAgentType.MongodbExporter, agentId, flags);
 
-    let output = await cli.exec(changeAgent('--agent-env-vars=VALID_VAR'));
-    await output.assertSuccess();
+    // The exporter is still reporting its first start, and such a status report can revert the change (PMM-15835).
+    const validVarStored = async () => {
+      expect((await pmmApi.getServerAgent(agentId)).environment_variable_names, 'VALID_VAR is not stored on PMM Server').toEqual(['VALID_VAR']);
+    };
+    await cli.execUntilPersisted([changeAgent('--agent-env-vars=VALID_VAR')], [], async () => {
+      await validVarStored();
+      await sleep(3_000);
+      await validVarStored();
+    });
 
     const tooManyNames = Array.from({ length: 33 }, (_, i) => `VAR${i}`).join(',');
     const invalidValues: [string, string][] = [
@@ -199,12 +208,12 @@ test.describe('Percona Server MongoDB (PSMDB) CLI tests', { tag: '@psmdb' }, () 
     ];
 
     for (const [value, error] of invalidValues) {
-      output = await cli.exec(changeAgent(`--agent-env-vars="${value}"`));
+      const output = await cli.exec(changeAgent(`--agent-env-vars="${value}"`));
       expect(output.code, `--agent-env-vars="${value}" should be rejected`).not.toEqual(0);
       expect(`${output.stdout}${output.stderr.text}`).toContain(error);
     }
 
-    output = await cli.exec(changeAgent(''));
+    let output = await cli.exec(changeAgent(''));
     await output.assertSuccess();
     await output.outContains('Environment variables : VALID_VAR');
 
