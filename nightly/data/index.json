@@ -274632,15 +274632,18 @@
         "duration_s": 5
       }
     ],
-    "investigations": [],
-    "claims": [
+    "investigations": [
       {
-        "by": "Investigator routine",
-        "at": "2026-12-07T20:52:00Z",
         "suites": [
           "Integrations"
-        ]
+        ],
+        "verdict": "product bug",
+        "summary": "PMM-T2325 (GSSAPI OL8 PSMDB Replica 6.x) lost its --agent-env-vars change: a mongodb_exporter status report during the exporter's first start overwrote the inventory change, the known pmm-managed lost-update bug PMM-15835 (recurrence comment added; no fix merged yet).",
+        "link": "https://perconadev.atlassian.net/browse/PMM-15835",
+        "by": "Investigator routine",
+        "at": "2026-12-07T20:57:28Z"
       }
-    ]
+    ],
+    "claims": []
   }
 ]
