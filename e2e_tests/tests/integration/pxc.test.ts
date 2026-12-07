@@ -98,7 +98,7 @@ for (const service of services) {
   pmmTest(
     `PMM-T348 - Verify dashboard after PXC Instances are added @pmm-pxc-integration @not-ui-pipeline | ${service}`,
     async ({ api, dashboard, page, urlHelper }) => {
-      if (service === remoteServiceName) await ensureRemoteService(api);
+      await ensureRemoteService(api);
 
       const { service_name } = await api.inventoryApi.getServiceDetailsByRegex(`^${service}`);
       const nodeSummary = dashboard.mysql.pxcGaleraNodeSummary;
@@ -111,7 +111,8 @@ for (const service of services) {
           to: 'now',
         }),
       );
-      await dashboard.verifyAllPanelsHaveData(nodeSummary.noDataMetrics, Timeouts.FIVE_MINUTES);
+      // Desync Mode queries a 5m step, so a new service shows data only from the next 5-minute boundary.
+      await dashboard.verifyAllPanelsHaveData(nodeSummary.noDataMetrics, Timeouts.TEN_MINUTES);
     },
   );
 }
@@ -120,7 +121,7 @@ for (const service of services) {
   pmmTest(
     `PMM-T2063 - Verify QAN after PXC Instances is added @pmm-pxc-integration @not-ui-pipeline | ${service}`,
     async ({ api, qanStoredMetrics, urlHelper }) => {
-      if (service === remoteServiceName) await ensureRemoteService(api);
+      await ensureRemoteService(api);
 
       const { service_name } = await api.inventoryApi.getServiceDetailsByRegex(`^${service}`);
 
