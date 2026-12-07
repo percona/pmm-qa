@@ -110,6 +110,13 @@ jobs:
           repository: percona/pmm-qa
           path: ./pmm-qa
 
+      - name: Prepare the runner (apt timeouts, free host ports 80/443)
+        run: |
+          script=pmm-qa/.github/scripts/prepare-gh-runner.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script"
+
       - name: Setup tools
         run: |
           sudo apt-get update

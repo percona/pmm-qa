@@ -50,13 +50,20 @@ jobs:
       PMM_CLIENT_VERSION: ${{ inputs.pmm_client_version || 'latest-tarball' }}
 
     steps:
-      - name: Run the PMM Server container
-        run: docker run --detach --restart always -p 443:8443 -p 8081:8080 --name pmm-server -e PMM_ENABLE_TELEMETRY=0 ${{ env.PMM_SERVER_IMAGE }}
-
       - name: Checkout pmm-qa
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.pmm_qa_branch || 'main' }}
+
+      - name: Prepare the runner (apt timeouts, free host ports 80/443)
+        run: |
+          script=.github/scripts/prepare-gh-runner.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script"
+
+      - name: Run the PMM Server container
+        run: docker run --detach --restart always -p 443:8443 -p 8081:8080 --name pmm-server -e PMM_ENABLE_TELEMETRY=0 ${{ env.PMM_SERVER_IMAGE }}
 
       - name: Export path to qa-integration tree
         working-directory: qa-integration
