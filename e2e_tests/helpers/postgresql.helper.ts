@@ -85,6 +85,10 @@ export default class PostgresqlHelper {
     private readonly dockerHelper: DockerHelper,
   ) {}
 
+  acceptsConnections = (container: string) =>
+    this.cliHelper.execSilent(`docker exec ${container} psql -U postgres -tAc 'SELECT 1'`).stdout.trim() ===
+    '1';
+
   addService = (container: string, args: string) =>
     (
       JSON.parse(
@@ -102,6 +106,12 @@ export default class PostgresqlHelper {
       )
       .assertSuccess()
       .stdout.trim();
+
+  // ALTER SYSTEM SET or RESET, then a restart, for a setting that takes effect only at server start.
+  alterSystem = (container: string, change: string) => {
+    this.query(container, `ALTER SYSTEM ${change};`);
+    this.serverAction(container, 'restart');
+  };
 
   // A psql waiting for a lock reads no more input, so its backend is ended first.
   closeSessions = () => {
@@ -205,15 +215,14 @@ export default class PostgresqlHelper {
   queryRows = <T>(container: string, query: string, user = 'postgres') =>
     JSON.parse(this.query(container, `SELECT coalesce(json_agg(t), '[]') FROM (${query}) t;`, user)) as T[];
 
-  setPgStatMonitorBucketTime = (container: string, seconds: number) => {
-    this.query(container, `ALTER SYSTEM SET pg_stat_monitor.pgsm_bucket_time = ${seconds};`);
-    this.cliHelper.execute(`docker exec ${container} service postgresql restart`).assertSuccess();
-  };
+  serverAction = (container: string, action: 'restart' | 'start' | 'stop') =>
+    this.cliHelper.execute(`docker exec ${container} service postgresql ${action}`).assertSuccess();
 
-  setPgStatStatementsMax = (container: string, max: number) => {
-    this.query(container, `ALTER SYSTEM SET pg_stat_statements.max = ${max};`);
-    this.cliHelper.execute(`docker exec ${container} service postgresql restart`).assertSuccess();
-  };
+  setPgStatMonitorBucketTime = (container: string, seconds: number) =>
+    this.alterSystem(container, `SET pg_stat_monitor.pgsm_bucket_time = ${seconds}`);
+
+  setPgStatStatementsMax = (container: string, max: number) =>
+    this.alterSystem(container, `SET pg_stat_statements.max = ${max}`);
 
   // The entrypoint's init server listens on the socket only, so a TCP answer means the final server is up.
   startWithoutDefaultDatabase = async (
@@ -237,6 +246,10 @@ export default class PostgresqlHelper {
       .execute(`${psql} -v ON_ERROR_STOP=1 -c 'DROP DATABASE postgres WITH (FORCE)'`)
       .assertSuccess();
   };
+
+  updateService = (container: string, args: string) =>
+    this.cliHelper.execute(`docker exec ${container} pmm-admin update postgresql ${args}`).assertSuccess()
+      .stdout;
 
   // A statement still waiting for a lock has not returned.
   waitForLock = async ({ container, pid }: PsqlSession) => {

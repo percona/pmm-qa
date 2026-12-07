@@ -16,17 +16,21 @@ export default class RealTimeAnalyticsPage extends BasePage {
   readonly durationFilterParameter = 'overview.f.queryExecutionDurationMs';
   readonly expectedTexts = {
     blockedBy: (connectionId: number) => `Blocked by ${connectionId}`,
+    blockedByMany: (count: number) => `Blocked by ${count} transactions`,
     blockedOnly: (count: number) => `Blocked only (${count})`,
+    cannotConnect: /^Cannot connect to PostgreSQL: /,
     cannotLogIn: (role: string) =>
       `Cannot connect to PostgreSQL: pq: role "${role}" is not permitted to log in (28000)`,
     consumerRemedy: (consumer: string) =>
       `UPDATE performance_schema.setup_consumers SET ENABLED='YES' WHERE NAME='${consumer}'`,
     // A spreadsheet would read a leading minus as a formula.
     csvQueryId: (queryId: string) => (queryId.startsWith('-') ? `'${queryId}` : queryId),
+    idleInTransactionAborted: 'idle in transaction (aborted)',
     idleInTransactionFor: /^idle in transaction (\d+[hms] ?)+$/,
     noBlockerStatement: 'The server did not report a statement for this connection.',
     oldPmmAgent: (serviceName: string, serviceId: string, version: string) =>
       `Service ${serviceName} (id ${serviceId}) has pmm-agent with version ${version} not supporting Real-Time Analytics; pmm-agent 3.12.0 or later is required.`,
+    passwordAuthenticationFailed: /password authentication failed/,
     performanceSchemaDisabled:
       'Real-Time Analytics is not supported for this instance: performance_schema is disabled; it is required for Real-Time Analytics',
     pmmServerDatabase: (serviceId: string) =>
@@ -34,6 +38,7 @@ export default class RealTimeAnalyticsPage extends BasePage {
     postgresqlExportFileName: /^postgresql_rta_export_\d{8}_\d{6}\.csv$/,
     postgresqlTruncatedTooltip:
       'PostgreSQL keeps only the first 1024 bytes of a query by default, so this text is incomplete. To see more, raise track_activity_query_size and restart PostgreSQL.',
+    preparedTransactionState: /^prepared transaction/,
     queuedAhead: '1 more transaction ahead',
     readAllStatsMissing:
       "The monitoring user is not a member of pg_read_all_stats, so other users' sessions are not shown. Grant it pg_monitor or pg_read_all_stats.",
@@ -47,6 +52,7 @@ export default class RealTimeAnalyticsPage extends BasePage {
     sessionWarningsIntro: 'The session is running, but some details cannot be collected from this instance:',
     statementsConsumerDisabled:
       'The events_statements_current consumer is disabled, so statement latency, lock time, row counts, temporary table counts and full-scan detection are not collected.',
+    statementTimeout: /statement timeout/,
     truncatedTooltip:
       'MySQL keeps only the first 1024 bytes of a statement by default, so this text is incomplete. To see up to 64 KiB, raise performance_schema_max_sql_text_length, restart MySQL, and turn on the events_statements_current consumer.',
     unavailable: 'Unavailable',
@@ -59,12 +65,14 @@ export default class RealTimeAnalyticsPage extends BasePage {
     hideBeginCommit: this.page.getByTestId('overview-table-hide-commit-toggle'),
   };
   builders = {
+    alert: (text: RegExp | string) => this.alertWithText(text),
     // A fact is the innermost box that holds its title.
     blockedByFact: (title: 'Blocker state' | 'Blocker user') =>
       this.elements.blockedByPanel
         .locator('div')
         .filter({ has: this.page.getByText(title, { exact: true }), hasNot: this.page.locator('div') })
         .locator('p'),
+    blockedByPanelMatch: (text: RegExp) => this.elements.blockedByPanel.getByText(text),
     blockedByPanelText: (text: string) => this.elements.blockedByPanel.getByText(text, { exact: true }),
     blockedChipForOperation: (operationId: number, queryText: string) =>
       this.builders.rowByOperation(operationId, queryText).getByTestId('blocked-chip'),
@@ -101,6 +109,14 @@ export default class RealTimeAnalyticsPage extends BasePage {
       this.builders.rowByIndex(rowIndex).getByTestId(/-operation-id-cell$/),
     queryByRowIndex: (rowIndex: string) =>
       this.builders.rowByIndex(rowIndex).getByTestId(/-query-text-cell$/),
+    // Prism marks up the query cell; a keyword outside a comment token is highlighted as code.
+    queryKeywordForOperation: (operationId: number, keyword: string) =>
+      this.builders
+        .queryTextForOperation(operationId)
+        .locator('.token.keyword')
+        .getByText(keyword, { exact: true }),
+    queryTextForOperation: (operationId: number) =>
+      this.elements.realTimeTable.getByTestId(`query-${operationId}-row`).getByTestId(/-query-text-cell$/),
     rowByIndex: (rowIndex: string) =>
       this.page.getByTestId(realTimeTableTestId).locator(`//tbody//tr[position()=${rowIndex}]`),
     // A PostgreSQL statement's operation ID is its backend pid, which the session's next statement keeps.
@@ -111,6 +127,10 @@ export default class RealTimeAnalyticsPage extends BasePage {
     rowByQueryTextAndHost: (queryText: string, host: string) =>
       this.builders.rowByQueryText(queryText).filter({
         has: this.page.getByTestId(/-host-cell$/).getByText(host, { exact: true }),
+      }),
+    rowsForUser: (user: string) =>
+      this.elements.realTimeTableRow.filter({
+        has: this.page.getByTestId(/-user-cell$/).getByText(user, { exact: true }),
       }),
     rowsPerPageOption: (pageSize: string) => this.page.getByRole('option', { exact: true, name: pageSize }),
     serviceOption: (serviceId: string) => this.page.getByTestId(`service-option-${serviceId}`),
@@ -179,6 +199,7 @@ export default class RealTimeAnalyticsPage extends BasePage {
     databaseColumnHeader: this.page.getByTestId(realTimeTableTestId).getByText('Database', { exact: true }),
     detailsClientAppName: this.page.getByTestId('client-app-name-value'),
     detailsCommand: this.page.getByTestId('command-value'),
+    detailsDataCaptureTime: this.page.getByTestId('data-capture-time-value'),
     detailsFullScan: this.page.getByTestId('full-scan-value'),
     detailsLockTime: this.page.getByTestId('lock-time-value'),
     detailsOperationId: this.page.getByTestId('operation-id-value'),
@@ -206,6 +227,7 @@ export default class RealTimeAnalyticsPage extends BasePage {
     hostColumnHeader: this.page.getByTestId(realTimeTableTestId).getByText('Host', { exact: true }),
     // peak-ui <1.0.30 wraps the empty row in an info alert, >=1.0.30 in an EmptyState (PMM-15002).
     noQueriesAvailable: this.builders.rowByIndex('1').getByText(/^(No queries available|No data found)$/),
+    qanHeading: this.page.getByRole('heading', { exact: true, name: 'Query Analytics' }),
     queryTextColumnHeader: this.page
       .getByTestId(realTimeTableTestId)
       .getByText('Query text', { exact: true }),
@@ -220,6 +242,7 @@ export default class RealTimeAnalyticsPage extends BasePage {
     sessionsTable: this.page.getByTestId(sessionsTableTestId),
     sessionStatusMessage: this.page.getByTestId('session-status-message'),
     sessionStatusMessageTooltip: this.page.getByTestId('session-status-message-tooltip'),
+    sessionWarnings: this.page.getByTestId('rta-session-warnings'),
     technologyColumnHeader: this.page
       .getByTestId(sessionsTableTestId)
       .getByText('Technology', { exact: true }),

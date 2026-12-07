@@ -33,3 +33,7 @@ export interface QanHistogramBody {
 export interface QanReportBody {
   rows?: { dimension?: string; fingerprint?: string }[];
 }
+
+export interface RtaQueriesBody {
+  queries: { query_collect_time: string; query_text: string; service_id: string }[];
+}

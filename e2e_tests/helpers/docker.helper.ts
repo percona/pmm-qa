@@ -20,6 +20,12 @@ const slowQueries: Partial<Record<string, string>> = {
 export default class DockerHelper {
   constructor(private readonly cliHelper: CliHelper) {}
 
+  // Delays every packet the container sends; tc needs NET_ADMIN, which pmm-framework gives pdpgsql.
+  addNetworkDelay = (container: string, delayMs: number) =>
+    this.cliHelper
+      .execute(`docker exec ${container} tc qdisc add dev eth0 root netem delay ${delayMs}ms`)
+      .assertSuccess();
+
   backupGrafanaConfig = (container = 'pmm-server') =>
     this.cliHelper.execute(`docker exec ${container} cp ${grafanaIni} ${grafanaIniBackup}`).assertSuccess();
 
@@ -140,9 +146,21 @@ export default class DockerHelper {
   getServiceContainer = async (api: Api, { node_id }: GetService) =>
     this.getContainerByAddress(await api.inventoryApi.getNodeAddress(node_id));
 
+  // The average round trip of three pings, in milliseconds.
+  pingMs = (container: string, host: string) =>
+    Number(
+      this.cliHelper
+        .execSilent(`docker exec ${container} ping -c 3 -q ${host}`)
+        .assertSuccess()
+        .stdout.match(/= [\d.]+\/([\d.]+)\//)?.[1],
+    );
+
   // Empty while the file does not exist.
   readFile = (container: string, path: string) =>
     this.cliHelper.execSilent(`docker exec ${container} cat ${path}`).stdout.trim();
+
+  removeNetworkDelay = (container: string) =>
+    this.cliHelper.execute(`docker exec ${container} tc qdisc del dev eth0 root`).assertSuccess();
 
   // pmm-framework names each client node after its database container.
   // Grafana downloads Angular patterns at start only when its last download is over a day old.

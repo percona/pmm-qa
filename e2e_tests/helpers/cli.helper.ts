@@ -119,6 +119,10 @@ export default class CliHelper {
     ).stdout;
   };
 
+  getPmmAdminAgentStatus = (container: string, serviceId: string, agentType: string) =>
+    this.getPmmAdminServiceAgents(container, serviceId).find(({ agent_type }) => agent_type === agentType)
+      ?.status;
+
   getPmmAdminField = (output: string, field: string): string => {
     const value = output
       .split('\n')

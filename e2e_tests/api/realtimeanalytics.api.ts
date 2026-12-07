@@ -5,6 +5,13 @@ import apiEndpoints from '@helpers/apiEndpoints';
 export default class RealTimeAnalyticsApi {
   constructor(private request: APIRequestContext) {}
 
+  // Headers of another user check what that user may read.
+  searchQueries = async (serviceIds: string[], headers = GrafanaHelper.getAuthHeader()) =>
+    await this.request.post(apiEndpoints.realtimeanalytics.queriesSearch, {
+      data: { service_ids: serviceIds },
+      headers,
+    });
+
   startRealTimeAnalytics = async (serviceId: string) =>
     await this.request.post(apiEndpoints.realtimeanalytics.sessionsStart, {
       data: { serviceId: serviceId },
