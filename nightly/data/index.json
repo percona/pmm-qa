@@ -270443,7 +270443,18 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
+    "investigations": [
+      {
+        "suites": [
+          "Integrations"
+        ],
+        "verdict": "test bug",
+        "summary": "PMM_PXC_TEST: one failed PMM-T348 attempt on pxc_node__ (Desync Mode empty for 5 min, passed on retry) restarted the Playwright worker, whose afterAll removed remote_pmm-mysql-integration, so remote PMM-T348 and PMM-T2063 failed all 3 attempts with 'Service ... is not present'. Reproduced on a CHAOS VM by forcing that first failure (main: same 2 failed; fix: green); the fix re-adds the node with ensureRemoteService. The re-run of the job passed.",
+        "link": "https://github.com/percona/pmm-qa/pull/1906",
+        "by": "Investigator routine",
+        "at": "2026-12-07T03:51:08Z"
+      }
+    ],
     "claims": [
       {
         "by": "Investigator routine",
@@ -270457,13 +270468,6 @@
         "at": "2026-12-07T03:17:13Z",
         "suites": [
           "E2E Tests"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-07T03:17:13Z",
-        "suites": [
-          "Integrations"
         ]
       },
       {
