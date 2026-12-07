@@ -24,7 +24,7 @@ add_fallback_mirrors() {
   local list=$1 uri n
   shift
   [ -f "$list" ] || return 0
-  n=$(grep -c . "$list")
+  n=$(awk -F'priority:' 'NF > 1 && $2 + 0 > max { max = $2 + 0 } END { print max + 0 }' "$list")
   for uri in "$@"; do
     grep -q "^$uri" "$list" && continue
     n=$((n + 1))
