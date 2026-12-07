@@ -1,3 +1,4 @@
+import type Api from '@api/api';
 import pmmTest from '@fixtures/pmmTest';
 import { Timeouts } from '@helpers/timeouts';
 import { expect } from '@playwright/test';
@@ -21,6 +22,22 @@ pmmTest.beforeEach(async ({ cliHelper, grafanaHelper }) => {
 pmmTest.afterAll(async ({ api }) => {
   await api.inventoryApi.removeNodesByName([remoteServiceName]);
 });
+
+// A failed test restarts the worker, and its afterAll removes the remote node PMM-T2472 added.
+const ensureRemoteService = async (api: Api) => {
+  const { port } = await api.inventoryApi.getServiceDetailsByRegex('^pxc_node__');
+
+  await api.remoteInstanceApi.ensureRemoteService({
+    cluster: 'pxc_remote_cluster',
+    environment: 'pxc_remote_cluster',
+    host: container,
+    password: 'admin',
+    port: String(port),
+    serviceName: remoteServiceName,
+    type: 'mysql',
+    username: 'admin',
+  });
+};
 
 pmmTest(
   'PMM-T2472 - Verify Adding PXC services remotely @pmm-pxc-integration @not-ui-pipeline',
@@ -81,6 +98,8 @@ for (const service of services) {
   pmmTest(
     `PMM-T348 - Verify dashboard after PXC Instances are added @pmm-pxc-integration @not-ui-pipeline | ${service}`,
     async ({ api, dashboard, page, urlHelper }) => {
+      if (service === remoteServiceName) await ensureRemoteService(api);
+
       const { service_name } = await api.inventoryApi.getServiceDetailsByRegex(`^${service}`);
       const nodeSummary = dashboard.mysql.pxcGaleraNodeSummary;
 
@@ -101,6 +120,8 @@ for (const service of services) {
   pmmTest(
     `PMM-T2063 - Verify QAN after PXC Instances is added @pmm-pxc-integration @not-ui-pipeline | ${service}`,
     async ({ api, qanStoredMetrics, urlHelper }) => {
+      if (service === remoteServiceName) await ensureRemoteService(api);
+
       const { service_name } = await api.inventoryApi.getServiceDetailsByRegex(`^${service}`);
 
       await expect(async () => {
