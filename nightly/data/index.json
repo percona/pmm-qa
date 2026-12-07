@@ -270453,37 +270453,21 @@
         "link": "https://github.com/percona/pmm-qa/pull/1906",
         "by": "Investigator routine",
         "at": "2026-12-07T03:51:08Z"
+      },
+      {
+        "suites": [
+          "CLI Integration Compatibility",
+          "E2E Tests",
+          "Upgrade",
+          "Package ARM"
+        ],
+        "verdict": "unstable",
+        "summary": "6 GitHub-hosted jobs (3.11.0 help tests, 3.10.0 PD PostgreSQL 18, ARM64 @alerting, UI upgrade 3.7.1, ol9-arm64 upgrade_custom_port, debian12-arm64 upgrade) could not start PMM Server: host port 443 was already in use on a fresh runner before any step bound it (docker and podman, amd64 and arm64; same image 20261129 as passing jobs). Re-running only those jobs on fresh runners passed. Fifth night with this runner fault (117, 121, 127, 128).",
+        "link": "https://github.com/percona/pmm-qa/actions/runs/47722446543/attempts/2",
+        "by": "Investigator routine",
+        "at": "2026-12-07T03:51:23Z"
       }
     ],
-    "claims": [
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-07T03:17:13Z",
-        "suites": [
-          "CLI Integration Compatibility"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-07T03:17:13Z",
-        "suites": [
-          "E2E Tests"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-07T03:17:13Z",
-        "suites": [
-          "Package ARM"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-07T03:17:13Z",
-        "suites": [
-          "Upgrade"
-        ]
-      }
-    ]
+    "claims": []
   }
 ]
