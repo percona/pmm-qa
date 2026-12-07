@@ -151,10 +151,6 @@ test.describe('Percona Server MongoDB (PSMDB) CLI tests', { tag: '@psmdb' }, () 
     const changeAgent = (flags: string) => inventoryChangeAgent(containerName, ChangeAgentType.MongodbExporter, agentId, flags);
 
     // The exporter is still reporting its first start, and such a status report can revert the change (PMM-15835).
-    const envVarsStored = async () => {
-      expect((await pmmApi.getServerAgent(agentId)).environment_variable_names, 'Environment variable names are not stored on PMM Server')
-        .toEqual(['KRB5_CLIENT_KTNAME', 'DOES_NOT_EXIST_VAR']);
-    };
     await cli.execUntilPersisted(
       [changeAgent('--agent-env-vars=KRB5_CLIENT_KTNAME,DOES_NOT_EXIST_VAR')],
       [
@@ -162,9 +158,11 @@ test.describe('Percona Server MongoDB (PSMDB) CLI tests', { tag: '@psmdb' }, () 
         'updated environment variable names: KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR',
       ],
       async () => {
-        await envVarsStored();
+        expect((await pmmApi.getServerAgent(agentId)).environment_variable_names, 'Environment variable names are not stored on PMM Server')
+          .toEqual(['KRB5_CLIENT_KTNAME', 'DOES_NOT_EXIST_VAR']);
         await sleep(3_000);
-        await envVarsStored();
+        expect((await pmmApi.getServerAgent(agentId)).environment_variable_names, 'Environment variable names were reverted on PMM Server')
+          .toEqual(['KRB5_CLIENT_KTNAME', 'DOES_NOT_EXIST_VAR']);
       },
     );
 
