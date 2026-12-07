@@ -43,7 +43,7 @@ export default class RealTimeAnalyticsPage extends BasePage {
       `Committing or rolling back the transaction of connection ${connectionId} releases this statement.`,
     runningFor: /^Running for \d+ min$/,
     sessionError: (serviceName: string, reason: string) =>
-      `Real-Time Analytics could not start for ${serviceName}: ${reason}`,
+      `Real-Time Analytics failed for ${serviceName}: ${reason}`,
     sessionWarningsIntro: 'The session is running, but some details cannot be collected from this instance:',
     statementsConsumerDisabled:
       'The events_statements_current consumer is disabled, so statement latency, lock time, row counts, temporary table counts and full-scan detection are not collected.',
