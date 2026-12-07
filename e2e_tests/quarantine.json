@@ -13,10 +13,5 @@
     "test": "PMM-T2371",
     "until": "2026-12-26",
     "reason": "PMM-15833 on OpenShift vmagent drops the kube-apiserver target"
-  },
-  {
-    "test": "PMM-T2435",
-    "until": "2027-01-07",
-    "reason": "PMM-15835 change agent with --skip-connection-check"
   }
 ]
