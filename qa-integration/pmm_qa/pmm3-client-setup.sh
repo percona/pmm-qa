@@ -58,8 +58,7 @@ if ! [[ "$client_version" =~ ^(3-dev-latest|pmm3-rc|pmm3-latest|latest-tarball|3
     exit 1
 fi
 
-# Every apt-get update is a trip to the Ubuntu mirrors, so skip it when the
-# host (a GitHub runner image, say) already has everything.
+# Skip apt-get update when the host already has everything.
 missing=()
 for pkg_cmd in wget:wget gnupg2:gpg mysql-client:mysql postgresql-client:psql; do
     command -v "${pkg_cmd#*:}" >/dev/null || missing+=("${pkg_cmd%%:*}")

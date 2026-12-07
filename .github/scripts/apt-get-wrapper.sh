@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# prepare-gh-runner.sh installs this as /usr/local/sbin/apt-get, which comes before /usr/bin both in
-# PATH and in sudo's secure_path, so the `apt-get update` that percona-release and
-# `playwright install-deps` run on their own goes through it too.
-#
-# apt's Timeout only fires on silence: a mirror that kept trickling data hung `apt-get update` until
-# the job timeout on nights 125-126. An update gets a wall-clock limit here, and each retry moves the
-# next fallback mirror (listed in /etc/apt/apt-mirrors.fallback) to the top of its mirror list.
+# Installed as /usr/local/sbin/apt-get, ahead of /usr/bin in PATH and sudo's secure_path.
+# apt's Timeout only fires on silence, so `update` gets a wall-clock limit and retries on fallback mirrors.
 set -uo pipefail
 
 real=/usr/bin/apt-get
@@ -13,7 +8,8 @@ args=("$@")
 cmd=
 while [ $# -gt 0 ]; do
   case $1 in
-    -o | -c | -t | -a) shift; [ $# -gt 0 ] && shift ;;
+    -o | -c | -t | -a | --option | --config-file | --target-release | --default-release | --host-architecture)
+      shift; [ $# -gt 0 ] && shift ;;
     -*) shift ;;
     *) cmd=$1; break ;;
   esac
