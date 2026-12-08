@@ -278808,6 +278808,15 @@
         "duration_s": 3
       }
     ],
-    "investigations": []
+    "investigations": [],
+    "claims": [
+      {
+        "by": "Investigator routine",
+        "at": "2026-12-08T03:35:47Z",
+        "suites": [
+          "HA, OpenShift & GSSAPI"
+        ]
+      }
+    ]
   }
 ]
