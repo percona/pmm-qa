@@ -4160,14 +4160,17 @@
       "duration_s": 3
     }
   ],
-  "investigations": [],
-  "claims": [
+  "investigations": [
     {
-      "by": "Investigator routine",
-      "at": "2026-12-08T03:35:47Z",
       "suites": [
         "HA, OpenShift & GSSAPI"
-      ]
+      ],
+      "verdict": "product bug",
+      "summary": "PMM-T2108 and PMM-T2289 (pmm3-ha-tests #203): one internal pg-db sidecar's AddService failed while PMM's PostgreSQL was switching primaries and was never retried (PMM-15794). Fix percona/pmm#6263 was closed unmerged on 12-01, but pmm-qa#1720 unskipped PMM-T2108 on 12-02.",
+      "link": "https://perconadev.atlassian.net/browse/PMM-15794",
+      "by": "Investigator routine",
+      "at": "2026-12-08T03:38:50Z"
     }
-  ]
+  ],
+  "claims": []
 }
