@@ -118,12 +118,17 @@ test.describe('PSMDB pmm-admin update', { tag: '@psmdb' }, () => {
   });
 
   test('PMM-T2632 - Verify pmm-admin update mongodb with an empty --disable-collectors re-enables the collectors', async ({}) => {
-    await update('--enable-all-collectors --max-collections-limit=-1 --disable-collectors=collstats');
+    // Each update restarts the exporter, and its status report can revert the next update (PMM-15835).
+    const updateCollectors = async (args: string, stored: string[]) => pmmAdmin.updateServiceUntilPersisted(containerName, 'mongodb', `${serviceName} ${args}`, async () => {
+      expect((await pmmApi.getServerAgent(exporterId)).disabled_collectors, 'Disabled collectors are not stored').toEqual(stored);
+    });
+
+    await updateCollectors('--enable-all-collectors --max-collections-limit=-1 --disable-collectors=collstats', ['collstats']);
     await expect(async () => {
       expect(await exporterArgs()).not.toContain('--collector.collstats');
     }).toPass({ intervals: [3_000], timeout: 60_000 });
 
-    const output = await update('--disable-collectors=');
+    const output = await updateCollectors('--disable-collectors=', []);
     expect(pmmAdmin.getChangedSettings(output)).toEqual(['--disable-collectors= (was collstats)']);
 
     await expect(async () => {
