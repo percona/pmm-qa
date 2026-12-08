@@ -3,6 +3,7 @@ import { GrafanaPanel } from '@interfaces/grafanaPanel';
 import { GetService } from '@interfaces/inventory';
 import apiEndpoints from '@helpers/apiEndpoints';
 import { replaceWildcards } from '@helpers/metrics.helper';
+import { grafanaValuePattern, parseGrafanaValue } from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
 import BasePage, { DropdownName } from '@pages/base.page';
 import { ValkeyDashboards, ValkeyDashboardsType } from '@valkey';
@@ -108,6 +109,12 @@ export default class Dashboards extends BasePage {
       this.grafanaIframe().getByTestId(`data-testid Panel menu item ${menuItemName}`),
     panelPlotByName: (panelName: string) =>
       this.builders.panelContentByExactName(panelName).locator('.u-over'),
+    // A polystat hexagon draws its label and value as sibling SVG texts, with no test id or role.
+    polystatValue: (panelName: string, label: string) =>
+      this.builders
+        .panelContentByExactName(panelName)
+        .getByText(label, { exact: true })
+        .locator('xpath=following-sibling::*[starts-with(@class, "valueLabel")][1]'),
     removeAdHocFilter: (key: string) =>
       this.grafanaIframe().getByRole('button', { name: `Remove filter with key ${key}` }),
     removeSelectedVariableValue: (variableName: DropdownName) =>
@@ -122,6 +129,12 @@ export default class Dashboards extends BasePage {
         .getByTestId('data-testid template variable')
         .filter({ hasText: dropDownName })
         .locator('[class*="multi-value-container"], [class*="singleValue"]'),
+    // A stat panel with several series prints each title with its value in the next sibling, as plain divs.
+    statValue: (panelName: string, title: string) =>
+      this.builders
+        .panelContentByExactName(panelName)
+        .getByText(title, { exact: true })
+        .locator('xpath=following-sibling::div[1]'),
     tableCell: (panelName: string, rowIndex: number, columnIndex: number) =>
       this.builders
         .tableRows(panelName)
@@ -288,7 +301,7 @@ export default class Dashboards extends BasePage {
         .innerText({ timeout: Timeouts.THIRTY_SECONDS }),
     );
 
-  // Reads a legend calc such as "2.18K ops/s" as a number, scaled by its SI prefix.
+  // Reads a legend calc such as "2.18K ops/s" as a number in base units.
   getLegendCalc = async (panelName: string, seriesName: string, calc = 'Mean'): Promise<number> => {
     const headers = (await this.builders.panelLegendHeaders(panelName).allTextContents()).map((text) =>
       text.trim(),
@@ -300,13 +313,11 @@ export default class Dashboards extends BasePage {
     const text =
       (await this.builders.panelLegendRow(panelName, seriesName).locator('td').nth(column).textContent()) ??
       '';
-    const [, value, prefix = ''] = /([\d.]+)\s*([KMBT]?)/.exec(text) ?? [];
+    const value = parseGrafanaValue(text);
 
-    if (value === undefined) throw new Error(`${panelName} ${seriesName} ${calc} is not a number: "${text}"`);
+    if (Number.isNaN(value)) throw new Error(`${panelName} ${seriesName} ${calc} is not a number: "${text}"`);
 
-    return (
-      parseFloat(value) * { '': 1, B: 1e9, K: 1e3, M: 1e6, T: 1e12 }[prefix as '' | 'B' | 'K' | 'M' | 'T']
-    );
+    return value;
   };
 
   getLegendMaxSeconds = async (panelName: string, seriesName: string) => {
@@ -323,6 +334,13 @@ export default class Dashboards extends BasePage {
 
   getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
     parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
+
+  getReading = async (reading: Locator) => {
+    await expect(reading).toHaveText(grafanaValuePattern);
+
+    // textContent, not innerText: a polystat value is an SVG text.
+    return parseGrafanaValue((await reading.textContent()) ?? '');
+  };
 
   getStatColor = async (panelName: string): Promise<'green' | 'orange' | 'red'> => {
     const background = await this.builders
@@ -565,6 +583,16 @@ export default class Dashboards extends BasePage {
     expect.soft(missingMetrics, `Metrics without data are: ${missingMetrics}`).toHaveLength(0);
   };
 
+  verifyDiskUtilization = async (reading: Locator, busiestDiskPercent: number, description: string) => {
+    const percent = (await this.getReading(reading)) * 100;
+
+    expect(percent, `${description} never goes above 100%`).toBeLessThanOrEqual(100);
+    expect(
+      Math.abs(percent - busiestDiskPercent),
+      `${description}: ${percent}% vs the busiest disk's ${busiestDiskPercent}%`,
+    ).toBeLessThanOrEqual(5);
+  };
+
   verifyLegendCalcIsSum = async (
     panelName: string,
     addendPanelNames: string[],
@@ -800,6 +828,16 @@ export default class Dashboards extends BasePage {
       await expect(this.builders.graphTooltipButton('Add annotation')).toBeVisible();
       await expect(this.builders.graphTooltipButton('Close')).toBeVisible();
     });
+  };
+
+  verifyReadingNear = async (reading: Locator, expected: number, description: string, tolerance = 0.05) => {
+    const actual = await this.getReading(reading);
+
+    expect(expected, `${description}: expected value from iostat`).toBeGreaterThan(0);
+    expect(
+      Math.abs(actual - expected) / expected,
+      `${description}: ${actual} on the dashboard vs ${expected} from iostat`,
+    ).toBeLessThanOrEqual(tolerance);
   };
 
   verifyRowMetricsPresent = async (
