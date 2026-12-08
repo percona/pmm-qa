@@ -43,7 +43,7 @@ pmmTest.describe('Replica skipping errors or idempotent mode Advisor check', () 
       expect(check, `No ${checkName} check`).toBeDefined();
 
       const { summary: checkSummary } = check as AdvisorCheck;
-      const { builders, buttons, elements } = advisorInsightsPage;
+      const { builders, elements } = advisorInsightsPage;
 
       await pmmTest.step('Set the replica exec mode to IDEMPOTENT', async () => {
         remoteDatabasesHelper.mysql(databases.mysql2610, "SET GLOBAL replica_exec_mode = 'IDEMPOTENT'");
@@ -84,9 +84,9 @@ pmmTest.describe('Replica skipping errors or idempotent mode Advisor check', () 
       }
 
       await pmmTest.step('No insight is listed with an empty value', async () => {
-        const insights = await api.advisorsApi.listInsights({ page_size: '500' });
+        const insights = await api.advisorsApi.listInsights({ page_size: '500', run_id: run.id });
 
-        await buttons.clearFilters.click();
+        await page.goto(advisorInsightsPage.runUrl(run.id));
         await expect(builders.rowsWithCell(failedSummaries.mysql97[0])).not.toHaveCount(0);
         await expect(builders.rowsWithText('is configured as .')).toHaveCount(0);
         expect(
