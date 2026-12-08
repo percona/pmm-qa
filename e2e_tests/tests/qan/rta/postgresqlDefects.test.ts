@@ -177,6 +177,9 @@ pmmTest(
     const endRtaConnection =
       "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'pmm' AND query LIKE 'WITH pmm_agent_rta%';";
     const pdpgsql = await api.inventoryApi.getServiceDetailsByRegex(pdpgsqlService);
+    const sessionError = rta.elements.realTimeTableRow.filter({
+      hasText: rta.expectedTexts.sessionError(pdpgsql.service_name, ''),
+    });
 
     await pmmTest.step('Open the live table of a session for the TCP service', async () => {
       const response = await api.realTimeAnalyticsApi.startRealTimeAnalytics(pdpgsql.service_id);
@@ -217,7 +220,7 @@ pmmTest(
         );
         expect(postgresqlHelper.query(pdpgsql.node_name, endRtaConnection)).toBe('1');
 
-        await expect(rta.builders.alert(rta.expectedTexts.passwordAuthenticationFailed)).toBeVisible({
+        await expect(sessionError).toContainText(rta.expectedTexts.passwordAuthenticationFailed, {
           timeout: Timeouts.THIRTY_SECONDS + Timeouts.TEN_SECONDS,
         });
       },
@@ -245,7 +248,7 @@ pmmTest(
 
         await rta.builders.sessionLink(pdpgsql.service_name).click();
 
-        await expect(rta.builders.alert(rta.expectedTexts.statementTimeout)).toBeVisible({
+        await expect(sessionError).toContainText(rta.expectedTexts.statementTimeout, {
           timeout: Timeouts.THIRTY_SECONDS + Timeouts.TEN_SECONDS,
         });
       },
