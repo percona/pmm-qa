@@ -196,7 +196,10 @@ export default class AddInstancePage extends BasePage {
   ) => {
     await this.selectNode('pmm-server');
 
-    if (fields.tls) await this.buttons.useTls.check();
+    if (fields.tls) {
+      await this.buttons.useTls.check();
+      await this.buttons.skipTlsVerify.check({ timeout: Timeouts.THIRTY_SECONDS });
+    }
 
     await this.fillDiscoveredInstanceFields(fields);
   };
