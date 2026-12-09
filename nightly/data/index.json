@@ -287158,6 +287158,18 @@
         "link": "https://perconadev.atlassian.net/browse/PMM-15716",
         "by": "Investigator routine",
         "at": "2026-12-09T17:29:31Z"
+      },
+      {
+        "suites": [
+          "E2E Tests",
+          "Package AMD",
+          "Integrations"
+        ],
+        "verdict": "unstable",
+        "summary": "github nightly-test-suite: no job failed. #133 ran in the daytime (pmm3-ami #2105 started it at 13:16 UTC, not the usual ~03:00), alongside about 15 PR 'E2E tests Matrix' runs and a second Nightly Test Suite on PMM-7-gh-runner-loopback-bind. Its last 41 E2E jobs and 3 summary jobs stayed queued for GitHub-hosted runners from 14:40 to about 17:20, so the orchestrator's 4 h wait expired with the run still 'queued'. The same run then finished green at 18:39: 496 jobs passed, 3 were skipped.",
+        "link": "https://github.com/percona/pmm-qa/actions/runs/48310902301",
+        "by": "Investigator routine",
+        "at": "2026-12-09T18:40:23Z"
       }
     ],
     "claims": []
