@@ -53,7 +53,7 @@ pmmTest.describe('PMM Server API usage telemetry', () => {
         6: String(count),
       });
       const sendVersionCalls = (count: number, referer?: string) =>
-        Promise.all(Array.from({ length: count }, () => api.serverApi.getServerVersionInfo(referer)));
+        Promise.all(Array.from({ length: count }, () => api.serverApi.getDistributionMethod(referer)));
 
       await pmmTest.step(
         'Send 8 external and 4 internal Version calls, then wait for two new reports',

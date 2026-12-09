@@ -21,8 +21,16 @@ interface ServerVersionResponse {
 export default class ServerApi {
   constructor(private request: APIRequestContext) {}
 
-  getDistributionMethod = async (): Promise<string> =>
-    (await this.getServerVersionInfo()).distribution_method;
+  // pmm-managed counts a call with a Referer as internal API usage, one without as external.
+  getDistributionMethod = async (referer?: string): Promise<string> => {
+    const response = await this.request.get(apiEndpoints.server.serverVersion, {
+      headers: { ...GrafanaHelper.getAuthHeader(), ...(referer ? { Referer: referer } : {}) },
+    });
+
+    expect(response.status()).toEqual(200);
+
+    return ((await response.json()) as ServerVersionResponse).distribution_method;
+  };
 
   getPmmVersion = async (): Promise<PmmVersion> => {
     const response = await this.request.get(apiEndpoints.server.version, {
@@ -40,17 +48,6 @@ export default class ServerApi {
       patch: parseInt(versionPatch),
       version: data.version,
     };
-  };
-
-  // pmm-managed counts a call with a Referer as internal API usage, one without as external.
-  getServerVersionInfo = async (referer?: string): Promise<ServerVersionResponse> => {
-    const response = await this.request.get(apiEndpoints.server.serverVersion, {
-      headers: { ...GrafanaHelper.getAuthHeader(), ...(referer ? { Referer: referer } : {}) },
-    });
-
-    expect(response.status()).toEqual(200);
-
-    return (await response.json()) as ServerVersionResponse;
   };
 
   getWithoutRedirect = async (path: string, secFetchDest?: 'document' | 'iframe') =>
