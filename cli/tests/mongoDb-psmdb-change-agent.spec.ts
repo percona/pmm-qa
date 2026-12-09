@@ -342,10 +342,7 @@ test.describe('PSMDB pmm-admin inventory change agent for mongodb_exporter and Q
   const newPassword = 'new_pmm_user_password';
   const changedAgentPassword = 'newAgentPassword';
   const adminPassword = process.env.ADMIN_PASSWORD || 'admin';
-  const pmmAgentConfig = '/usr/local/percona/pmm/config/pmm-agent.yaml';
   const mongodSysconfigBackup = '/tmp/mongod.sysconfig.orig';
-  const tlsProbe = `docker exec ${containerName} mongo --tls --host localhost --port 27017 --tlsCAFile /certs/ca-certs.pem --tlsCertificateKeyFile /certs/client.pem --tlsAllowInvalidCertificates --quiet --eval 'db.hello()'`;
-  const plainProbe = `docker exec ${containerName} mongo "${mongoUri}" --quiet --eval 'db.hello()'`;
 
   let exporterId: string;
   let profilerId: string;
@@ -374,21 +371,10 @@ test.describe('PSMDB pmm-admin inventory change agent for mongodb_exporter and Q
   test.afterAll(async ({}) => {
     await pmmCli.runEach([
       async () => {
-        if (!pmmAgentListenPortChanged) return;
-        await (await cli.exec(`docker exec ${containerName} sed -i 's/listen-port: 7778/listen-port: 7777/' ${pmmAgentConfig}`)).assertSuccess();
-        await (await cli.exec(`docker exec ${containerName} systemctl restart pmm-agent`)).assertSuccess();
-        await expect(async () => {
-          const status = await cli.exec(`docker exec ${containerName} pmm-admin status`);
-          await status.assertSuccess();
-          // A disconnected agent still exits 0 and prints "Connected : false".
-          expect(status.stdout).toMatch(/Connected\s+:\s+true/);
-        }).toPass({ intervals: [2_000], timeout: 60_000 });
+        if (pmmAgentListenPortChanged) await pmmCli.setPmmAgentListenPort(containerName, 7778, 7777);
       },
       async () => {
-        if (!mongodTlsEnabled) return;
-        await (await cli.exec(`docker exec ${containerName} cp ${mongodSysconfigBackup} /etc/sysconfig/mongod`)).assertSuccess();
-        await (await cli.exec(`docker exec ${containerName} systemctl restart mongod`)).assertSuccess();
-        await mongo.waitForMongod(containerName, plainProbe);
+        if (mongodTlsEnabled) await mongo.restoreMongodOptions(containerName, mongoUri, mongodSysconfigBackup);
       },
       async () => {
         if (exporterId) await pmmAdmin.removeMongoService(containerName, serviceName);
@@ -624,32 +610,8 @@ test.describe('PSMDB pmm-admin inventory change agent for mongodb_exporter and Q
   });
 
   test('PMM-T2436 - Verify Change agent TLS for mongodb-exporter and qan-mongodb-profiler-agent', async ({}) => {
-    const ext = 'basicConstraints=CA:FALSE\\nextendedKeyUsage=serverAuth,clientAuth';
-    const certCommands = [
-      'mkdir -p /certs',
-      'openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=pmm-qa-ca -keyout /certs/ca.key -out /certs/ca-certs.pem',
-      ...['server', 'client'].flatMap((name) => [
-        `openssl req -newkey rsa:2048 -nodes -subj /CN=${name === 'server' ? containerName : 'pmm-test'} -keyout /certs/${name}.key -out /certs/${name}.csr`,
-        `printf "${ext}${name === 'server' ? `\\nsubjectAltName=DNS:${containerName}` : ''}" > /certs/${name}.ext && openssl x509 -req -in /certs/${name}.csr -CA /certs/ca-certs.pem -CAkey /certs/ca.key -CAcreateserial -days 1 -extfile /certs/${name}.ext -out /certs/${name}.crt`,
-        `cat /certs/${name}.crt /certs/${name}.key > /certs/${name}.pem`,
-      ]),
-      'chown mongod:mongod /certs/server.pem /certs/ca-certs.pem && chmod 600 /certs/server.pem && chmod 644 /certs/ca-certs.pem',
-    ];
-
-    for (const command of certCommands) {
-      await (await cli.exec(`docker exec ${containerName} bash -c '${command}'`)).assertSuccess();
-    }
-
-    // mongod reads its options from /etc/sysconfig/mongod; /etc/mongod/mongod.conf is a bind mount shared with rs102 and rs103.
-    await (await cli.exec(`docker exec ${containerName} cp /etc/sysconfig/mongod ${mongodSysconfigBackup}`)).assertSuccess();
     mongodTlsEnabled = true;
-    await (await cli.exec(`docker exec ${containerName} sed -i '/^OPTIONS=/s#"$# --tlsMode requireTLS --tlsCertificateKeyFile /certs/server.pem --tlsCAFile /certs/ca-certs.pem"#' /etc/sysconfig/mongod`)).assertSuccess();
-    await (await cli.exec(`docker exec ${containerName} grep -q requireTLS /etc/sysconfig/mongod`)).assertSuccess();
-    await (await cli.exec(`docker exec ${containerName} systemctl restart mongod`)).assertSuccess();
-
-    // The unit is Type=simple, so the restart returns before mongod validates the TLS config.
-    await mongo.waitForMongod(containerName, tlsProbe);
-    expect((await cli.exec(plainProbe)).code, 'mongod should reject connections without TLS').not.toEqual(0);
+    await mongo.requireMongodTls(containerName, mongoUri, mongodSysconfigBackup);
 
     // MongoDB agents take a single cert+key PEM via --tls-certificate-key-file. The client key is unencrypted,
     // so the driver ignores --tls-certificate-key-file-password and the connection check still passes.
@@ -704,15 +666,7 @@ test.describe('PSMDB pmm-admin inventory change agent for mongodb_exporter and Q
 
   test('PMM-T2437 - Verify Change agent pmm-agent listen port for mongodb-exporter and qan-mongodb-profiler-agent', async ({}) => {
     pmmAgentListenPortChanged = true;
-    await (await cli.exec(`docker exec ${containerName} sed -i 's/listen-port: 7777/listen-port: 7778/' ${pmmAgentConfig}`)).assertSuccess();
-    await (await cli.exec(`docker exec ${containerName} grep -q 'listen-port: 7778' ${pmmAgentConfig}`)).assertSuccess();
-    await (await cli.exec(`docker exec ${containerName} systemctl restart pmm-agent`)).assertSuccess();
-
-    await expect(async () => {
-      const status = await cli.exec(`docker exec ${containerName} pmm-admin status --pmm-agent-listen-port=7778`);
-      await status.assertSuccess();
-      expect(status.stdout).toMatch(/Connected\s+:\s+true/);
-    }).toPass({ intervals: [2_000], timeout: 60_000 });
+    await pmmCli.setPmmAgentListenPort(containerName, 7777, 7778);
 
     await cli.execUntilPersisted(
       mongo.changeMongoAgents(containerName, exporterId, profilerId, '--log-level=info --pmm-agent-listen-port=7778'),
