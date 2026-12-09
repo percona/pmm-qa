@@ -4160,14 +4160,17 @@
       "duration_s": null
     }
   ],
-  "investigations": [],
-  "claims": [
+  "investigations": [
     {
-      "by": "Investigator routine",
-      "at": "2026-12-09T17:22:45Z",
       "suites": [
         "Nightly"
-      ]
+      ],
+      "verdict": "product bug",
+      "summary": "nightly ha: PMM-T1226 and PMM-T2007 failed because a v3.11.0 pg-db sidecar's postgres_exporter stayed AGENT_STATUS_UNKNOWN, with no process_exec_path and no listen port (so no metrics: the panel shows 8 PostgreSQL services, the inventory 9). Its first status reports landed in a 2-second pg-db outage at 13:47:14 during HA setup, and pmm-managed dropped them: PMM-15716, third occurrence after #70 and #123.",
+      "link": "https://perconadev.atlassian.net/browse/PMM-15716",
+      "by": "Investigator routine",
+      "at": "2026-12-09T17:29:31Z"
     }
-  ]
+  ],
+  "claims": []
 }
