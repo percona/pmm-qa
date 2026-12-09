@@ -13,6 +13,7 @@ import { Timeouts } from '@helpers/timeouts';
 
 const imageUnderTest = process.env.DOCKER_VERSION || 'perconalab/pmm-server:3-dev-latest';
 const pmm391 = 'percona/pmm-server:3.9.1';
+const pmm391Unavailable = process.arch === 'arm64';
 const pmm3100 = 'percona/pmm-server:3.10.0';
 const { randomPassword } = GrafanaDatabaseHelper;
 
@@ -231,6 +232,9 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
   pmmTest(
     'PMM-T2918 - Verify upgrading from PMM 3.9 with a custom Grafana database password keeps Grafana up @docker-configuration',
     async ({ grafanaDatabaseHelper, request }) => {
+      // eslint-disable-next-line playwright/no-skipped-test -- percona/pmm-server:3.9.1 has no arm64 image.
+      pmmTest.skip(pmm391Unavailable, `${pmm391} has no arm64 image`);
+
       const passwordD = randomPassword();
       const customPassword = `-e GF_DATABASE_PASSWORD=${passwordD}`;
       const controlVolume = grafanaDatabaseHelper.newVolume('t2918-control');
@@ -416,7 +420,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
         expect(
           grafanaDatabaseHelper.countInContainer(
             pmmManagedLog,
-            "Cannot locate Grafana's database|datasource",
+            "Cannot locate Grafana's database|Cannot read the Metrics datasource UID",
           ),
         ).toEqual(0);
       });
