@@ -4160,5 +4160,14 @@
       "duration_s": null
     }
   ],
-  "investigations": []
+  "investigations": [],
+  "claims": [
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-09T17:22:45Z",
+      "suites": [
+        "Nightly"
+      ]
+    }
+  ]
 }
