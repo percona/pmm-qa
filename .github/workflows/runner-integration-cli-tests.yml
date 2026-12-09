@@ -149,7 +149,7 @@ jobs:
         if: ${{ steps.select_tests.outputs.has_tests == 'true' }}
         run: |
           docker create -v /srv --name pmm-server-data ${{ env.PMM_SERVER_IMAGE }}
-          docker run -d -p 80:8080 -p 443:8443 -p 9000:9000 \
+          docker run -d -p 127.0.0.1:80:8080 -p 127.0.0.1:443:8443 -p 9000:9000 \
             -e PMM_ENABLE_INTERNAL_PG_QAN=1 \
             -e PMM_ENABLE_TELEMETRY=0 \
             -e PERCONA_TEST_PLATFORM_ADDRESS=https://check-dev.percona.com:443 \
