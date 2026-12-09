@@ -41,6 +41,7 @@ WORKERS=1
 | `HEADLESS`       | `true`                  | Browser visibility; use `false` for a visible browser. |
 | `WORKERS`        | `1`                     | Playwright worker count.                               |
 | `MAILPIT_URL`    | `http://127.0.0.1:8025` | Mailpit API the Advisors email tests read.             |
+| `OM_E2E_ENV`     | unset                   | Stack description the `@operations` tests read.        |
 
 `@pmm-ha` and `@ha-backup-restore` tests need `kubectl` on the runner and a `KUBECONFIG`
 pointing at the PMM HA cluster. The namespace defaults to `pmm` in the [`K8sHelper`](./helpers/k8s.helper.ts)
@@ -49,6 +50,11 @@ namespace fails the test with kubectl's own error. `@ha-backup-restore` also nee
 chart's backups on, which [`k8s/install_pmm_ha.sh`](../k8s/install_pmm_ha.sh) `--backup-minio`
 sets up; without them it fails on the missing backup-tools Deployment. It is kept out of
 `@pmm-ha` because a restore takes the cluster down for about ten minutes.
+
+`@operations` tests run against the Operations for MongoDB stack of the
+[pom-workspace](https://github.com/Percona-Lab/pom-workspace) harness, through its `./om e2e`. They read the
+clusters, members and nodes from the JSON `OM_E2E_ENV` names, which `./om e2e env` writes with this suite's `.env`,
+and skip when it is unset.
 
 PMM-T1482 (`@ia`) needs the `webhookd` container on the `pmm-qa` network beside PMM Server.
 It sits behind the `webhookd` compose profile, so a plain `docker compose up -d` skips it;
@@ -182,6 +188,7 @@ For test, page-object, fixture, and helper conventions, see [CONTRIBUTING.md](./
 - `@nightly`
 - `@nomad`
 - `@not-ui-pipeline`
+- `@operations`
 - `@os-dashboards`
 - `@pbm-alerting`
 - `@pbm-external`
