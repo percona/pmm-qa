@@ -187,6 +187,7 @@ All UI tests live here. See [e2e_tests/README.md](e2e_tests/README.md) for full 
 | HA settings | `ha/` | High-availability settings |
 | Inventory | `inventory/` | Nodes, services, agents |
 | Navigation | `navigation.test.ts` | New navigation |
+| Operations | `operations/` | Operations for MongoDB, on the pom-workspace `./om e2e` stack (`@operations`) |
 | QAN | `qan/` | RTA, stored metrics |
 | Post-release | `postRelease.test.ts` | GA validation (`@post-release`) |
 | Standalone | `standalone/` | Screenshot capture utilities |
@@ -276,6 +277,7 @@ Agents working here capture reusable lessons with the `skill-gardener` skill; le
 | `HEADLESS` | `true` | Browser visibility (`false` for headed) |
 | `DOCKER_VERSION` | `perconalab/pmm-server:3-dev-latest` | PMM Server Docker image (local compose) |
 | `PMM_SERVER_LATEST` | — | Required for `@post-release` tests |
+| `OM_E2E_ENV` | — | Path of the stack description `./om e2e env` writes; `@operations` tests skip without it |
 
 ## Key Files to Reference
 
