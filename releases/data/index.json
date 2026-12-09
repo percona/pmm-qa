@@ -1,0 +1,331 @@
+[
+  {
+    "version": "3.12.0",
+    "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
+    "updated": "2026-12-09T08:48:16Z",
+    "run": "https://claude.ai/code/session_01N2LqFE4MsQPJfbVwFQsQuJ",
+    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796805902309579?thread_ts=1796805737.059559&cid=C07RY25R4EA",
+    "steps": [
+      {
+        "n": "1",
+        "phase": "Start",
+        "name": "Scope, blockers and dates decided",
+        "owner": "Release coordinator",
+        "state": "done",
+        "at": "2026-12-09T08:45:02Z",
+        "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796805737059559",
+        "note": ""
+      },
+      {
+        "n": "4",
+        "phase": "Start",
+        "name": "Fix version exists, with the thread link",
+        "owner": "bot",
+        "state": "done",
+        "at": "2026-12-09T08:47:44Z",
+        "link": "https://perconadev.atlassian.net/projects/PMM/versions/20199",
+        "note": ""
+      },
+      {
+        "n": "3",
+        "phase": "Start",
+        "name": "Web team ticket (blocks nothing)",
+        "owner": "Tech writer",
+        "state": "waiting",
+        "at": "",
+        "link": "",
+        "note": "Waits on Tech writer."
+      },
+      {
+        "n": "6",
+        "phase": "Start",
+        "name": "Release thread",
+        "owner": "bot",
+        "state": "done",
+        "at": "2026-12-09T08:47:44Z",
+        "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
+        "note": ""
+      },
+      {
+        "n": "8",
+        "phase": "Start",
+        "name": "Open tickets posted",
+        "owner": "bot",
+        "state": "done",
+        "at": "2026-12-09T08:48:01Z",
+        "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806081890239?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+        "note": ""
+      },
+      {
+        "n": "12",
+        "phase": "Before RC",
+        "name": "Last PRs merged or moved",
+        "owner": "owners",
+        "state": "waiting",
+        "at": "",
+        "link": "",
+        "note": "Waits on owners."
+      },
+      {
+        "n": "14",
+        "phase": "RC",
+        "name": "RC cut",
+        "owner": "Build",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "18",
+        "phase": "RC",
+        "name": "Trivy scan of the RC images",
+        "owner": "bot",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "17",
+        "phase": "RC",
+        "name": "RC tests and upgrades",
+        "owner": "bot",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "25",
+        "phase": "RC",
+        "name": "Failures triaged",
+        "owner": "bot",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "22",
+        "phase": "RC",
+        "name": "RC hotfixes on the release branch",
+        "owner": "owners",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "19",
+        "phase": "RC",
+        "name": "Release notes PR merged",
+        "owner": "Tech writer",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "27-QA",
+        "phase": "Sign-off",
+        "name": "Sign-off: QA",
+        "owner": "QA",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "27-DEV",
+        "phase": "Sign-off",
+        "name": "Sign-off: DEV",
+        "owner": "DEV",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "27-SEC",
+        "phase": "Sign-off",
+        "name": "Sign-off: SEC",
+        "owner": "SEC",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "27-DOCS",
+        "phase": "Sign-off",
+        "name": "Sign-off: DOCS",
+        "owner": "DOCS",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "27-RC",
+        "phase": "Sign-off",
+        "name": "Sign-off: RC",
+        "owner": "RC",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "27-PM",
+        "phase": "Sign-off",
+        "name": "Sign-off: PM",
+        "owner": "PM",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "29",
+        "phase": "Release",
+        "name": "pmm3-release",
+        "owner": "anyone",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "28",
+        "phase": "Release",
+        "name": "Docs, release notes and GitHub release published",
+        "owner": "bot",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "2",
+        "phase": "Release",
+        "name": "Short link per.co.na/pmm/3.12.0",
+        "owner": "bot",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "31",
+        "phase": "Post-release",
+        "name": "Downloads, repos, GSSAPI, fresh install",
+        "owner": "bot",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "33",
+        "phase": "Post-release",
+        "name": "Production Version Service PR merged",
+        "owner": "Release coordinator",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "35",
+        "phase": "Post-release",
+        "name": "Helm tags, merge PR, next Helm branch",
+        "owner": "Engineering lead",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "37",
+        "phase": "Post-release",
+        "name": "Submodules VERSION bump merged",
+        "owner": "QA lead",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "43",
+        "phase": "Post-release",
+        "name": "Port PRs merged",
+        "owner": "Engineering lead",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "42",
+        "phase": "Post-release",
+        "name": "mongodb_exporter release",
+        "owner": "mongodb_exporter",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "32",
+        "phase": "Post-release",
+        "name": "Post-release tests passed",
+        "owner": "bot",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "44",
+        "phase": "Post-release",
+        "name": "AMI on the AWS Marketplace",
+        "owner": "Build",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "36",
+        "phase": "Close",
+        "name": "Announcement email",
+        "owner": "Release coordinator",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "45",
+        "phase": "Close",
+        "name": "Fix version released",
+        "owner": "bot",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      },
+      {
+        "n": "46",
+        "phase": "Close",
+        "name": "Tickets moved to Done, resolutions kept",
+        "owner": "bot",
+        "state": "pending",
+        "at": "",
+        "link": "",
+        "note": ""
+      }
+    ]
+  }
+]
