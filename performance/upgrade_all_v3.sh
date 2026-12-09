@@ -53,14 +53,16 @@ wait_connected() {
 # from a condition, which let a failed step fall through to the next one.
 upgrade_container() (
   set -Eeuo pipefail
+  trap 'echo "failed (rc=$?): $BASH_COMMAND" >&2' ERR
   c="$1"
   retry docker exec "$c" percona-release enable pmm3-client "$repo"
   retry docker exec "$c" apt-get "${APT_OPTS[@]}" update
   docker exec "$c" cp "$CONFIG" /tmp/pmm-agent.yaml.old
   # apt's `=<version>` is an exact match (no glob), so resolve the concrete
   # published build whose version begins with the requested one (literal
-  # prefix via index(), newest first).
-  full_ver="$(docker exec "$c" apt-cache madison pmm-client | awk -F'|' -v v="$version" '{gsub(/ /,"",$2)} index($2, v)==1 {print $2; exit}')"
+  # prefix via index(), newest first). awk reads to the end: an early `exit`
+  # SIGPIPEs the writer, and pipefail + set -e then end the upgrade silently.
+  full_ver="$(docker exec "$c" apt-cache madison pmm-client | awk -F'|' -v v="$version" '{gsub(/ /,"",$2)} !found && index($2, v)==1 {print $2; found=1}')"
   [ -n "$full_ver" ] || { echo "no pmm-client version matching ${version} in repo ${repo}" >&2; exit 1; }
   retry docker exec --env DEBIAN_FRONTEND=noninteractive "$c" \
     apt-get "${APT_OPTS[@]}" install -y -o Dpkg::Options::=--force-confold "pmm-client=${full_ver}"
