@@ -35,4 +35,8 @@ export default class NodeSummaryDashboard implements DashboardInterface {
   ];
   noDataMetrics: string[] = ['Network Utilization Hourly'];
   metricsWithData = this.metrics.filter((metric) => !this.noDataMetrics.includes(metric.name));
+  systemSummaryReport = {
+    heading: '# Percona Toolkit System Summary Report',
+    hostname: (nodeName: string) => new RegExp(`Hostname \\| ${nodeName}\\b`),
+  };
 }
