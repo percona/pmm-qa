@@ -66,7 +66,8 @@ not start with `@advisors`, which `--grep` would also match.
 with debug telemetry every 15 s, and read the reports it logs as "Telemetry captured". It monitors the
 `ps_pmm_*` container from `pmm-framework --database ps=8.4` twice, as two remote services.
 
-`@advisor-databases` tests start their own `mysql:5.7`, `mongo:8.2` and `postgres:17` containers on the
+`@advisor-databases` tests start their own `mysql:5.7`, `mongo:8.2` and `postgres:17` containers, plus MySQL 8.0 to
+26.x, Percona Server 8.4 and 9.7 and MariaDB 10.11 and 11.8 containers for the replica Advisor test, on the
 `pmm-qa` network and add them as remote services that PMM Server's own agent monitors. `mysql:5.7` has no
 arm64 image, so their CI job runs on amd64 only. `@advisor-versions` tests do the same with pinned MySQL,
 Percona Server, MariaDB, MongoDB and PostgreSQL images, in a CI job of their own that also runs on amd64 only.

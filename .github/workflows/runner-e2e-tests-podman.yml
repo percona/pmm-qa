@@ -110,6 +110,13 @@ jobs:
           repository: percona/pmm-qa
           path: ./pmm-qa
 
+      - name: Prepare the runner (resilient apt-get update, free host ports 80/443)
+        run: |
+          script=pmm-qa/.github/scripts/prepare-gh-runner.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script"
+
       - name: Setup tools
         run: |
           sudo apt-get update
@@ -132,6 +139,9 @@ jobs:
         # ExecStart below is a systemd unit line inside a heredoc, not
         # shell; systemd owns its own continuation syntax.
         run: |
+          # The DB containers reach the server at docker0's address (see Run Setup for E2E Tests).
+          HOST_IP=$(ip -4 addr show docker0 | awk '/inet / {print $2}' | cut -d/ -f1)
+          [ -n "$HOST_IP" ] || { echo "docker0 has no IPv4 address"; exit 1; }
           mkdir -p ~/.config/systemd/user/
           cat > ~/.config/systemd/user/pmm-server.service <<EOF
           [Unit]
@@ -154,7 +164,7 @@ jobs:
           # optional env file that could override previous env settings for this unit
           EnvironmentFile=-%h/.config/pmm-server/env
           
-          ExecStart=/usr/bin/podman run --rm --replace=true --name=%N -p \${PMM_PUBLIC_PORT}:8443/tcp -p \${PMM_HTTP_PORT}:8080/tcp --ulimit=host --volume=\${PMM_VOLUME_NAME}:/srv --env-file=\${PMM_ENV_FILE} --health-cmd=none --health-interval=disable \${PMM_SERVER_IMAGE}
+          ExecStart=/usr/bin/podman run --rm --replace=true --name=%N -p 127.0.0.1:\${PMM_PUBLIC_PORT}:8443/tcp -p ${HOST_IP}:\${PMM_PUBLIC_PORT}:8443/tcp -p 127.0.0.1:\${PMM_HTTP_PORT}:8080/tcp --ulimit=host --volume=\${PMM_VOLUME_NAME}:/srv --env-file=\${PMM_ENV_FILE} --health-cmd=none --health-interval=disable \${PMM_SERVER_IMAGE}
           ExecStop=/usr/bin/podman stop -t 10 %N
           Restart=on-failure
           RestartSec=20

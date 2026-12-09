@@ -97,6 +97,8 @@ jobs:
     env:
       SHA: ${{ inputs.sha || 'null' }}
       PMM_BASE_URL: https://127.0.0.1
+      # PMM Server is published on 127.0.0.1 only, and localhost can resolve to ::1 first.
+      PMM_UI_URL: http://127.0.0.1/
 
       PMM_TEST_FLAG: ${{ inputs.pmm_test_flag }}
 
@@ -134,6 +136,13 @@ jobs:
           ref: ${{ env.PMM_QA_BRANCH }}
           repository: percona/pmm-qa
           path: ./pmm-qa
+
+      - name: Prepare the runner (resilient apt-get update, free host ports 80/443)
+        run: |
+          script=pmm-qa/.github/scripts/prepare-gh-runner.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script"
 
       - name: Cleanup disk space on a worker according to https://github.com/actions/runner-images/issues/2840#issuecomment-790492173
         run: |
