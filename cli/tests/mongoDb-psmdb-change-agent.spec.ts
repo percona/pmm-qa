@@ -610,13 +610,13 @@ test.describe('PSMDB pmm-admin inventory change agent for mongodb_exporter and Q
       await output.outContains('agent configuration updated.');
     }
 
-    // The agents restart in a loop with the invalid password, so the restore is often reverted (PMM-15835).
-    // Passwords are not readable through the API: check the agents reconnect instead.
+    // The agents restart in a loop with the invalid password, so the restore is often reverted (PMM-15835), and PMM Server
+    // can keep a stale Starting status for agents that run. Passwords are not readable through the API: check the agents reconnect instead.
     await cli.execUntilPersisted(
       mongo.changeMongoAgents(containerName, exporterId, profilerId, `--username=${newUsername} --password=${newPassword}`),
       ['- updated password'],
       async () => {
-        await pmmAdmin.expectAgentsRunning(containerName, [exporterId, profilerId], true, 30_000);
+        await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, profilerId], 30_000);
         await mongo.expectMongoUp(containerName, serviceName, agentPassword, 30_000);
       },
       180_000,

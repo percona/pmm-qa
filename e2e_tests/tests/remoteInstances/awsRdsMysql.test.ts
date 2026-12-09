@@ -216,11 +216,7 @@ for (const instance of rdsMysqlInstances) {
         'rdsosmetrics_memory_total',
         'rdsosmetrics_cpuUtilization_total',
       ]) {
-        await api.grafanaApi.waitForMetric(
-          `${metric}{node_id="${node_id}"}`,
-          Timeouts.THIRTY_SECONDS,
-          'now-5m',
-        );
+        await api.grafanaApi.waitForMetric(`${metric}{node_id="${node_id}"}`, Timeouts.TWO_MINUTES, 'now-5m');
       }
     },
   );

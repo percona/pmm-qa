@@ -32,6 +32,7 @@ import MongoDBHelper from '@helpers/mongodb.helper';
 import MySQLHelper from '@helpers/mysql.helper';
 import PostgresqlHelper from '@helpers/postgresql.helper';
 import PcsmHelper from '@helpers/pcsm.helper';
+import PxcHelper from '@helpers/pxc.helper';
 import MongotHelper from '@helpers/mongot.helper';
 import K8sHelper from '@helpers/k8s.helper';
 import HaBackupHelper from '@helpers/haBackup.helper';
@@ -124,6 +125,7 @@ const pmmTest = base.extend<{
   leftNavigation: LeftNavigation;
   pageNotFoundPage: PageNotFoundPage;
   pcsmHelper: PcsmHelper;
+  pxcHelper: PxcHelper;
   pluginsPage: PluginsPage;
   mongotHelper: MongotHelper;
   portalRemoval: PortalRemoval;
@@ -273,6 +275,7 @@ const pmmTest = base.extend<{
   },
   postgresqlHelper: async ({ cliHelper, dockerHelper }, use) =>
     await use(new PostgresqlHelper(cliHelper, dockerHelper)),
+  pxcHelper: async ({ cliHelper }, use) => await use(new PxcHelper(cliHelper)),
   qanStoredMetrics: async ({ page }, use) => {
     const qanStoredMetrics = new QanStoredMetrics(page);
 

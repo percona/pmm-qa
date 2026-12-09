@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        psmdb: ['6.0', '7.0', '8.0']
+        psmdb: ['6.0', '7.0', '8.0', '8.3']
         setup:
           - name: Replica set
             database: psmdb
@@ -60,6 +60,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.pmm_qa_branch || 'main' }}
+
+      - name: Prepare the runner (resilient apt-get update, free host ports 80/443)
+        run: |
+          script=.github/scripts/prepare-gh-runner.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script"
 
       - name: Start PMM Server
         working-directory: qa-integration/pmm_psmdb-pbm_setup
