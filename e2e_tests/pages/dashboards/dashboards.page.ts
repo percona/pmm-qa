@@ -492,7 +492,7 @@ export default class Dashboards extends BasePage {
     return (await summary).status();
   };
 
-  // System Summary keeps the node it first loaded (often pmm-server) until a refresh; the status is the refresh's.
+  // System Summary first queries the default node, pmm-server, until a refresh (PMM-9884); the status is the refresh's.
   openSystemSummary = async (url: string, nodeId: string) => {
     await this.page.goto(url);
     await this.waitForDashboardToLoad();

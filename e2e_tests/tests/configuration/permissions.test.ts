@@ -131,11 +131,13 @@ pmmTest.describe(() => {
 
       serviceAccountIds.push(token.id);
 
-      const actionsBefore = postgresqlHelper.query(
+      const startedAt = postgresqlHelper.query(
         'pmm-server',
-        'SELECT count(*) FROM action_results',
+        "SELECT now() AT TIME ZONE 'UTC'",
         'pmm-managed',
       );
+
+      expect(startedAt, 'The PMM Server database time').toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
 
       for (const [credential, headers] of [
         ['Viewer user', GrafanaHelper.getAuthHeader(users.viewer, password)],
@@ -175,9 +177,13 @@ pmmTest.describe(() => {
       }
 
       expect(
-        postgresqlHelper.query('pmm-server', 'SELECT count(*) FROM action_results', 'pmm-managed'),
+        postgresqlHelper.query(
+          'pmm-server',
+          `SELECT count(*) FROM action_results WHERE created_at >= '${startedAt}'`,
+          'pmm-managed',
+        ),
         'A refused request must start no action',
-      ).toEqual(actionsBefore);
+      ).toEqual('0');
     },
   );
 
@@ -309,7 +315,7 @@ pmmTest.describe(() => {
           const { body, status, text } = await api.actionsApi.startNodeSummary(headers, mysqlService.node_id);
 
           expect(status, text).toEqual(200);
-          expect(body.action_id, text).toBeTruthy();
+          expect(body.action_id, text).toMatch(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/);
 
           const { error, output } = await api.actionsApi.waitForResult(headers, body.action_id ?? '');
 

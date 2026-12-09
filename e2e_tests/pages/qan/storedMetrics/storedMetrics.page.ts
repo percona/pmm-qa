@@ -28,7 +28,6 @@ export default class StoredMetricsPage extends BasePage {
         .nth(columnNumber - 1)
         .locator('span')
         .first(),
-    // The Tables tab's Status and Indexes sections carry no test id, so a table is told apart by one of its column names.
     detailsTableCell: (columnName: string, text: string) =>
       this.elements.details
         .getByRole('table')

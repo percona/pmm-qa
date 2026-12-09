@@ -31,7 +31,7 @@ export default class ActionsApi {
 
           result = (await response.json().catch(() => ({}))) as ActionResult;
 
-          return result.done ?? false;
+          return { done: result.done ?? false, status: response.status() };
         },
         {
           intervals: [Timeouts.FIVE_SECONDS],
@@ -39,7 +39,7 @@ export default class ActionsApi {
           timeout: Timeouts.ONE_MINUTE,
         },
       )
-      .toBe(true);
+      .toEqual({ done: true, status: 200 });
 
     return result;
   };
@@ -51,7 +51,14 @@ export default class ActionsApi {
   ): Promise<ActionResponse<StartActionBody>> => {
     const response = await this.request.post(path, { data, headers });
     const text = await response.text();
+    let body = {} as StartActionBody;
 
-    return { body: JSON.parse(text) as StartActionBody, status: response.status(), text };
+    try {
+      body = JSON.parse(text) as StartActionBody;
+    } catch {
+      // A body that is not JSON stays empty, so the caller's assertion still shows its status and text.
+    }
+
+    return { body, status: response.status(), text };
   };
 }

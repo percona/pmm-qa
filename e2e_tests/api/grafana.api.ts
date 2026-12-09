@@ -69,6 +69,8 @@ export default class GrafanaApi {
       headers,
     });
 
+    if (token.status() !== 200) await this.deleteServiceAccount(id);
+
     expect(token.status(), await token.text()).toEqual(200);
 
     return { id, key: ((await token.json()) as { key: string }).key };
