@@ -75,6 +75,12 @@ export default class DockerHelper {
     return container[0];
   };
 
+  getContainerHostname = (container: string) =>
+    this.cliHelper
+      .execSilent(`docker inspect -f '{{.Config.Hostname}}' ${container}`)
+      .assertSuccess()
+      .stdout.trim();
+
   getContainerName = (namePattern: string) => {
     const [container] = this.cliHelper
       .execSilent(`docker ps --filter 'name=${namePattern}' --format '{{.Names}}'`)
@@ -97,6 +103,21 @@ export default class DockerHelper {
     if (!volume) throw new Error(`Container ${container} has no volume on ${destination}`);
 
     return volume;
+  };
+
+  getFrameworkNode = async (api: Api, serviceRegex: string) => {
+    const service = await api.inventoryApi.getServiceDetailsByRegex(serviceRegex);
+
+    if (!service) throw new Error(`No service matches ${serviceRegex}`);
+
+    const container = await this.getServiceContainer(api, service);
+
+    return {
+      container,
+      hostname: this.getContainerHostname(container),
+      nodeName: service.node_name,
+      service,
+    };
   };
 
   // Only the running Grafana's lines, so a restart earlier on the same server leaves nothing behind to match.
