@@ -11,17 +11,17 @@ export const addPostgresqlCommand = (container: string, serviceName: string, fla
 export const updatePostgresqlCommand = (container: string, args: string) =>
   `docker exec ${container} pmm-admin update postgresql ${args}`;
 
-export const addPostgresqlService = async (
-  api: Api,
+// The service ID comes from pmm-admin's own output, so the caller can track it for cleanup with no lookup by name.
+export const addPostgresqlService = (
   cliHelper: CliHelper,
   container: string,
   serviceName: string,
   flags = '',
-) => {
-  cliHelper.execute(addPostgresqlCommand(container, serviceName, flags)).assertSuccess();
-
-  return api.inventoryApi.getServiceDetailsByRegex(`^${serviceName}$`);
-};
+) =>
+  cliHelper.getPmmAdminField(
+    cliHelper.execute(addPostgresqlCommand(container, serviceName, flags)).assertSuccess().stdout,
+    'Service ID',
+  );
 
 // One trimmed line per entry, so a setting is compared whole: --disable-collectors= also starts --disable-collectors=locks.
 export const updatePostgresqlService = (cliHelper: CliHelper, container: string, args: string) =>

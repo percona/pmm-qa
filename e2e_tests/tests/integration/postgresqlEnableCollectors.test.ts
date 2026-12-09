@@ -13,58 +13,68 @@ import { expect } from '@playwright/test';
 
 const offByDefault = '--enable-collectors=long_running_transactions,wal';
 let container: string;
+let nodeIds: string[];
+let serviceIds: string[];
+
+pmmTest.describe.configure({ mode: 'default' });
 
 pmmTest.beforeEach(async ({ dockerHelper, grafanaHelper }) => {
   container = dockerHelper.getContainerName('^pgsql_pgss_pmm_');
+  nodeIds = [];
+  serviceIds = [];
   await grafanaHelper.authorize();
 });
 
-pmmTest.afterEach(async ({ api, cliHelper }) => {
-  for (const serviceName of ['pg-enabled', 'pg-default', 'pg-refused', 'pg-edge']) {
-    cliHelper.removeService(container, ServiceType.postgresql, serviceName);
-  }
-
-  await api.inventoryApi.removeNodesByName(['pg-remote-node']);
+pmmTest.afterEach(async ({ api }) => {
+  for (const nodeId of nodeIds) await api.inventoryApi.deleteNode(nodeId, true);
+  for (const serviceId of serviceIds) await api.managementApi.removeService(serviceId);
 });
 
 pmmTest(
   'PMM-T2994 - Verify PostgreSQL collectors that are off by default collect metrics when enabled on a new service @pgss-pmm-integration',
   async ({ api, cliHelper, dockerHelper, page, servicesPage }) => {
-    const enabled = await addPostgresqlService(api, cliHelper, container, 'pg-enabled', offByDefault);
-    const byDefault = await addPostgresqlService(api, cliHelper, container, 'pg-default');
+    const enabledName = 'pg-collectors-on-t2994';
+    const defaultName = 'pg-collectors-default-t2994';
+    const enabledId = addPostgresqlService(cliHelper, container, enabledName, offByDefault);
+
+    serviceIds.push(enabledId);
+
+    const defaultId = addPostgresqlService(cliHelper, container, defaultName);
+
+    serviceIds.push(defaultId);
 
     await pmmTest.step('Both services are Up on the Inventory page', async () => {
       await page.goto(servicesPage.url);
-      await expect(servicesPage.builders.statusByServiceName('pg-enabled')).toHaveText('Up', {
+      await expect(servicesPage.builders.statusByServiceName(enabledName)).toHaveText('Up', {
         timeout: Timeouts.TWO_MINUTES,
       });
-      await expect(servicesPage.builders.statusByServiceName('pg-default')).toHaveText('Up', {
+      await expect(servicesPage.builders.statusByServiceName(defaultName)).toHaveText('Up', {
         timeout: Timeouts.TWO_MINUTES,
       });
     });
 
     await pmmTest.step('Only the service with the collectors enabled has their metrics', async () => {
       await api.grafanaApi.waitForMetric(
-        `pg_long_running_transactions{service_name="pg-enabled",service_id="${enabled.service_id}"}`,
+        `pg_long_running_transactions{service_name="${enabledName}",service_id="${enabledId}"}`,
         Timeouts.TWO_MINUTES,
       );
       await api.grafanaApi.waitForMetric(
-        `pg_wal_segments{service_name="pg-enabled",service_id="${enabled.service_id}"}`,
+        `pg_wal_segments{service_name="${enabledName}",service_id="${enabledId}"}`,
         Timeouts.TWO_MINUTES,
       );
       await api.grafanaApi.waitForMetric(
-        `pg_database_wraparound_age_datfrozenxid_seconds{service_name="pg-default",service_id="${byDefault.service_id}"}`,
+        `pg_database_wraparound_age_datfrozenxid_seconds{service_name="${defaultName}",service_id="${defaultId}"}`,
         Timeouts.TWO_MINUTES,
       );
       await api.grafanaApi.waitForMetricAbsent(
-        `{__name__=~"pg_long_running_transactions|pg_wal_segments",service_name="pg-default",service_id="${byDefault.service_id}"}`,
+        `{__name__=~"pg_long_running_transactions|pg_wal_segments",service_name="${defaultName}",service_id="${defaultId}"}`,
         'now-5m',
       );
     });
 
     await expect
-      .poll(() => exporterCollectors(api, dockerHelper, container, enabled.service_id), {
-        message: 'the exporter of pg-enabled runs with both collectors turned on',
+      .poll(() => exporterCollectors(api, dockerHelper, container, enabledId), {
+        message: `the exporter of ${enabledName} runs with both collectors turned on`,
         timeout: Timeouts.ONE_MINUTE,
       })
       .toEqual({
@@ -72,8 +82,8 @@ pmmTest(
         status: AgentStatus.running,
       });
     await expect
-      .poll(() => exporterCollectors(api, dockerHelper, container, byDefault.service_id), {
-        message: 'the exporter of pg-default runs with no collector option',
+      .poll(() => exporterCollectors(api, dockerHelper, container, defaultId), {
+        message: `the exporter of ${defaultName} runs with no collector option`,
         timeout: Timeouts.ONE_MINUTE,
       })
       .toEqual({ flags: [], status: AgentStatus.running });
@@ -83,11 +93,13 @@ pmmTest(
 pmmTest(
   'PMM-T2995 - Verify the enabled collectors of a PostgreSQL service can be replaced, kept and cleared @pgss-pmm-integration',
   async ({ api, cliHelper, dockerHelper, editServicePage }) => {
-    const { service_id } = await addPostgresqlService(api, cliHelper, container, 'pg-enabled', offByDefault);
+    const serviceName = 'pg-collectors-kept-t2995';
+    const serviceId = addPostgresqlService(cliHelper, container, serviceName, offByDefault);
 
+    serviceIds.push(serviceId);
     await expect
-      .poll(() => exporterCollectors(api, dockerHelper, container, service_id), {
-        message: 'the exporter of pg-enabled starts with both collectors turned on',
+      .poll(() => exporterCollectors(api, dockerHelper, container, serviceId), {
+        message: 'the exporter starts with both collectors turned on',
         timeout: Timeouts.ONE_MINUTE,
       })
       .toEqual({
@@ -97,14 +109,18 @@ pmmTest(
 
     await pmmTest.step('Replace the enabled collectors with pmm-admin', async () => {
       expect(
-        updatePostgresqlService(cliHelper, container, 'pg-enabled --enable-collectors=stat_io,postmaster'),
+        updatePostgresqlService(
+          cliHelper,
+          container,
+          `${serviceName} --enable-collectors=stat_io,postmaster`,
+        ),
       ).toContain('--enable-collectors=stat_io,postmaster (was long_running_transactions,wal)');
       await api.grafanaApi.waitForMetric(
-        `pg_stat_io_reads_total{service_name="pg-enabled",service_id="${service_id}"}`,
+        `pg_stat_io_reads_total{service_name="${serviceName}",service_id="${serviceId}"}`,
         Timeouts.TWO_MINUTES,
       );
       await expect
-        .poll(() => exporterCollectors(api, dockerHelper, container, service_id), {
+        .poll(() => exporterCollectors(api, dockerHelper, container, serviceId), {
           message: 'the exporter runs with the new collectors only',
           timeout: Timeouts.ONE_MINUTE,
         })
@@ -112,13 +128,13 @@ pmmTest(
     });
 
     await pmmTest.step('Disable a collector on the Edit service page', async () => {
-      await editServicePage.openFromServicesList('pg-enabled');
+      await editServicePage.openFromServicesList(serviceName);
       await expect(editServicePage.inputs.disableCollectors).toHaveValue('');
       await editServicePage.inputs.disableCollectors.fill('locks');
-      await editServicePage.verifySaved(await editServicePage.saveChanges(service_id));
-      await expect(editServicePage.builders.successMessage('pg-enabled')).toBeVisible();
+      await editServicePage.verifySaved(await editServicePage.saveChanges(serviceId));
+      await expect(editServicePage.builders.successMessage(serviceName)).toBeVisible();
       await expect
-        .poll(() => exporterCollectors(api, dockerHelper, container, service_id), {
+        .poll(() => exporterCollectors(api, dockerHelper, container, serviceId), {
           message: 'the exporter keeps the enabled collectors beside the disabled one',
           timeout: Timeouts.ONE_MINUTE,
         })
@@ -126,17 +142,17 @@ pmmTest(
           flags: ['--collector.postmaster', '--collector.stat_io', '--no-collector.locks'],
           status: AgentStatus.running,
         });
-      expect(updatePostgresqlService(cliHelper, container, 'pg-enabled')).toEqual(
+      expect(updatePostgresqlService(cliHelper, container, serviceName)).toEqual(
         expect.arrayContaining(['--disable-collectors=locks', '--enable-collectors=stat_io,postmaster']),
       );
     });
 
     await pmmTest.step('Clear the enabled collectors with pmm-admin', async () => {
-      expect(updatePostgresqlService(cliHelper, container, 'pg-enabled --enable-collectors=')).toContain(
+      expect(updatePostgresqlService(cliHelper, container, `${serviceName} --enable-collectors=`)).toContain(
         '--enable-collectors= (was stat_io,postmaster)',
       );
       await expect
-        .poll(() => exporterCollectors(api, dockerHelper, container, service_id), {
+        .poll(() => exporterCollectors(api, dockerHelper, container, serviceId), {
           message: 'the exporter runs with no collector turned on and locks still off',
           timeout: Timeouts.ONE_MINUTE,
         })
@@ -150,51 +166,61 @@ pmmTest(
   async ({ api, cliHelper, dockerHelper, editServicePage, page, servicesPage }) => {
     const unknownCollector =
       "unknown postgres_exporter collector 'no_such_collector'; the collectors are: database, database_wraparound, extensions, locks, long_running_transactions, postmaster, process_idle, replication, replication_slot, stat_activity_autovacuum, stat_bgwriter, stat_database, stat_io, stat_statements, stat_user_tables, stat_wal_receiver, statio_user_indexes, statio_user_tables, wal";
-    const { service_id } = await addPostgresqlService(api, cliHelper, container, 'pg-enabled', offByDefault);
+    const serviceName = 'pg-collectors-valid-t2996';
+    const refusedName = 'pg-collectors-refused-t2996';
+    const serviceId = addPostgresqlService(cliHelper, container, serviceName, offByDefault);
+
+    serviceIds.push(serviceId);
 
     await pmmTest.step('pmm-admin add refuses both and adds no service', async () => {
       cliHelper
-        .execute(addPostgresqlCommand(container, 'pg-refused', '--enable-collectors=no_such_collector'))
+        .execute(addPostgresqlCommand(container, refusedName, '--enable-collectors=no_such_collector'))
         .assertFailure(unknownCollector);
       cliHelper
         .execute(
           addPostgresqlCommand(
             container,
-            'pg-refused',
+            refusedName,
             '--enable-collectors=locks --disable-collectors=locks',
           ),
         )
         .assertFailure('collector locks is both enabled and disabled');
+      serviceIds.push(
+        ...(await api.inventoryApi.getServices()).services
+          .filter(({ service_name }) => service_name === refusedName)
+          .map(({ service_id }) => service_id),
+      );
+      expect(serviceIds, 'a refused add registers no service').toEqual([serviceId]);
       await page.goto(servicesPage.url);
-      await expect(servicesPage.builders.serviceRow('pg-enabled')).toBeVisible({
+      await expect(servicesPage.builders.serviceRow(serviceName)).toBeVisible({
         timeout: Timeouts.THIRTY_SECONDS,
       });
-      await expect(servicesPage.builders.serviceRow('pg-refused')).toBeHidden();
+      await expect(servicesPage.builders.serviceRow(refusedName)).toBeHidden();
     });
 
     await pmmTest.step('pmm-admin update refuses both', async () => {
       cliHelper
-        .execute(updatePostgresqlCommand(container, 'pg-enabled --enable-collectors=no_such_collector'))
+        .execute(updatePostgresqlCommand(container, `${serviceName} --enable-collectors=no_such_collector`))
         .assertFailure(unknownCollector);
       cliHelper
-        .execute(updatePostgresqlCommand(container, 'pg-enabled --disable-collectors=wal'))
+        .execute(updatePostgresqlCommand(container, `${serviceName} --disable-collectors=wal`))
         .assertFailure('collector wal is both enabled and disabled');
     });
 
     await pmmTest.step('The Edit service page refuses to disable an enabled collector', async () => {
-      await editServicePage.openFromServicesList('pg-enabled');
+      await editServicePage.openFromServicesList(serviceName);
       await expect(editServicePage.inputs.disableCollectors).toHaveValue('');
       await editServicePage.inputs.disableCollectors.fill('wal');
       await editServicePage.verifyRefused(
-        await editServicePage.saveChanges(service_id),
-        service_id,
+        await editServicePage.saveChanges(serviceId),
+        serviceId,
         'a collector cannot be both enabled and disabled',
       );
       await expect(editServicePage.builders.text('collector wal is both enabled and disabled')).toBeVisible();
-      await expect(editServicePage.builders.title('pg-enabled')).toBeVisible();
+      await expect(editServicePage.builders.title(serviceName)).toBeVisible();
     });
 
-    expect(updatePostgresqlService(cliHelper, container, 'pg-enabled')).toEqual(
+    expect(updatePostgresqlService(cliHelper, container, serviceName)).toEqual(
       expect.arrayContaining([
         'No settings changed.',
         '--disable-collectors=',
@@ -202,8 +228,8 @@ pmmTest(
       ]),
     );
     await expect
-      .poll(() => exporterCollectors(api, dockerHelper, container, service_id), {
-        message: 'the exporter of pg-enabled still runs with both collectors turned on',
+      .poll(() => exporterCollectors(api, dockerHelper, container, serviceId), {
+        message: 'the exporter still runs with both collectors turned on',
         timeout: Timeouts.ONE_MINUTE,
       })
       .toEqual({
@@ -216,35 +242,38 @@ pmmTest(
 pmmTest(
   'PMM-T2998 - Verify a remote PostgreSQL service added through the API collects the enabled collectors @pgss-pmm-integration',
   async ({ api, page, servicesPage }) => {
+    const serviceName = 'pg-collectors-remote-t2998';
+    const nodeName = 'pg-collectors-node-t2998';
     const { postgresql } = await api.managementApi.addService({
       postgresql: {
-        add_node: { node_name: 'pg-remote-node', node_type: 'NODE_TYPE_REMOTE_NODE' },
+        add_node: { node_name: nodeName, node_type: 'NODE_TYPE_REMOTE_NODE' },
         address: container,
         enable_collectors: ['wal', 'stat_io'],
         password: 'pmm',
         pmm_agent_id: 'pmm-server',
         port: 5_432,
-        service_name: 'pg-remote',
+        service_name: serviceName,
         username: 'pmm',
       },
     });
     const serviceId = postgresql?.service.service_id ?? '';
 
+    nodeIds.push(postgresql?.service.node_id ?? '');
     expect(serviceId, 'the reply carries the ID of the new service').not.toEqual('');
     expect(postgresql?.postgres_exporter?.enabled_collectors).toEqual(['wal', 'stat_io']);
 
     await pmmTest.step('The remote service is Up and has the metrics of both collectors', async () => {
       await page.goto(servicesPage.url);
-      await expect(servicesPage.builders.statusByServiceName('pg-remote')).toHaveText('Up', {
+      await expect(servicesPage.builders.statusByServiceName(serviceName)).toHaveText('Up', {
         timeout: Timeouts.TWO_MINUTES,
       });
-      await expect(servicesPage.builders.nodeNameByServiceName('pg-remote')).toHaveText('pg-remote-node');
+      await expect(servicesPage.builders.nodeNameByServiceName(serviceName)).toHaveText(nodeName);
       await api.grafanaApi.waitForMetric(
-        `pg_wal_segments{service_name="pg-remote",service_id="${serviceId}"}`,
+        `pg_wal_segments{service_name="${serviceName}",service_id="${serviceId}"}`,
         Timeouts.TWO_MINUTES,
       );
       await api.grafanaApi.waitForMetric(
-        `pg_stat_io_reads_total{service_name="pg-remote",service_id="${serviceId}"}`,
+        `pg_stat_io_reads_total{service_name="${serviceName}",service_id="${serviceId}"}`,
         Timeouts.TWO_MINUTES,
       );
     });
@@ -258,7 +287,7 @@ pmmTest(
         ['long_running_transactions'],
       ]);
       await api.grafanaApi.waitForMetric(
-        `pg_long_running_transactions{service_name="pg-remote",service_id="${serviceId}"}`,
+        `pg_long_running_transactions{service_name="${serviceName}",service_id="${serviceId}"}`,
         Timeouts.TWO_MINUTES,
       );
       await api.inventoryApi.waitForExporterRunning(serviceId, postgresExporter);
@@ -278,7 +307,7 @@ pmmTest(
               status,
             })),
           {
-            message: 'the exporter of pg-remote runs with no enabled collector',
+            message: 'the exporter of the remote service runs with no enabled collector',
             timeout: Timeouts.ONE_MINUTE,
           },
         )
@@ -290,27 +319,29 @@ pmmTest(
 pmmTest(
   'PMM-T2999 - Verify enabled collectors are kept after a PMM Client restart and add no option when they already run @pgss-pmm-integration',
   async ({ api, cliHelper, dockerHelper, page, servicesPage }) => {
-    const { service_id } = await addPostgresqlService(
-      api,
+    const serviceName = 'pg-collectors-restart-t2999';
+    const serviceId = addPostgresqlService(
       cliHelper,
       container,
-      'pg-edge',
+      serviceName,
       '--enable-collectors=locks,wal',
     );
 
+    serviceIds.push(serviceId);
+
     await pmmTest.step('Only the collector that is off by default gets an option', async () => {
       await expect
-        .poll(() => exporterCollectors(api, dockerHelper, container, service_id), {
-          message: 'the exporter of pg-edge runs with the WAL collector option only',
+        .poll(() => exporterCollectors(api, dockerHelper, container, serviceId), {
+          message: 'the exporter runs with the WAL collector option only',
           timeout: Timeouts.ONE_MINUTE,
         })
         .toEqual({ flags: ['--collector.wal'], status: AgentStatus.running });
       await api.grafanaApi.waitForMetric(
-        `pg_locks_count{service_name="pg-edge",service_id="${service_id}"}`,
+        `pg_locks_count{service_name="${serviceName}",service_id="${serviceId}"}`,
         Timeouts.TWO_MINUTES,
       );
       await api.grafanaApi.waitForMetric(
-        `pg_wal_segments{service_name="pg-edge",service_id="${service_id}"}`,
+        `pg_wal_segments{service_name="${serviceName}",service_id="${serviceId}"}`,
         Timeouts.TWO_MINUTES,
       );
     });
@@ -325,12 +356,12 @@ pmmTest(
         .toMatch(/Connected\s*:\s*true/);
       await cliHelper.verifyAgentsHealthy([container], Timeouts.TWO_MINUTES);
       await expect
-        .poll(() => exporterCollectors(api, dockerHelper, container, service_id), {
-          message: 'the restarted exporter of pg-edge runs with the WAL collector option',
+        .poll(() => exporterCollectors(api, dockerHelper, container, serviceId), {
+          message: 'the restarted exporter runs with the WAL collector option',
           timeout: Timeouts.ONE_MINUTE,
         })
         .toEqual({ flags: ['--collector.wal'], status: AgentStatus.running });
-      await api.prometheusApi.waitForNewSample(`pg_wal_segments{service_id="${service_id}"}`);
+      await api.prometheusApi.waitForNewSample(`pg_wal_segments{service_id="${serviceId}"}`);
     });
 
     await pmmTest.step('Clear the enabled collectors and disable the WAL collector', async () => {
@@ -338,7 +369,7 @@ pmmTest(
         updatePostgresqlService(
           cliHelper,
           container,
-          'pg-edge --enable-collectors= --disable-collectors=wal',
+          `${serviceName} --enable-collectors= --disable-collectors=wal`,
         ),
       ).toEqual(
         expect.arrayContaining([
@@ -347,13 +378,13 @@ pmmTest(
         ]),
       );
       await expect
-        .poll(() => exporterCollectors(api, dockerHelper, container, service_id), {
-          message: 'the exporter of pg-edge runs with no option for the WAL collector',
+        .poll(() => exporterCollectors(api, dockerHelper, container, serviceId), {
+          message: 'the exporter runs with no option for the WAL collector',
           timeout: Timeouts.ONE_MINUTE,
         })
         .toEqual({ flags: [], status: AgentStatus.running });
       await page.goto(servicesPage.url);
-      await expect(servicesPage.builders.statusByServiceName('pg-edge')).toHaveText('Up', {
+      await expect(servicesPage.builders.statusByServiceName(serviceName)).toHaveText('Up', {
         timeout: Timeouts.TWO_MINUTES,
       });
     });
