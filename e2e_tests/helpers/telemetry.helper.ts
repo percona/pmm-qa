@@ -50,7 +50,9 @@ export default class TelemetryHelper {
 
   /** `{"v":[{"1":"<label>","2":"<value>"}]}`, the shape of the JSON-transformed VictoriaMetrics keys. */
   static jsonEntries = (value: string | undefined): [string, string][] =>
-    TelemetryHelper.jsonItems(value).map((entry) => [entry['1'], entry['2']] as [string, string]);
+    ((JSON.parse(value ?? '{"v":[]}') as { v: Record<string, string>[] }).v ?? []).map(
+      (entry) => [entry['1'], entry['2']] as [string, string],
+    );
 
   /** Every item of a JSON-transformed key, its fields keyed "1", "2", … in the order of the key's config. */
   static jsonItems = (value: string | undefined): Record<string, string>[] =>
