@@ -161,8 +161,10 @@ jobs:
           # optional env file that could override previous env settings for this unit
           EnvironmentFile=-%h/.config/pmm-server/env
           
-          ExecStart=/usr/bin/podman run --rm --replace=true --name=%N -p \${PMM_PUBLIC_PORT}:8443/tcp -p \${PMM_HTTP_PORT}:8080/tcp --ulimit=host --volume=\${PMM_VOLUME_NAME}:/srv --env-file=\${PMM_ENV_FILE} --health-cmd=none --health-interval=disable \${PMM_SERVER_IMAGE}
-          ExecStop=/usr/bin/podman stop -t 10 %N
+          ExecStart=/usr/bin/podman run --rm --replace=true --name=%N -p \${PMM_PUBLIC_PORT}:8443/tcp -p \${PMM_HTTP_PORT}:8080/tcp --ulimit=host --volume=\${PMM_VOLUME_NAME}:/srv --env-file=\${PMM_ENV_FILE} --stop-timeout=60 --health-cmd=none --health-interval=disable \${PMM_SERVER_IMAGE}
+          # Same stop timeouts as the unit in the PMM AMI and the Podman install docs
+          TimeoutStopSec=90
+          ExecStop=/usr/bin/podman stop -t 60 %N
           Restart=on-failure
           RestartSec=20
           
@@ -269,6 +271,13 @@ jobs:
         env:
           PMM_UI_URL: "http://127.0.0.1/"
         run: npx playwright test --grep "$PMM_TEST_FLAG"
+
+      - name: Check PMM Server stops cleanly under systemd (PMM-T2990)
+        run: |
+          script=pmm-qa/.github/scripts/podman-stop-check.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script" pmm-server
 
       - uses: actions/github-script@v9
         if: ${{ always() }}
