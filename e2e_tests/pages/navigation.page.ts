@@ -4,6 +4,8 @@ import pmmTest from '@fixtures/pmmTest';
 import { Timeouts } from '@helpers/timeouts';
 
 export default class LeftNavigation extends BasePage {
+  mongoHaMenu = ['Cluster', 'ReplSet', 'Router'];
+  mongoSearchMenu = ['Search health', 'Search details'];
   builders = {
     selectedTimeZone: (timeZone: string): Locator =>
       this.grafanaIframe().getByRole('region', { name: 'Time zone selection' }).getByText(timeZone),
@@ -18,6 +20,13 @@ export default class LeftNavigation extends BasePage {
       notificationHistory: { locator: this.page.getByTestId('navitem-notification-history') },
       profile: { locator: this.page.getByTestId('navitem-profile') },
       signOut: { locator: this.page.getByTestId('navitem-sign-out') },
+    },
+    advisors: {
+      catalog: { locator: this.page.getByTestId('navitem-advisors-checks') },
+      insights: { locator: this.page.getByTestId('navitem-advisors-insights') },
+      locator: this.page.getByTestId('navitem-advisors'),
+      runHistory: { locator: this.page.getByTestId('navitem-advisors-runs') },
+      scheduler: { locator: this.page.getByTestId('navitem-advisors-scheduler') },
     },
     alerts: {
       alertGroups: { locator: this.page.getByTestId('navitem-alerts-groups') },
@@ -71,6 +80,7 @@ export default class LeftNavigation extends BasePage {
     },
     mongodb: {
       backupStatus: { locator: this.page.getByTestId('navitem-mongo-backup-details-list-item') },
+      clusterSync: { locator: this.page.getByTestId('navitem-mongo-clustersync-details') },
       collections: { locator: this.page.getByTestId('navitem-mongo-collections-overview') },
       ha: {
         cluster: { locator: this.page.getByTestId('navitem-mongo-cluster-summary') },
@@ -82,6 +92,8 @@ export default class LeftNavigation extends BasePage {
       oplog: { locator: this.page.getByTestId('navitem-mongo-oplog-details') },
       otherDashboards: { locator: this.page.getByTestId('navitem-mongo-other-dashboards') },
       overview: { locator: this.page.getByTestId('navitem-mongo-overview') },
+      searchDetails: { locator: this.page.getByTestId('navitem-mongo-search-details') },
+      searchHealth: { locator: this.page.getByTestId('navitem-mongo-search-health') },
       summary: { locator: this.page.getByTestId('navitem-mongo-summary') },
       unusedIndexes: { locator: this.page.getByTestId('navitem-mongo-unused-indexes') },
     },
@@ -120,14 +132,6 @@ export default class LeftNavigation extends BasePage {
       temperature: { locator: this.page.getByTestId('navitem-temperature') },
       verifyTimeRange: true,
     },
-    perconaadvisors: {
-      configuration: { locator: this.page.getByTestId('navitem-advisors-configuration') },
-      insights: { locator: this.page.getByTestId('navitem-advisors-insights') },
-      locator: this.page.getByTestId('navitem-advisors'),
-      performance: { locator: this.page.getByTestId('navitem-advisors-performance') },
-      query: { locator: this.page.getByTestId('navitem-advisors-query') },
-      security: { locator: this.page.getByTestId('navitem-advisors-security') },
-    },
     postgresql: {
       ha: {
         patroni: { locator: this.page.getByTestId('navitem-postgresql-patroni') },
@@ -165,6 +169,8 @@ export default class LeftNavigation extends BasePage {
     },
   };
   elements: Record<string, Locator> = {
+    advisorsMenu: (this.buttons.advisors as NestedLocators).locator as Locator,
+    alertsMenuItems: this.page.getByTestId(/^navitem-alerts-.+-list-item$/),
     applyTimeRangeButton: this.grafanaIframe().getByTestId('data-testid TimePicker submit button'),
     changeTimeSettingsButton: this.grafanaIframe().getByTestId(
       'data-testid Time zone picker Change time settings button',
@@ -176,6 +182,12 @@ export default class LeftNavigation extends BasePage {
     iframe: this.page.locator('//*[@id="grafana-iframe"]'),
     inventoryMenuItem: this.page.getByTestId('navitem-inventory'),
     loadingBar: this.grafanaIframe().getByLabel('Panel loading bar'),
+    mongoHaItems: this.page
+      .getByTestId('navitem-mongo-high-availability-collapse')
+      .locator('[data-navlevel="2"]'),
+    mongoHaToggle: this.page.getByTestId('navitem-mongo-high-availability-toggle'),
+    mongoItems: this.page.getByTestId('navitem-mongo-collapse').locator('[data-navlevel="1"]'),
+    mongoToggle: this.page.getByTestId('navitem-mongo-toggle'),
     oldLeftMenu: this.page.getByTestId('data-testid navigation mega-menu'),
     openLeftNavigationButton: this.page.getByTestId('sidebar-open-button'),
     refreshButton: this.grafanaIframe().getByTestId('data-testid RefreshPicker run button'),
@@ -309,12 +321,12 @@ export default class LeftNavigation extends BasePage {
 
   variableContext = (text: string): Locator => this.grafanaIframe().getByText(text, { exact: true }).first();
 
-  verifyAllMenuItems = async (): Promise<void> => {
+  verifyAllMenuItems = async (skippedPaths: string[] = []): Promise<void> => {
     const paths: string[] = [];
 
     this.collectTraversePaths(this.buttons, '', paths);
 
-    for (const path of paths) {
+    for (const path of paths.filter((menuPath) => !skippedPaths.includes(menuPath))) {
       await pmmTest.step(`Verify menu item: ${path}`, async () => {
         await this.selectMenuItem(path);
 

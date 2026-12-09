@@ -33,7 +33,7 @@ jobs:
     env:
       SHA: ${{ 'null' }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      EASY_INSTALL_BRANCH: ${{ inputs.easy_install_branch || 'v3' }}
+      EASY_INSTALL_BRANCH: ${{ inputs.easy_install_branch || 'main' }}
 
     steps:
       - name: Cleanup disk space on a worker according to https://github.com/actions/runner-images/issues/2840#issuecomment-790492173

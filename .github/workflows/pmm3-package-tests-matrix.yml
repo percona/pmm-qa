@@ -45,7 +45,7 @@ on:
       pmm_version:
         description: 'Version the playbook asserts, or a pmm-server tag that names it
           (3.9.1-rc); it must match what install_repo ships. Empty, or a tag naming no
-          version (3-dev-latest), reads it from pmm-submodules v3 (dev-latest) or the
+          version (3-dev-latest), reads it from the pmm-submodules default branch (dev-latest) or the
           newest percona/pmm-client tag (release). release candidate has no source: set it.'
         default: ''
       metrics_mode:
@@ -63,7 +63,7 @@ on:
         default: ''
       admin_password:
         description: 'PMM Server admin password'
-        default: 'pmm3admin!'
+        default: 'PMM3testuser!'
       attempts:
         description: 'Attempts per cell. A failed attempt is retried from scratch,
           on a fresh client and PMM Server; 1 means no retry.'
@@ -104,7 +104,7 @@ on:
         default: ''
       admin_password:
         type: string
-        default: 'pmm3admin!'
+        default: 'PMM3testuser!'
       attempts:
         type: number
         default: 2
@@ -136,7 +136,7 @@ env:
   SERVER_IMAGE: ${{ inputs.pmm_server_image || 'perconalab/pmm-server:3-dev-latest' }}
   INSTALL_REPO: ${{ inputs.install_repo || 'dev-latest' }}
   METRICS_MODE: ${{ inputs.metrics_mode || 'auto' }}
-  ADMIN_PASSWORD: ${{ inputs.admin_password || 'pmm3admin!' }}
+  ADMIN_PASSWORD: ${{ inputs.admin_password || 'PMM3testuser!' }}
   TARBALL_AMD64: ${{ inputs.tarball }}
   TARBALL_ARM64: ${{ inputs.tarball_arm64 }}
   ATTEMPTS: ${{ inputs.attempts || '2' }}
@@ -221,7 +221,7 @@ jobs:
           if [ -z "$VERSION" ]; then
             case "$INSTALL_REPO" in
               dev-latest)
-                VERSION=$(curl -fsS --retry 3 https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/v3/VERSION) ;;
+                VERSION=$(curl -fsS --retry 3 https://raw.githubusercontent.com/Percona-Lab/pmm-submodules/HEAD/VERSION) ;;
               release)
                 VERSION=$(skopeo list-tags --retry-times 3 docker://docker.io/percona/pmm-client \
                   | jq -r '.Tags[]' | grep -E '^3\.[0-9]+\.[0-9]+$' | sort -V | tail -n1) ;;
@@ -239,7 +239,8 @@ jobs:
   test:
     name: ${{ matrix.os }}-${{ matrix.arch }} / ${{ matrix.test }}
     needs: prepare
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    # 22.04 until PSMDB ships 8.0.35: 8.0.32 won't start on the 24.04 images' kernel 7.0 (SERVER-121912)
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
     # Up to three attempts, each held to the Jenkins job's 90 minutes.
     timeout-minutes: 300
     permissions:

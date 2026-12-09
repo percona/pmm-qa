@@ -235,7 +235,9 @@ stub_docker_ps() {
   [[ $(image_tags psmdb | head -2 | paste -sd' ') == "${DB_VERSIONS[PSMDB]%% *}-ol8 ${DB_VERSIONS[PSMDB]%% *}-ol9" ]]
   [[ $(image_tags psmdb) != *latest* ]]
   [[ $(image_tags external) == "$EXTERNAL_TAG" ]]
+  [[ -n ${DB_VERSIONS[PCSM]-} && $(image_tags pcsm | paste -sd' ') == "${DB_VERSIONS[PCSM]}" ]]
   [[ $(image_tags kerberos) == latest ]]
+  [[ -n ${DB_VERSIONS[MARIADB]-} && $(image_tags mariadb | paste -sd' ') == "${DB_VERSIONS[MARIADB]}" ]]
   run image_tags nosuch
   [[ $status -ne 0 && $output == *"No prebaked image for 'nosuch'"* ]]
 }
@@ -262,7 +264,8 @@ stub_docker_ps() {
   [[ $status -eq 0 && $output != *'docker was called'* ]]
   [[ $output == "$(printf '%s\n' "$output" | sort)" ]]
   grep -qx $'PS\t8.4\t5.7 8.0 8.4 9.7' <<<"$output"
-  grep -qx $'PSMDB\t8.0\t6.0 7.0 8.0 8.3' <<<"$output"
+  grep -qx $'PSMDB\t8.3\t6.0 7.0 8.0 8.3' <<<"$output"
+  grep -qx $'SSL_PSMDB\t8.3\t6.0 7.0 8.0 8.3' <<<"$output"
   grep -qx $'HAPROXY\t-\t-' <<<"$output"
   [[ $(wc -l <<<"$output") -eq ${#DB_OPTIONS[@]} && $output != *latest* ]]
 }

@@ -5,12 +5,14 @@ interface BuildUrlParameters {
   schema?: string;
   environment?: string;
   nodeName?: string;
-  serviceName?: string;
+  serviceName?: string | string[];
   replicationSet?: string;
   refresh?: string;
   from?: string;
   to?: string;
-  cluster?: string;
+  interval?: string;
+  cluster?: string | string[];
+  set?: string;
   metric?: string;
   viewPanel?: string;
   search?: string;
@@ -52,6 +54,12 @@ export default class UrlHelper {
         case 'cluster':
           queryParams['var-cluster'] = parameters[key];
           break;
+        case 'set':
+          queryParams['var-set'] = parameters[key];
+          break;
+        case 'interval':
+          queryParams['var-interval'] = parameters[key];
+          break;
         case 'metric':
           queryParams['var-metric'] = parameters[key];
           break;
@@ -66,6 +74,6 @@ export default class UrlHelper {
       }
     }
 
-    return buildUrl(baseUrl, { queryParams });
+    return buildUrl(baseUrl, { disableCSV: true, queryParams });
   };
 }

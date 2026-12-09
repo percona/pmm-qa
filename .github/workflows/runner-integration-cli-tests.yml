@@ -28,11 +28,6 @@ on:
         description: "Playwright --grep tag expression to execute CLI tests"
         required: true
         type: string
-      launchable_confidence:
-        description: "Launchable subset confidence percentage"
-        default: "100%"
-        required: false
-        type: string
       test_name:
         type: string
         required: false
@@ -40,9 +35,6 @@ on:
         description: "SHA (leave empty if running manually, default - 'null')"
         required: false
         type: string
-    secrets:
-      LAUNCHABLE_TOKEN:
-        required: false
 
 jobs:
   cli-tests:
@@ -53,8 +45,6 @@ jobs:
       SHA: ${{ github.event.inputs.sha || inputs.sha || github.event.pull_request.head.sha || github.event.pull_request.head.sha || github.sha || 'null' }}
       PMM_QA_BRANCH: ${{ inputs.pmm_qa_branch || 'main' }}
       PMM_CLIENT_VERSION: ${{ inputs.pmm_client_version || 'latest-tarball' }}
-      LAUNCHABLE_CONFIDENCE: ${{ inputs.launchable_confidence || github.event.inputs.launchable_confidence || '100%' }}
-      LAUNCHABLE_TOKEN: ${{ secrets.LAUNCHABLE_TOKEN }}
 
       ###  used in tests ###
       PMM_SERVER_IMAGE: ${{ inputs.pmm_server_image || 'perconalab/pmm-server:3-dev-latest' }}
@@ -110,6 +100,13 @@ jobs:
           repository: percona/pmm-qa
           path: ./pmm-qa
 
+      - name: Prepare the runner (resilient apt-get update, free host ports 80/443)
+        run: |
+          script=pmm-qa/.github/scripts/prepare-gh-runner.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script"
+
       - name: Install playwright
         working-directory: ./pmm-qa/cli
         run: |
@@ -133,45 +130,23 @@ jobs:
         id: test_name_processed
         with:
           script: |
-            return `${process.env.TEST_NAME.replaceAll(' ', '-')}`
+            return process.env.TEST_NAME.replace(/[\s":<>|*?\\/]/g, '-')
           result-encoding: string
 
-      - name: Prepare launchable
-        working-directory: ./pmm-qa/cli
-        run: |
-          pip3 install --user --upgrade launchable~=1.0
-          launchable verify || true
-          
-          DOCKER_IMAGE_ID=$(docker inspect -f '{{index .RepoDigests 0}}' ${{ env.PMM_SERVER_IMAGE }} | cut -d@ -f2) || true
-          export DOCKER_IMAGE_ID
-          
-          launchable record session --build "${DOCKER_IMAGE_ID}" --test-suite "cli-tests-${{ steps.test_name_processed.outputs.result }}-${{ steps.tags_processed.outputs.result }}" > \
-            launchable-session.txt || true
-          node launchable-prepare.js "${{ env.TAGS_FOR_TESTS }}"
-          launchable subset --session "$(cat launchable-session.txt)" --confidence ${{ env.LAUNCHABLE_CONFIDENCE }} --use-case feature-branch playwright < test_list.txt > launchable-subset.txt || true
-          cat launchable-subset.txt || true
-
-      - name: 'Check if launchable subset is empty'
+      - name: Select test files
+        id: select_tests
         working-directory: pmm-qa/cli
-        id: check_launchable_subset
         run: |
-          SUBSET_FILE="launchable-subset.txt"
-
-          # Skip downstream setup/tests when subset is empty.
-          if [ -s "$SUBSET_FILE" ]; then
-            echo "has_subset=true" >> "$GITHUB_OUTPUT"
-            echo "Launchable subset is not empty. Continue with setup and tests."
+          node select-tests.js "${{ env.TAGS_FOR_TESTS }}"
+          if [ -s test-files.txt ]; then
+            echo "has_tests=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_subset=false" >> "$GITHUB_OUTPUT"
-            echo "Launchable subset is empty. Downstream setup and tests will be skipped."
+            echo "has_tests=false" >> "$GITHUB_OUTPUT"
+            echo "No test file matches ${{ env.TAGS_FOR_TESTS }}. Setup and tests are skipped."
           fi
 
-      - name: Skip notice
-        if: ${{ steps.check_launchable_subset.outputs.has_subset != 'true' }}
-        run: echo "No tests selected by Launchable subset. Skipping setup and test execution."
-
       - name: 'Setup <PMM Sever>: "${{ env.PMM_SERVER_IMAGE }}"'
-        if: ${{ steps.check_launchable_subset.outputs.has_subset == 'true' }}
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' }}
         run: |
           docker create -v /srv --name pmm-server-data ${{ env.PMM_SERVER_IMAGE }}
           docker run -d -p 80:8080 -p 443:8443 -p 9000:9000 \
@@ -186,12 +161,12 @@ jobs:
           timeout 240 bash -c 'while [[ "$(curl -k -s -o /dev/null -w ''%{http_code}'' https://127.0.0.1:443/v1/readyz)" != "200" ]]; do sleep 2; done' || false
 
       - name: 'Setup PMM Client: <${{ env.PMM_CLIENT_VERSION }}>'
-        if: ${{ steps.check_launchable_subset.outputs.has_subset == 'true' }}
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' }}
         working-directory: pmm-qa/qa-integration/pmm_qa
         run: sudo bash -x pmm3-client-setup.sh --pmm_server_ip 127.0.0.1 --client_version ${{ env.PMM_CLIENT_VERSION }} --admin_password admin --use_metrics_mode no
 
       - name: 'Run qa-integration setup: ${{ env.WIZARD_ARGS }}'
-        if: ${{ steps.check_launchable_subset.outputs.has_subset == 'true' }}
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' }}
         working-directory: pmm-qa/qa-integration/pmm_qa
         run: |
           ./pmm-framework/pmm-framework --parallel --client-debug ${{ env.WIZARD_ARGS }}
@@ -206,7 +181,7 @@ jobs:
           script=pmm-qa/.github/scripts/collect-framework-logs.sh
           # Older pmm-qa refs checked out by callers predate the script.
           [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
-          bash "$script" framework-logs ADMIN_PASSWORD LAUNCHABLE_TOKEN
+          bash "$script" framework-logs ADMIN_PASSWORD
 
       - name: Upload pmm-framework setup logs
         if: ${{ (failure() || cancelled()) && steps.framework_logs.outcome == 'success' && steps.framework_logs.outputs.artifact_name != '' }}
@@ -217,20 +192,32 @@ jobs:
           path: framework-logs
 
       - name: 'Run CLI tests: ${{ inputs.cli_tag }}'
-        if: ${{ steps.check_launchable_subset.outputs.has_subset == 'true' }}
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' }}
         working-directory: ./pmm-qa/cli
         run: |
           # shellcheck disable=SC2046
-          # The launchable subset is a whitespace-separated list of test files,
+          # test-files.txt is a newline-separated list of test files,
           # so it has to split into separate arguments.
-          npx playwright test --quiet --grep "${{ inputs.cli_tag }}" $(cat launchable-subset.txt) || true
+          npx playwright test --quiet --grep "${{ inputs.cli_tag }}" $(cat test-files.txt)
 
-      - name: Record launchable test results
-        if: ${{ steps.check_launchable_subset.outputs.has_subset == 'true' }}
+      - name: Keep test results for the Tests page
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' && always() }}
+        id: test_results
         working-directory: pmm-qa/cli
         run: |
-          launchable record tests --session "$(cat launchable-session.txt)" playwright --json output/results.json
-          launchable gate --session "$(cat launchable-session.txt)"
+          script=../nightly/ci/compact_results.js
+          [[ -f $script && -f output/results.json ]] || { echo "no results to keep"; exit 0; }
+          node "$script" output/results.json "cli ${{ inputs.cli_tag }}" > test-results.json
+          echo "name=test-results-$(date +%s%N)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload test results
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' && always() && steps.test_results.outputs.name != '' }}
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: ${{ steps.test_results.outputs.name }}
+          path: pmm-qa/cli/test-results.json
+          retention-days: 30
 
       - name: Download logs
         if: ${{ failure() }}

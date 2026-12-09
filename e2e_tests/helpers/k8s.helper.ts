@@ -5,11 +5,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  KubernetesEventResource,
   KubernetesJobResource,
   KubernetesJobState,
   KubernetesPod,
   KubernetesPodResource,
   KubernetesResourceList,
+  VolumeUsage,
 } from '@interfaces/kubernetes';
 
 // A `kubectl exec` into a pod being deleted can stall for good, and the call is
@@ -18,6 +20,8 @@ const kubectlTimeout = Timeouts.TWO_MINUTES;
 
 interface ExecInPodOptions {
   container?: string;
+  /** Run the command once more when {@link kubectlTimeout} killed it. Only for commands that are safe to repeat. */
+  retryIfKilled?: boolean;
   /** Skip logging - kubectl warns about defaulted containers on every call. */
   silent?: boolean;
 }
@@ -30,7 +34,7 @@ export default class K8sHelper {
   readonly namespace: string;
   private cliHelper = new CliHelper();
 
-  constructor(namespace = 'pmm') {
+  constructor(namespace = process.env.PMM_KUBERNETES_NAMESPACE || 'pmm') {
     this.namespace = namespace;
   }
 
@@ -73,13 +77,61 @@ export default class K8sHelper {
   execInPod = (podName: string, command: string, options: ExecInPodOptions = {}): ExecReturn => {
     const container = options.container ? `--container=${options.container} ` : '';
     const args = `exec ${podName} ${container}-- ${command}`;
+    const run = (): ExecReturn => (options.silent ? this.execSilent(args) : this.exec(args));
+    const started = Date.now();
+    const result = run();
 
-    return options.silent ? this.execSilent(args) : this.exec(args);
+    if (!options.retryIfKilled || result.code === 0 || Date.now() - started < kubectlTimeout) return result;
+
+    console.log(`"kubectl ${args}" was killed after ${kubectlTimeout / 1_000} s, running it once more`);
+
+    return run();
   };
 
   /** {@link exec} without logging - for reads whose output would flood the report. */
   execSilent = (args: string): ExecReturn =>
     this.cliHelper.execSilent(`kubectl --namespace ${this.namespace} ${args}`, kubectlTimeout);
+
+  /** Writes a zero file named `fileName` into `dir` until its volume is `percent` full. */
+  fillVolume = (
+    pod: string,
+    dir: string,
+    percent: number,
+    fileName: string,
+    container?: string,
+  ): VolumeUsage => {
+    const before = this.getVolumeUsage(pod, dir, container);
+    const fillMb = Math.floor((before.sizeMb * percent) / 100 - before.usedMb);
+
+    this.execInPod(pod, `dd if=/dev/zero of=${dir}/${fileName} bs=1M count=${fillMb}`, {
+      container,
+    }).assertSuccess();
+
+    return this.getVolumeUsage(pod, dir, container);
+  };
+
+  /** Name to uid of every ReplicaSet or StatefulSet pod. A Job pod, such as a scheduled backup, comes and goes on its own. */
+  getControllerPodUids = (): Record<string, string> =>
+    Object.fromEntries(
+      (
+        JSON.parse(
+          this.execSilent('get pods --output=json').assertSuccess().stdout,
+        ) as KubernetesResourceList<KubernetesPodResource>
+      ).items
+        .filter((pod) =>
+          ['ReplicaSet', 'StatefulSet'].includes(pod.metadata.ownerReferences?.[0]?.kind ?? ''),
+        )
+        .map((pod) => [pod.metadata.name, pod.metadata.uid]),
+    );
+
+  getEventMessages = (objectName: string): string[] =>
+    (
+      JSON.parse(
+        this.execSilent(
+          `get events --field-selector=involvedObject.name=${objectName} --output=json`,
+        ).assertSuccess().stdout,
+      ) as KubernetesResourceList<KubernetesEventResource>
+    ).items.map((event) => event.message ?? '');
 
   getJobState = (name: string): KubernetesJobState => {
     const job = JSON.parse(
@@ -118,7 +170,10 @@ export default class K8sHelper {
     return podList.items.map((item) => ({
       images: (item.spec?.containers ?? []).map((container) => container.image),
       name: item.metadata.name,
-      ready: item.status?.conditions?.find((condition) => condition.type === 'Ready')?.status === 'True',
+      ready:
+        !item.metadata.deletionTimestamp &&
+        item.status?.conditions?.find((condition) => condition.type === 'Ready')?.status === 'True',
+      restarts: (item.status?.containerStatuses ?? []).reduce((sum, status) => sum + status.restartCount, 0),
     }));
   };
 
@@ -144,6 +199,24 @@ export default class K8sHelper {
         .assertSuccess()
         .stdout.trim(),
     );
+
+  getVolumeUsage = (pod: string, dir: string, container?: string): VolumeUsage => {
+    const result = this.execInPod(pod, `df -Pm ${dir}`, {
+      container,
+      retryIfKilled: true,
+      silent: true,
+    }).assertSuccess();
+    const [, sizeMb, usedMb, availableMb] = (result.getStdOutLines()[1] ?? '')
+      .trim()
+      .split(/\s+/)
+      .map(Number);
+
+    if (![sizeMb, usedMb, availableMb].every(Number.isFinite)) {
+      throw new Error(`Cannot parse "df -Pm ${dir}" in pod ${pod}:\n${result.stdout}`);
+    }
+
+    return { availableMb, percentFull: 100 * (1 - availableMb / sizeMb), sizeMb, usedMb };
+  };
 
   scaleStatefulSet = (name: string, replicas: number): ExecReturn =>
     this.exec(`scale statefulset ${name} --replicas=${replicas}`);

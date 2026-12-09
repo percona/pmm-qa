@@ -4,8 +4,11 @@ import GrafanaHelper from '@helpers/grafana.helper';
 import {
   AlertInstance,
   AlertRule,
+  AlertRuleFilter,
   AlertRulesResponse,
   AlertSeverity,
+  AlertTemplate,
+  ProvisionedAlertRule,
   RulerRulesResponse,
   TemplatedAlertRule,
 } from '@interfaces/alerting';
@@ -26,11 +29,7 @@ export interface CreateRuleBody {
   params?: { name: string; type: string; float: number }[];
   group?: string;
   folder_uid?: string;
-  filters?: {
-    label: string;
-    regexp: string;
-    type: 'FILTER_TYPE_MATCH' | 'FILTER_TYPE_MISMATCH';
-  }[];
+  filters?: AlertRuleFilter[];
 }
 
 export default class AlertingApi {
@@ -50,9 +49,11 @@ export default class AlertingApi {
 
   createRuleFromTemplate = async (rule: TemplatedAlertRule): Promise<string> => {
     const response = await this.createRule(GrafanaHelper.getAuthHeader(), {
-      filters: rule.serviceName
-        ? [{ label: 'service_name', regexp: rule.serviceName, type: 'FILTER_TYPE_MATCH' }]
-        : undefined,
+      filters:
+        rule.filters ??
+        (rule.serviceName
+          ? [{ label: 'service_name', regexp: rule.serviceName, type: 'FILTER_TYPE_MATCH' }]
+          : undefined),
       folder_uid: rule.folderUid,
       for: rule.pendingPeriod,
       group: rule.group,
@@ -102,6 +103,12 @@ export default class AlertingApi {
     return (await response.json()) as Pick<AlertInstance, 'labels'>[];
   };
 
+  getFiringServices = async (ruleName: string): Promise<string[]> =>
+    ((await this.getRule(ruleName))?.alerts ?? [])
+      .filter(({ state }) => state === 'Alerting')
+      .map(({ labels }) => labels.service_name)
+      .sort();
+
   getFolderByName = async (folderName: string, headers?: Headers): Promise<GrafanaFolder> => {
     const folders = await this.listFolders(headers);
     const folder = folders.find((folder) => folder.title === folderName);
@@ -113,8 +120,29 @@ export default class AlertingApi {
     return folder;
   };
 
+  getProvisionedRule = async (uid: string): Promise<ProvisionedAlertRule> => {
+    const response = await this.request.get(`${apiEndpoints.grafana.provisioningAlertRules}/${uid}`, {
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status(), await response.text()).toEqual(200);
+
+    return (await response.json()) as ProvisionedAlertRule;
+  };
+
   getRule = async (name: string): Promise<AlertRule | undefined> =>
     (await this.getRuleGroups()).flatMap((group) => group.rules).find((rule) => rule.name === name);
+
+  /** A resolved instance stays listed as "Normal" (or "Normal (MissingSeries)"); `activeOnly` drops those. */
+  getRuleAlerts = async (
+    ruleName: string,
+    label: string,
+    value: string,
+    { activeOnly = false } = {},
+  ): Promise<AlertInstance[]> =>
+    ((await this.getRule(ruleName))?.alerts ?? []).filter(
+      (alert) => alert.labels[label] === value && !(activeOnly && alert.state.startsWith('Normal')),
+    );
 
   getRuleGroups = async (): Promise<AlertRulesResponse['data']['groups']> => {
     const response = await this.request.get(apiEndpoints.grafana.prometheusRules, {
@@ -134,6 +162,33 @@ export default class AlertingApi {
     expect(response.status()).toEqual(200);
 
     return Object.values((await response.json()) as RulerRulesResponse).flat();
+  };
+
+  getRuleUid = async (title: string): Promise<string> => {
+    const uid = (await this.getRulerGroups())
+      .flatMap(({ rules }) => rules)
+      .find(({ grafana_alert }) => grafana_alert.title === title)?.grafana_alert.uid;
+
+    if (!uid) throw new Error(`Rule ${title} is not listed`);
+
+    return uid;
+  };
+
+  getTemplate = async (name: string): Promise<AlertTemplate> => {
+    const template = (await this.getTemplates()).find((t) => t.name === name);
+
+    if (!template) throw new Error(`Template ${name} is not listed`);
+
+    return template;
+  };
+
+  // Unpaged, in the server's name order that the Alert templates table pages through.
+  getTemplates = async (): Promise<AlertTemplate[]> => {
+    const response = await this.listTemplates(GrafanaHelper.getAuthHeader());
+
+    expect(response.status(), await response.text()).toEqual(200);
+
+    return ((await response.json()) as { templates: AlertTemplate[] }).templates;
   };
 
   listFolders = async (headers?: Headers): Promise<GrafanaFolder[]> => {
