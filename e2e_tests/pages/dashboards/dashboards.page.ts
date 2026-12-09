@@ -475,10 +475,6 @@ export default class Dashboards extends BasePage {
     });
   };
 
-  // Grafana pins a graph tooltip only on a click right at a series point (closestSeriesIdx in
-  // TooltipPlugin2): hover up the plot until uPlot draws the point, then click on the point.
-  // A series that started minutes ago has points only near the right edge, where a point at zero can
-  // sit under an annotation marker that takes the click, so each column is tried until the tooltip pins.
   // A collapsed Service Summary row starts its summary only when expanded; the status is that request's.
   openServiceSummary = async (url: string, serviceId: string) => {
     await this.page.goto(url);
@@ -496,7 +492,7 @@ export default class Dashboards extends BasePage {
     return (await summary).status();
   };
 
-  // System Summary keeps the node it first loaded until a refresh, so the status is that of the refresh's request for this node.
+  // System Summary keeps the node it first loaded (often pmm-server) until a refresh; the status is the refresh's.
   openSystemSummary = async (url: string, nodeId: string) => {
     await this.page.goto(url);
     await this.waitForDashboardToLoad();
@@ -514,6 +510,10 @@ export default class Dashboards extends BasePage {
     return (await summary).status();
   };
 
+  // Grafana pins a graph tooltip only on a click right at a series point (closestSeriesIdx in
+  // TooltipPlugin2): hover up the plot until uPlot draws the point, then click on the point.
+  // A series that started minutes ago has points only near the right edge, where a point at zero can
+  // sit under an annotation marker that takes the click, so each column is tried until the tooltip pins.
   pinGraphTooltip = async (panelName: string) => {
     await pmmTest.step(`Pin the ${panelName} graph tooltip`, async () => {
       const plot = this.builders.panelPlotByName(panelName);
