@@ -1,4 +1,4 @@
-name: PMM perf server - reap expired
+name: PMM perf - reap expired
 
 on:
   schedule:
@@ -22,7 +22,7 @@ jobs:
       - name: Install linode-cli
         run: pipx install linode-cli
 
-      - name: Delete perf servers past their expires- tag
+      - name: Delete perf VMs past their expires- tag
         run: |
           set -euo pipefail
           DRY='${{ inputs.dry_run }}'
@@ -50,11 +50,21 @@ jobs:
             | select($exp < $now)
             | [$l.id, $l.label, $exp] | @tsv')"
 
-          [ -z "$rows" ] && { echo "nothing expired"; exit 0; }
+          if [ -z "$rows" ]; then
+            echo "nothing expired"
+          else
+            while IFS=$'\t' read -r id label exp; do
+              echo "expired $(date -u -d "@$exp" +%FT%TZ): $label ($id)"
+              [ "$DRY" = true ] || linode-cli linodes delete "$id" </dev/null
+            done <<<"$rows"
+          fi
 
-          while IFS=$'\t' read -r id label exp; do
-            echo "expired $(date -u -d "@$exp" +%FT%TZ): $label ($id)"
-            [ "$DRY" = true ] || linode-cli linodes delete "$id"
-          done <<<"$rows"
+          # Deleting a server leaves its pmm-perf-<run> firewall behind with no devices.
+          linode-cli firewalls list --json --page-size 500 \
+            | jq -r '.[] | select((.label | startswith("pmm-perf-")) and ((.entities // []) | length) == 0) | [.id, .label] | @tsv' \
+            | while IFS=$'\t' read -r id label; do
+                echo "unused firewall: $label ($id)"
+                [ "$DRY" = true ] || linode-cli firewalls delete "$id" </dev/null
+              done
 
           if [ "$DRY" = true ]; then echo "(dry run -- nothing deleted)"; fi
