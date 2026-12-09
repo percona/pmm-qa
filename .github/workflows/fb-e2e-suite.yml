@@ -391,18 +391,7 @@ jobs:
       sha: ${{ inputs.sha || github.event.pull_request.head.sha ||  'null' }}
       arch: ${{ inputs.arch }}
       setup_services: '--database ps=8.4'
-      pmm_test_flag: '@advisor-telemetry'
-
-  server_telemetry:
-    name: Server telemetry tests
-    uses: ./.github/workflows/runner-e2e-tests-playwright.yml
-    with:
-      pmm_server_version: ${{ inputs.pmm_server_image || 'perconalab/pmm-server:3-dev-latest' }}
-      pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
-      pmm_qa_branch: ${{ github.event_name == 'pull_request' && github.head_ref || (inputs.pmm_qa_branch || 'main') }}
-      arch: ${{ inputs.arch }}
-      setup_services: '-h'
-      pmm_test_flag: '@server-telemetry'
+      pmm_test_flag: '@advisor-telemetry|@server-telemetry'
 
   advisor_databases:
     name: Advisor checks on other databases
