@@ -81,7 +81,10 @@ pmmTest(
 pmmTest.describe(() => {
   pmmTest.afterEach(async ({ mongoDbHelper }) => {
     for (const member of ['rs101', 'rs103']) {
-      mongoDbHelper.evalAsRoot(member, 'db.hello().isWritablePrimary || assert.commandWorked(rs.freeze(0))');
+      expect(
+        mongoDbHelper.evalAsRoot(member, 'db.hello().isWritablePrimary ? 1 : rs.freeze(0).ok'),
+        `${member} should be unfrozen`,
+      ).toBe('1');
     }
 
     await expect
@@ -90,36 +93,29 @@ pmmTest.describe(() => {
         timeout: Timeouts.TWO_MINUTES,
       })
       .toBe(true);
-    mongoDbHelper.evalAsRoot('rs101', 'assert.commandWorked(db.getSiblingDB("app").dropDatabase())');
-
-    for (const member of members) {
-      mongoDbHelper.evalAsRoot(member, 'assert.commandWorked(db.setProfilingLevel(2, { slowms: 1 }))');
-    }
+    expect(
+      mongoDbHelper.evalAsRoot('rs101', 'db.getSiblingDB("app").dropDatabase().ok'),
+      'Database app should be dropped',
+    ).toBe('1');
   });
 
   pmmTest(
-    'PMM-T2976 - Verify QAN shows slow MongoDB queries from a member that became primary after a failover @pmm-psmdb-replica-integration',
+    'PMM-T2976 - Verify QAN shows slow MongoDB queries from a member that became primary after a failover @pmm-psmdb-slowop-integration',
     async ({ api, mongoDbHelper, page, qanStoredMetrics, urlHelper }) => {
       const from = String(Date.now());
       const { service_name } = await api.inventoryApi.getServiceDetailsByRegexAndParameters('^rs102_', {
         cluster: 'replicaset',
       });
 
-      await pmmTest.step(
-        'Profile only operations slower than 100 ms in database app on every member',
-        async () => {
-          for (const member of members) {
-            expect(
-              mongoDbHelper.evalAsRoot(
-                member,
-                'db.getSiblingDB("app").setProfilingLevel(1, { slowms: 100 });' +
-                  ' const status = db.getSiblingDB("app").getProfilingStatus(); status.was + "/" + status.slowms',
-              ),
-              `${member} should profile only app operations slower than 100 ms`,
-            ).toBe('1/100');
-          }
-        },
-      );
+      for (const member of members) {
+        expect(
+          mongoDbHelper.evalAsRoot(
+            member,
+            'const status = db.getProfilingStatus(); status.was + "/" + status.slowms',
+          ),
+          `${member} should profile only operations slower than 100 ms: profiling every operation hides PMM-15902`,
+        ).toBe('1/100');
+      }
 
       await pmmTest.step(
         'Create database app on rs101 and verify rs102 has no profile collection for it',
@@ -144,8 +140,10 @@ pmmTest.describe(() => {
       );
 
       await pmmTest.step('Freeze rs103, step rs101 down and verify rs102 becomes the primary', async () => {
-        mongoDbHelper.evalAsRoot('rs103', 'assert.commandWorked(rs.freeze(600))');
-        mongoDbHelper.evalAsRoot('rs101', 'assert.commandWorked(rs.stepDown(600))');
+        expect(mongoDbHelper.evalAsRoot('rs103', 'rs.freeze(600).ok'), 'rs103 should accept the freeze').toBe(
+          '1',
+        );
+        expect(mongoDbHelper.evalAsRoot('rs101', 'rs.stepDown(600).ok'), 'rs101 should step down').toBe('1');
         await expect
           .poll(() => mongoDbHelper.isWritablePrimary('rs102'), {
             message: 'rs102 should become the primary',
@@ -182,7 +180,7 @@ pmmTest.describe(() => {
         );
         await expect(qanStoredMetrics.elements.checkedFilterLabels).toHaveText([service_name]);
         await expect(qanStoredMetrics.elements.workloadRows).toHaveCount(1);
-        await expect(qanStoredMetrics.builders.detailMetricValue('Query Count', 3)).toHaveText('1');
+        await expect(qanStoredMetrics.builders.detailMetricValue('Query Count', 3)).toHaveText('1.00');
       });
     },
   );
