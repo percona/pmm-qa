@@ -51,16 +51,6 @@ export default class GrafanaDatabaseHelper {
     this.cliHelper.execSilent(`docker logs --timestamps ${grafanaDatabaseServer} 2>&1`).assertSuccess()
       .stdout;
 
-  /** Grafana exits since supervisord last started; fails when the log has no start, so 0 cannot come from an empty file. */
-  countGrafanaExits = (): number => {
-    expect(
-      this.countInContainer(supervisordLog, supervisordStarted),
-      `${grafanaDatabaseServer} must have logged a supervisord start`,
-    ).toBeGreaterThan(0);
-
-    return this.countInContainer(supervisordLog, grafanaExited, supervisordStarted);
-  };
-
   countInContainer = (file: string, pattern: string, startPattern?: string): number =>
     Number(
       this.cliHelper
@@ -254,6 +244,18 @@ export default class GrafanaDatabaseHelper {
     await expect(this.usersPage.builders.userRow(canary.viewer)).toBeVisible({
       timeout: Timeouts.ONE_MINUTE,
     });
+  };
+
+  /** Fails when supervisord logged no start, so 0 exits cannot come from an empty file, or Grafana exited since it. */
+  verifyGrafanaDidNotExit = () => {
+    expect(
+      this.countInContainer(supervisordLog, supervisordStarted),
+      `${grafanaDatabaseServer} must have logged a supervisord start`,
+    ).toBeGreaterThan(0);
+    expect(
+      this.countInContainer(supervisordLog, grafanaExited, supervisordStarted),
+      'Grafana exits since supervisord started',
+    ).toEqual(0);
   };
 
   /** readyz can answer before Grafana listens, so a login right after it gets a 502 and no session. */

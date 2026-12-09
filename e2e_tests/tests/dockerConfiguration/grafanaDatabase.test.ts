@@ -45,10 +45,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
         );
 
         await pmmTest.step(`Run ${run}: verify Grafana started once, on an existing database`, async () => {
-          expect(
-            grafanaDatabaseHelper.countGrafanaExits(),
-            'Grafana exits since supervisord started',
-          ).toEqual(0);
+          grafanaDatabaseHelper.verifyGrafanaDidNotExit();
           expect(
             grafanaDatabaseHelper.grafanaLogSinceStart('3D000|database "grafana" does not exist'),
             'Missing-database errors in grafana.log',
@@ -92,9 +89,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
           grafanaDatabaseHelper.newVolume('t2916-a'),
           grafanaDatabaseHelper.passwordFileArgs('gdb-a'),
         );
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
       });
 
       await pmmTest.step(
@@ -138,9 +133,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
           grafanaDatabaseHelper.newVolume('t2916-b'),
           grafanaDatabaseHelper.passwordFileArgs('gdb-b'),
         );
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
       });
 
       await pmmTest.step(
@@ -184,9 +177,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
           grafanaDatabaseHelper.countInContainer(supervisordLog, supervisordStarted),
           'supervisord must have started twice on the volume',
         ).toEqual(2);
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
       });
 
       await pmmTest.step(
@@ -213,9 +204,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
           volume,
           grafanaDatabaseHelper.passwordFileArgs('gdb-a'),
         );
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
         await grafanaDatabaseHelper.verifyCanaryData(url);
       });
 
@@ -226,9 +215,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
           volume,
           grafanaDatabaseHelper.passwordFileArgs('gdb-c'),
         );
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
       });
 
       await pmmTest.step('Verify the grafana role takes password C and refuses password A', async () => {
@@ -289,9 +276,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
       });
 
       await pmmTest.step('Verify Grafana neither exited nor failed to log in since the upgrade', async () => {
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
         expect(grafanaDatabaseHelper.grafanaLogSinceStart('password authentication failed')).toEqual([]);
       });
 
@@ -323,9 +308,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
       await pmmTest.step('Upgrade the default volume and verify Grafana and its data', async () => {
         grafanaDatabaseHelper.stopServer();
         await grafanaDatabaseHelper.startServer(imageUnderTest, defaultVolume);
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
         await grafanaDatabaseHelper.verifyCanaryData(defaultUrl);
       });
     },
@@ -354,9 +337,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
           customVolume,
           `-e GF_DATABASE_PASSWORD=${passwordE}`,
         );
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
       });
 
       await pmmTest.step('Verify the dashboard opens and qa-viewer is listed', async () => {
@@ -374,9 +355,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
       await pmmTest.step('Upgrade the default volume and verify Grafana and its data', async () => {
         grafanaDatabaseHelper.stopServer();
         await grafanaDatabaseHelper.startServer(imageUnderTest, defaultVolume);
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
         await grafanaDatabaseHelper.verifyCanaryData(defaultUrl);
       });
     },
@@ -396,9 +375,7 @@ pmmTest.describe('PMM Server creates and keeps Grafana database', () => {
           grafanaDatabaseHelper.newVolume('t2920'),
           `-e GF_DATABASE_URL=${databaseUrl}`,
         );
-        expect(grafanaDatabaseHelper.countGrafanaExits(), 'Grafana exits since supervisord started').toEqual(
-          0,
-        );
+        grafanaDatabaseHelper.verifyGrafanaDidNotExit();
       });
 
       await pmmTest.step('Verify the Grafana role and database step did not run', async () => {

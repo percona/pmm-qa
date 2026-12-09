@@ -144,7 +144,7 @@ pmmTest.describe('External ClickHouse', () => {
         await page.goto(
           urlHelper.buildUrlWithParameters(qanStoredMetrics.url, { from: 'now-5m', to: 'now' }),
         );
-        await qanStoredMetrics.waitForLoad();
+        await qanStoredMetrics.waitUntilQanStoredMetricsLoaded(Timeouts.FIVE_MINUTES);
         await expect(qanStoredMetrics.elements.queryRows.visible()).not.toHaveCount(0);
       });
     },

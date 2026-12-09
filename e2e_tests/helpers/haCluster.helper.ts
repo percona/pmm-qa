@@ -21,6 +21,7 @@ const pmmManagedLog = '/srv/logs/pmm-managed.log';
 const pmmServerPort = 8_443;
 
 export const pmmServerPodSelector = 'app.kubernetes.io/component=pmm-server';
+export const pmmClientPodSelector = 'app.kubernetes.io/component=pmm-client';
 /** The `pmm-ha` chart default. */
 export const defaultReplicas = 3;
 /** The `pmm-ha` chart default for `clickhouse.keeper.replicasCount`. */
@@ -45,15 +46,12 @@ const parseVersion = (body: string): unknown => {
 export default class HaClusterHelper {
   constructor(private k8sHelper: K8sHelper = new K8sHelper()) {}
 
-  /** Grafana exits since supervisord last started on the pod; fails when the log has no start. */
-  countGrafanaExits = (podName: string): number => {
-    expect(
-      this.countLogLines(podName, supervisordLog, supervisordStarted),
-      `${podName} must have logged a supervisord start`,
-    ).toBeGreaterThan(0);
-
-    return this.countLogLines(podName, supervisordLog, grafanaExited, supervisordStarted);
-  };
+  /** The chart registers each PMM Client pod as the Node `<namespace>-<pod name>`. */
+  clientNodeNames = (): string[] =>
+    this.k8sHelper
+      .getPodNames(pmmClientPodSelector)
+      .map((podName) => `${this.k8sHelper.namespace}-${podName}`)
+      .sort();
 
   /** Lines of `file` in the pod matching `pattern`, after the last line matching `startPattern` when one is given. */
   countLogLines = (podName: string, file: string, pattern: string, startPattern?: string): number =>
@@ -289,6 +287,18 @@ export default class HaClusterHelper {
     }
 
     return names[0];
+  };
+
+  /** Fails when the pod logged no supervisord start, or Grafana exited since the last one. */
+  verifyGrafanaDidNotExit = (podName: string) => {
+    expect(
+      this.countLogLines(podName, supervisordLog, supervisordStarted),
+      `${podName} must have logged a supervisord start`,
+    ).toBeGreaterThan(0);
+    expect(
+      this.countLogLines(podName, supervisordLog, grafanaExited, supervisordStarted),
+      `Grafana exits on ${podName}`,
+    ).toEqual(0);
   };
 
   verifyHaEnabled = async (haApi: HaApi): Promise<void> =>

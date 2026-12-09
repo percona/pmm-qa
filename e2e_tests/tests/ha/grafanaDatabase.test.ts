@@ -45,7 +45,7 @@ pmmTest(
       "Verify no replica logged a Grafana exit or failed to locate Grafana's database",
       async () => {
         for (const podName of podNames) {
-          expect(haClusterHelper.countGrafanaExits(podName), `Grafana exits on ${podName}`).toEqual(0);
+          haClusterHelper.verifyGrafanaDidNotExit(podName);
           expect(
             haClusterHelper.countLogLines(
               podName,
@@ -95,7 +95,7 @@ pmmTest(
         haClusterHelper.countLogLines(leader, supervisordLog, supervisordStarted),
         `${leader} must have started again`,
       ).toEqual(startsBefore + 1);
-      expect(haClusterHelper.countGrafanaExits(leader), `Grafana exits on ${leader}`).toEqual(0);
+      haClusterHelper.verifyGrafanaDidNotExit(leader);
     });
 
     await pmmTest.step(`Open dashboard "${dashboardTitle}"`, async () => {
