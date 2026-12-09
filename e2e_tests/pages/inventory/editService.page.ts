@@ -523,8 +523,18 @@ export default class EditServicePage extends BasePage {
     shownCertificates: TlsCertificateField[],
     getExporter: () => Promise<ServiceAgent>,
   ) => {
-    await this.editTls(settings, certificates);
-    await this.verifySaved(await this.saveChanges(serviceId));
+    // pmm-managed saves an Agent status change over the whole Agent row, so a status the exporter reported while it
+    // restarted can write the old TLS settings back just after the save (PMM-15835); save again until they stay.
+    await expect(async () => {
+      await this.open(serviceId);
+      await this.editTls(settings, certificates);
+      await this.verifySaved(await this.saveChanges(serviceId));
+      await new Promise((resolve) => setTimeout(resolve, Timeouts.TWO_SECONDS));
+
+      const { tls, tlsSkipVerify } = exporterTlsState(await getExporter());
+
+      expect({ tls, tlsSkipVerify }, 'PMM Server keeps the saved TLS settings').toEqual(settings);
+    }).toPass({ timeout: Timeouts.TWO_MINUTES });
     await expect
       .poll(async () => exporterTlsState(await getExporter()), {
         message: `the exporter runs with ${JSON.stringify(settings)}`,
