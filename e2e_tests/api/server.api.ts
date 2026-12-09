@@ -21,7 +21,6 @@ interface ServerVersionResponse {
 export default class ServerApi {
   constructor(private request: APIRequestContext) {}
 
-  // pmm-managed counts a call with a Referer as internal API usage, one without as external.
   getDistributionMethod = async (referer?: string): Promise<string> => {
     const response = await this.request.get(apiEndpoints.server.serverVersion, {
       headers: { ...GrafanaHelper.getAuthHeader(), ...(referer ? { Referer: referer } : {}) },
