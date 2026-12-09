@@ -8,15 +8,18 @@ export const readZipArchive = (filepath: string): string[] => {
   return zip.getEntries().map(({ entryName }) => entryName);
 };
 
-export const getFileLineCount = (source: string | Buffer, fileName: string): number => {
-  const zip = new AdmZip(source);
-  const entry = zip.getEntry(fileName);
+export const readZipFile = (source: string | Buffer, fileName: string): string => {
+  const entry = new AdmZip(source).getEntry(fileName);
 
   if (!entry) {
     throw new Error(`File ${fileName} not found in the ZIP`);
   }
 
-  const lines = entry.getData().toString('utf8').split('\n');
+  return entry.getData().toString('utf8');
+};
+
+export const getFileLineCount = (source: string | Buffer, fileName: string): number => {
+  const lines = readZipFile(source, fileName).split('\n');
 
   if (lines.at(-1) === '') lines.pop();
 

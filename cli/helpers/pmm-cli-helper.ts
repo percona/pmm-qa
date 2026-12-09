@@ -48,6 +48,17 @@ export async function scrapeExporterFromPmmServer(containerName: string, agentId
 }
 
 /**
+ * Scrape an exporter's /metrics inside its own container, found by agent ID rather than by service name
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   agentId         exporter agent ID
+ * @param   agentPassword   password of the exporter's /metrics endpoint
+ */
+export async function scrapeExporter(containerName: string, agentId: string, agentPassword: string): Promise<ExecReturn> {
+  return execSilent(`docker exec ${containerName} curl -sSf -m 5 -u pmm:${agentPassword} http://127.0.0.1:${await getAgentPort(containerName, agentId)}/metrics`);
+}
+
+/**
  * Run every step even when an earlier one fails, then rethrow the first failure, so one failed cleanup does not skip the rest
  *
  * @param   steps   cleanup steps
