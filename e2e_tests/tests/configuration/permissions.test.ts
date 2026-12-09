@@ -187,143 +187,105 @@ pmmTest.describe(() => {
     },
   );
 
-  pmmTest(
-    'PMM-T2983 - Verify a Viewer sees Access denied in the System Summary and Service Summary panels @lbac',
-    async ({ api, dashboard, grafanaHelper, urlHelper }) => {
-      const mysqlService = await api.inventoryApi.getServiceDetailsByRegex(frameworkServices.ps.serviceRegex);
+  const onlyAccessDenied = new RegExp(`^${accessDenied}$`);
+  const summaryAccess = {
+    editor: { key: 'PMM-T2984', status: 200, verify: 'an Editor sees the Percona Toolkit reports' },
+    viewer: { key: 'PMM-T2983', status: 403, verify: 'a Viewer sees Access denied' },
+  } as const;
 
-      await grafanaHelper.authorize(users.viewer, password);
+  for (const role of ['viewer', 'editor'] as const) {
+    const { key, status, verify } = summaryAccess[role];
+    const title = `${key} - Verify ${verify} in the System Summary and Service Summary panels @lbac | ${role}`;
 
-      await pmmTest.step('Node Summary shows only Access denied for the MySQL node', async () => {
+    pmmTest(`${title} Node Summary`, async ({ api, dashboard, grafanaHelper, urlHelper }) => {
+      const { systemSummaryReport, url } = dashboard.os.nodeSummary;
+      const { node_id, node_name } = await api.inventoryApi.getServiceDetailsByRegex(
+        frameworkServices.ps.serviceRegex,
+      );
+      const expected = {
+        editor: [systemSummaryReport.hostname(node_name), systemSummaryReport.heading],
+        viewer: [onlyAccessDenied],
+      }[role];
+
+      await grafanaHelper.authorize(users[role], password);
+      expect(
+        await dashboard.openSystemSummary(
+          urlHelper.buildUrlWithParameters(url, { from: 'now-5m', nodeName: node_name, to: 'now' }),
+          node_id,
+        ),
+      ).toEqual(status);
+
+      for (const text of expected) {
+        await expect(dashboard.elements.summaryFingerprint).toContainText(text, {
+          timeout: Timeouts.ONE_MINUTE,
+        });
+      }
+
+      await expect(dashboard.messages.errorAlert).toBeHidden();
+    });
+
+    for (const panel of ['MySQL', 'MongoDB', 'PostgreSQL'] as const) {
+      pmmTest(`${title} ${panel}`, async ({ api, dashboard, grafanaHelper, urlHelper }) => {
+        const { mongo, mysql, postgresql } = dashboard;
+        const { heading, service, url } = {
+          MongoDB: {
+            heading: mongo.instanceSummary.serviceSummaryReport.instancesHeading,
+            service: frameworkServices.psmdb,
+            url: mongo.instanceSummary.url,
+          },
+          MySQL: {
+            heading: mysql.mysqlInstanceSummary.serviceSummaryReport.heading,
+            service: frameworkServices.ps,
+            url: mysql.mysqlInstanceSummary.url,
+          },
+          PostgreSQL: {
+            heading: postgresql.postgresqlInstanceSummary.serviceSummaryReport.portAndDataDirectoryHeading,
+            service: frameworkServices.pdpgsql,
+            url: postgresql.postgresqlInstanceSummary.url,
+          },
+        }[panel];
+        const { service_id, service_name } = await api.inventoryApi.getServiceDetailsByRegex(
+          service.serviceRegex,
+        );
+
+        await grafanaHelper.authorize(users[role], password);
         expect(
-          await dashboard.openSystemSummary(
-            urlHelper.buildUrlWithParameters(dashboard.os.nodeSummary.url, {
-              from: 'now-5m',
-              nodeName: mysqlService.node_name,
-              to: 'now',
-            }),
-            mysqlService.node_id,
+          await dashboard.openServiceSummary(
+            urlHelper.buildUrlWithParameters(url, { from: 'now-5m', serviceName: service_name, to: 'now' }),
+            service_id,
           ),
-        ).toEqual(403);
-        await expect(dashboard.elements.summaryFingerprint).toHaveText(accessDenied);
+        ).toEqual(status);
+        await expect(dashboard.elements.summaryFingerprint).toContainText(
+          { editor: heading, viewer: onlyAccessDenied }[role],
+          { timeout: Timeouts.ONE_MINUTE },
+        );
         await expect(dashboard.messages.errorAlert).toBeHidden();
       });
-
-      for (const [summary, service] of [
-        [dashboard.mysql.mysqlInstanceSummary, mysqlService],
-        [
-          dashboard.mongo.instanceSummary,
-          await api.inventoryApi.getServiceDetailsByRegex(frameworkServices.psmdb.serviceRegex),
-        ],
-        [
-          dashboard.postgresql.postgresqlInstanceSummary,
-          await api.inventoryApi.getServiceDetailsByRegex(frameworkServices.pdpgsql.serviceRegex),
-        ],
-      ] as const) {
-        await pmmTest.step(
-          `Service Summary shows only Access denied for ${service.service_name}`,
-          async () => {
-            expect(
-              await dashboard.openServiceSummary(
-                urlHelper.buildUrlWithParameters(summary.url, {
-                  from: 'now-5m',
-                  serviceName: service.service_name,
-                  to: 'now',
-                }),
-                service.service_id,
-              ),
-            ).toEqual(403);
-            await expect(dashboard.elements.summaryFingerprint).toHaveText(accessDenied);
-            await expect(dashboard.messages.errorAlert).toBeHidden();
-          },
-        );
-      }
-    },
-  );
+    }
+  }
 
   pmmTest(
-    'PMM-T2984 - Verify an Editor sees the Percona Toolkit reports in the System Summary and Service Summary panels @lbac',
-    async ({ api, dashboard, grafanaHelper, urlHelper }) => {
-      const { nodeSummary } = dashboard.os;
-      const mysqlService = await api.inventoryApi.getServiceDetailsByRegex(frameworkServices.ps.serviceRegex);
+    'PMM-T2984 - Verify an Editor service account token starts the system summary and reads it @lbac',
+    async ({ api, dashboard }) => {
+      const { node_id } = await api.inventoryApi.getServiceDetailsByRegex(frameworkServices.ps.serviceRegex);
       const token = await api.grafanaApi.createServiceAccountToken(
         `pmm_t2984_editor_${Date.now()}`,
         'Editor',
       );
 
       serviceAccountIds.push(token.id);
-      await grafanaHelper.authorize(users.editor, password);
 
-      await pmmTest.step('Node Summary shows the system summary of the MySQL node', async () => {
-        expect(
-          await dashboard.openSystemSummary(
-            urlHelper.buildUrlWithParameters(nodeSummary.url, {
-              from: 'now-5m',
-              nodeName: mysqlService.node_name,
-              to: 'now',
-            }),
-            mysqlService.node_id,
-          ),
-        ).toEqual(200);
-        await expect(dashboard.elements.summaryFingerprint).toContainText(
-          nodeSummary.systemSummaryReport.hostname(mysqlService.node_name),
-          { timeout: Timeouts.ONE_MINUTE },
-        );
-        await expect(dashboard.elements.summaryFingerprint).toContainText(
-          nodeSummary.systemSummaryReport.heading,
-        );
-      });
+      const headers = { Authorization: `Bearer ${token.key}` };
+      const { body, status, text } = await api.actionsApi.startNodeSummary(headers, node_id);
 
-      for (const [summary, service, heading] of [
-        [
-          dashboard.mysql.mysqlInstanceSummary,
-          mysqlService,
-          dashboard.mysql.mysqlInstanceSummary.serviceSummaryReport.heading,
-        ],
-        [
-          dashboard.mongo.instanceSummary,
-          await api.inventoryApi.getServiceDetailsByRegex(frameworkServices.psmdb.serviceRegex),
-          dashboard.mongo.instanceSummary.serviceSummaryReport.instancesHeading,
-        ],
-        [
-          dashboard.postgresql.postgresqlInstanceSummary,
-          await api.inventoryApi.getServiceDetailsByRegex(frameworkServices.pdpgsql.serviceRegex),
-          dashboard.postgresql.postgresqlInstanceSummary.serviceSummaryReport.portAndDataDirectoryHeading,
-        ],
-      ] as const) {
-        await pmmTest.step(`Service Summary shows the report of ${service.service_name}`, async () => {
-          expect(
-            await dashboard.openServiceSummary(
-              urlHelper.buildUrlWithParameters(summary.url, {
-                from: 'now-5m',
-                serviceName: service.service_name,
-                to: 'now',
-              }),
-              service.service_id,
-            ),
-          ).toEqual(200);
-          await expect(dashboard.elements.summaryFingerprint).toContainText(heading, {
-            timeout: Timeouts.ONE_MINUTE,
-          });
-        });
-      }
+      expect(status, text).toEqual(200);
+      expect(body.action_id, text).toMatch(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/);
 
-      await pmmTest.step(
-        'The Editor service account token starts the system summary and reads it',
-        async () => {
-          const headers = { Authorization: `Bearer ${token.key}` };
-          const { body, status, text } = await api.actionsApi.startNodeSummary(headers, mysqlService.node_id);
+      const { error, output } = await api.actionsApi.waitForResult(headers, body.action_id ?? '');
 
-          expect(status, text).toEqual(200);
-          expect(body.action_id, text).toMatch(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/);
-
-          const { error, output } = await api.actionsApi.waitForResult(headers, body.action_id ?? '');
-
-          expect(error ?? '', 'The system summary must finish without an error').toEqual('');
-          expect(output ?? '', 'The system summary must hold the report').toContain(
-            nodeSummary.systemSummaryReport.heading,
-          );
-        },
+      expect(error ?? '', 'The system summary must finish without an error').toEqual('');
+      expect(output ?? '', 'The system summary must hold the report').toContain(
+        dashboard.os.nodeSummary.systemSummaryReport.heading,
       );
     },
   );

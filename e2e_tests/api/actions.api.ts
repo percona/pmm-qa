@@ -50,15 +50,8 @@ export default class ActionsApi {
     data: unknown,
   ): Promise<ActionResponse<StartActionBody>> => {
     const response = await this.request.post(path, { data, headers });
-    const text = await response.text();
-    let body = {} as StartActionBody;
+    const body = (await response.json().catch(() => ({}))) as StartActionBody;
 
-    try {
-      body = JSON.parse(text) as StartActionBody;
-    } catch {
-      // A body that is not JSON stays empty, so the caller's assertion still shows its status and text.
-    }
-
-    return { body, status: response.status(), text };
+    return { body, status: response.status(), text: await response.text() };
   };
 }
