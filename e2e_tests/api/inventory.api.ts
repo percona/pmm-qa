@@ -8,6 +8,7 @@ import {
   GetServices,
   QanAgentType,
   ServiceType,
+  UpdateServiceResponse,
 } from '@interfaces/inventory';
 import apiEndpoints from '@helpers/apiEndpoints';
 import { Timeouts } from '@helpers/timeouts';
@@ -298,10 +299,16 @@ export default class InventoryApi {
       headers,
     });
 
-  updateService = async (serviceId: string, serviceType: string, changes: Record<string, unknown>) => {
+  updateService = async (
+    serviceId: string,
+    serviceType: string,
+    changes: Record<string, unknown>,
+  ): Promise<UpdateServiceResponse> => {
     const response = await this.requestServiceUpdate(serviceId, serviceType, changes);
 
     expect(response.status(), await response.text()).toEqual(200);
+
+    return (await response.json()) as UpdateServiceResponse;
   };
 
   verifyAgentsAreRunning = async (serviceName: string) =>
