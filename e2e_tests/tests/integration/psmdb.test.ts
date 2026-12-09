@@ -77,3 +77,113 @@ pmmTest(
       .toBeGreaterThanOrEqual(minLagSeconds);
   },
 );
+
+pmmTest.describe(() => {
+  pmmTest.afterEach(async ({ mongoDbHelper }) => {
+    for (const member of ['rs101', 'rs103']) {
+      mongoDbHelper.evalAsRoot(member, 'db.hello().isWritablePrimary || assert.commandWorked(rs.freeze(0))');
+    }
+
+    await expect
+      .poll(() => mongoDbHelper.isWritablePrimary('rs101'), {
+        message: 'rs101 (priority 2) should be the primary again once unfrozen',
+        timeout: Timeouts.TWO_MINUTES,
+      })
+      .toBe(true);
+    mongoDbHelper.evalAsRoot('rs101', 'assert.commandWorked(db.getSiblingDB("app").dropDatabase())');
+
+    for (const member of members) {
+      mongoDbHelper.evalAsRoot(member, 'assert.commandWorked(db.setProfilingLevel(2, { slowms: 1 }))');
+    }
+  });
+
+  pmmTest(
+    'PMM-T2976 - Verify QAN shows slow MongoDB queries from a member that became primary after a failover @pmm-psmdb-replica-integration',
+    async ({ api, mongoDbHelper, page, qanStoredMetrics, urlHelper }) => {
+      const from = String(Date.now());
+      const { service_name } = await api.inventoryApi.getServiceDetailsByRegexAndParameters('^rs102_', {
+        cluster: 'replicaset',
+      });
+
+      await pmmTest.step(
+        'Profile only operations slower than 100 ms in database app on every member',
+        async () => {
+          for (const member of members) {
+            expect(
+              mongoDbHelper.evalAsRoot(
+                member,
+                'db.getSiblingDB("app").setProfilingLevel(1, { slowms: 100 });' +
+                  ' const status = db.getSiblingDB("app").getProfilingStatus(); status.was + "/" + status.slowms',
+              ),
+              `${member} should profile only app operations slower than 100 ms`,
+            ).toBe('1/100');
+          }
+        },
+      );
+
+      await pmmTest.step(
+        'Create database app on rs101 and verify rs102 has no profile collection for it',
+        async () => {
+          expect(
+            mongoDbHelper.evalAsRoot(
+              'rs101',
+              'db.getSiblingDB("app").failover.insertOne({ n: 1 }).acknowledged',
+            ),
+            'The document should be inserted on the rs101 primary',
+          ).toBe('true');
+          // eslint-disable-next-line playwright/no-wait-for-timeout -- pmm-agent picks up a new database once a minute, and the bug needs it seen before its profile collection exists
+          await page.waitForTimeout(Timeouts.TWO_MINUTES);
+          expect(
+            mongoDbHelper.evalAsRoot(
+              'rs102',
+              'db.getMongo().setReadPref("secondary"); db.getSiblingDB("app").getCollectionNames().join()',
+            ),
+            'rs102 must have no system.profile in app, or the failover cannot reproduce PMM-15902',
+          ).toBe('failover');
+        },
+      );
+
+      await pmmTest.step('Freeze rs103, step rs101 down and verify rs102 becomes the primary', async () => {
+        mongoDbHelper.evalAsRoot('rs103', 'assert.commandWorked(rs.freeze(600))');
+        mongoDbHelper.evalAsRoot('rs101', 'assert.commandWorked(rs.stepDown(600))');
+        await expect
+          .poll(() => mongoDbHelper.isWritablePrimary('rs102'), {
+            message: 'rs102 should become the primary',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toBe(true);
+      });
+
+      await pmmTest.step('Run a slow query on rs102 and verify its profiler records it', async () => {
+        expect(
+          mongoDbHelper.evalAsRoot(
+            'rs102',
+            'db.getSiblingDB("app").failover.find({ $where: "sleep(500) || true" }).itcount()',
+          ),
+          'The slow query should return the one document',
+        ).toBe('1');
+        expect(
+          mongoDbHelper.evalAsRoot(
+            'rs102',
+            'db.getSiblingDB("app").system.profile.countDocuments({ ns: "app.failover" })',
+          ),
+          'The profiler on rs102 should record the slow query once',
+        ).toBe('1');
+      });
+
+      await pmmTest.step('Verify QAN lists the slow query once for the rs102 service', async () => {
+        await qanStoredMetrics.openQueryDetails(
+          urlHelper.buildUrlWithParameters(qanStoredMetrics.url, {
+            from,
+            search: 'failover',
+            serviceName: service_name,
+            to: 'now',
+          }),
+        );
+        await expect(qanStoredMetrics.elements.checkedFilterLabels).toHaveText([service_name]);
+        await expect(qanStoredMetrics.elements.workloadRows).toHaveCount(1);
+        await expect(qanStoredMetrics.builders.detailMetricValue('Query Count', 3)).toHaveText('1');
+      });
+    },
+  );
+});
