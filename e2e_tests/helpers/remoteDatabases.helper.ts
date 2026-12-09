@@ -76,16 +76,6 @@ export default class RemoteDatabasesHelper {
     return monitored;
   };
 
-  // MariaDB 11 images ship only the mariadb client.
-  mysql = (database: MonitoredDatabase, sql: string) =>
-    this.cliHelper
-      .execSilent(
-        `docker exec ${database.name} sh -c ${CliHelper.shellQuote(
-          `$(command -v mariadb || command -v mysql) -uroot -p${remoteDatabasePassword} -e ${CliHelper.shellQuote(sql)}`,
-        )}`,
-      )
-      .assertSuccess();
-
   removeAll = async () => {
     const failures: string[] = [];
 

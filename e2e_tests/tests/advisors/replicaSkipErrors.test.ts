@@ -1,5 +1,6 @@
 import pmmTest from '@fixtures/pmmTest';
-import { remoteMysql } from '@helpers/remoteDatabases.helper';
+import { execRootSql } from '@helpers/mysql.helper';
+import { remoteDatabasePassword, remoteMysql } from '@helpers/remoteDatabases.helper';
 import { AdvisorCheck } from '@interfaces/advisors';
 import { expect } from '@playwright/test';
 
@@ -46,9 +47,21 @@ pmmTest.describe('Replica skipping errors or idempotent mode Advisor check', () 
       const { builders, elements } = advisorInsightsPage;
 
       await pmmTest.step('Set the replica exec mode to IDEMPOTENT', async () => {
-        remoteDatabasesHelper.mysql(databases.mysql2610, "SET GLOBAL replica_exec_mode = 'IDEMPOTENT'");
-        remoteDatabasesHelper.mysql(databases.ps97, "SET GLOBAL replica_exec_mode = 'IDEMPOTENT'");
-        remoteDatabasesHelper.mysql(databases.mariadb118, "SET GLOBAL slave_exec_mode = 'IDEMPOTENT'");
+        execRootSql(
+          databases.mysql2610.name,
+          remoteDatabasePassword,
+          "SET GLOBAL replica_exec_mode = 'IDEMPOTENT'",
+        );
+        execRootSql(
+          databases.ps97.name,
+          remoteDatabasePassword,
+          "SET GLOBAL replica_exec_mode = 'IDEMPOTENT'",
+        );
+        execRootSql(
+          databases.mariadb118.name,
+          remoteDatabasePassword,
+          "SET GLOBAL slave_exec_mode = 'IDEMPOTENT'",
+        );
       });
 
       const run = await pmmTest.step('Run the check from the Catalog', async () => {

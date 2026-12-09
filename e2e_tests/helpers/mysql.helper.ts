@@ -156,6 +156,16 @@ export default class MySQLHelper {
 
 const cliHelper = new CliHelper();
 
+// MariaDB 11 images ship only the mariadb client.
+export const execRootSql = (container: string, password: string, sql: string) =>
+  cliHelper
+    .execSilent(
+      `docker exec ${container} sh -c ${CliHelper.shellQuote(
+        `$(command -v mariadb || command -v mysql) -uroot -p${password} -e ${CliHelper.shellQuote(sql)}`,
+      )}`,
+    )
+    .assertSuccess();
+
 /**
  * Runs SETUP in the pmm-framework MariaDB CONTAINER, then restarts MariaDB under systemd and waits until it answers.
  * Performance Schema is read only at startup, so changing it needs the restart.
