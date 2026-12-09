@@ -51,10 +51,6 @@ export default class NodeSummaryDashboard implements DashboardInterface {
   ];
   noDataMetrics: string[] = ['Network Utilization Hourly'];
   metricsWithData = this.metrics.filter((metric) => !this.noDataMetrics.includes(metric.name));
-  systemSummaryReport = {
-    heading: '# Percona Toolkit System Summary Report',
-    hostname: (nodeName: string) => new RegExp(`Hostname \\| ${nodeName}\\b`),
-  };
   services = {
     columns: ['Service', 'Type', 'Status'],
     down: 'DOWN',
@@ -68,6 +64,10 @@ export default class NodeSummaryDashboard implements DashboardInterface {
       string
     >,
     panelName: 'Service Types',
+  };
+  systemSummaryReport = {
+    heading: '# Percona Toolkit System Summary Report',
+    hostname: (nodeName: string) => new RegExp(`Hostname \\| ${nodeName}\\b`),
   };
 
   expectedServiceRows = (services: GetService[], nodeId: string, status: string) =>
