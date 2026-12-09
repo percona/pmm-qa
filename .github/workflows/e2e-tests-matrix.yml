@@ -204,7 +204,7 @@ jobs:
       pmm_qa_branch: ${{ github.event_name == 'pull_request' && github.head_ref || (inputs.pmm_qa_branch || github.event.inputs.pmm_qa_branch || 'main') }}
       sha: ${{ inputs.sha || github.event.pull_request.head.sha || github.event.inputs.sha || 'null' }}
       arch: ${{ inputs.arch || github.event.inputs.arch || 'amd64' }}
-      setup_services: '-h'
+      setup_services: '--database pxc --database psmdb,SETUP_TYPE=psa --database valkey'
       pmm_test_flag: '@os-dashboards'
 
   fb_tests:
