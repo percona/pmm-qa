@@ -97,6 +97,8 @@ jobs:
     env:
       SHA: ${{ inputs.sha || 'null' }}
       PMM_BASE_URL: https://127.0.0.1
+      # PMM Server is published on 127.0.0.1 only, and localhost can resolve to ::1 first.
+      PMM_UI_URL: http://127.0.0.1/
 
       PMM_TEST_FLAG: ${{ inputs.pmm_test_flag }}
 
