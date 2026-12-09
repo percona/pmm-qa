@@ -71,8 +71,10 @@ import AdvisorInsightsPage from '@pages/advisors/advisorInsights.page';
 import AdvisorRunsPage from '@pages/advisors/advisorRuns.page';
 import AdvisorSchedulerPage from '@pages/advisors/advisorScheduler.page';
 import TestState from '@helpers/upgradeState.helper';
+import OperationsAutomationsPage from '@pages/operations/automations.page';
 import OperationsFleetPage from '@pages/operations/fleet.page';
 import OperationsNodesPage from '@pages/operations/nodes.page';
+import OperationsSettingsPage from '@pages/operations/settings.page';
 import { OperationsEnv } from '@interfaces/operations';
 import { readFileSync } from 'node:fs';
 
@@ -133,9 +135,11 @@ const pmmTest = base.extend<{
   portalRemoval: PortalRemoval;
   queryAnalytics: QueryAnalytics;
   nodesPage: NodesPage;
+  operationsAutomationsPage: OperationsAutomationsPage;
   operationsEnv: OperationsEnv;
   operationsFleetPage: OperationsFleetPage;
   operationsNodesPage: OperationsNodesPage;
+  operationsSettingsPage: OperationsSettingsPage;
   realTimeAnalyticsPage: RealTimeAnalyticsPage;
   remoteDatabasesHelper: RemoteDatabasesHelper;
   serverAdminSettingsPage: ServerAdminSettingsPage;
@@ -284,6 +288,7 @@ const pmmTest = base.extend<{
     await mySqlDbHelper.close();
   },
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
+  operationsAutomationsPage: async ({ page }, use) => await use(new OperationsAutomationsPage(page)),
   operationsEnv: async ({}, use, testInfo) => {
     const envPath = process.env.OM_E2E_ENV ?? '';
 
@@ -299,6 +304,7 @@ const pmmTest = base.extend<{
   },
   operationsFleetPage: async ({ page }, use) => await use(new OperationsFleetPage(page)),
   operationsNodesPage: async ({ page }, use) => await use(new OperationsNodesPage(page)),
+  operationsSettingsPage: async ({ page }, use) => await use(new OperationsSettingsPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
   pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),
   pluginsPage: async ({ page }, use) => await use(new PluginsPage(page)),
