@@ -51,8 +51,8 @@ on:
 jobs:
   # Canonical CLI tag mapping (defined in cli/tests/*.spec.ts):
   # @help, @server-only, @client-docker, @generic, @unregister,
-  # @service-removal, @ps, @mysql, @mysql-conf-file, @pdpgsql,
-  # @psmdb, @shard-psmdb, @haproxy, @proxysql, @mongoDb, @valkey, @external, @pgsql-pgss, @ssl-psmdb, @ssl-pdpgsql
+  # @service-removal, @ps, @mysql, @mysql-conf-file, @pdpgsql, @pdpgsql-change-agent,
+  # @psmdb, @shard-psmdb, @haproxy, @proxysql, @mongoDb, @valkey, @external, @pgsql-pgss, @pgsql-pgss-change-agent, @ssl-psmdb, @ssl-pdpgsql
   help-tests:
     name: 'CLI / Integration'
     uses: ./.github/workflows/runner-integration-cli-tests.yml
