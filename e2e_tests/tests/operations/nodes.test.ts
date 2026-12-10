@@ -1,5 +1,6 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
+import { expectedFault } from '@testdata/operationsFaults';
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorizeSession();
@@ -10,15 +11,41 @@ pmmTest(
   async ({ operationsEnv, operationsNodesPage, page }) => {
     const targets = operationsEnv.install_targets.filter((target) => target.empty);
 
-    expect(targets).not.toHaveLength(0);
+    expect(targets, 'the stack has empty install targets').not.toHaveLength(0);
 
     await page.goto(operationsNodesPage.url);
     await expect(operationsNodesPage.elements.title).toBeVisible();
 
     for (const target of targets) {
       await pmmTest.step(`Verify ${target.node_name}`, async () => {
-        await expect(operationsNodesPage.builders.noDatabase(target.node_name)).toBeVisible();
+        await expect(operationsNodesPage.builders.nodeText(target.node_name, 'No database')).toBeVisible();
         await expect(operationsNodesPage.builders.installButton(target.node_name)).toBeEnabled();
+      });
+    }
+  },
+);
+
+pmmTest(
+  'PMM-TXXXX - Verify Nodes offers an install on a fault node only when its scan passed, and says why not @operations',
+  async ({ operationsFaultNodes, operationsNodesPage, page }) => {
+    await page.goto(operationsNodesPage.url);
+    await expect(operationsNodesPage.elements.title).toBeVisible();
+
+    for (const node of operationsFaultNodes) {
+      const expected = expectedFault(node.fault);
+      const texts =
+        expected.scanFails === 'node'
+          ? [expected.automation, `Scans failing: ${expected.scanError}`]
+          : [expected.automation];
+
+      await pmmTest.step(`Verify ${node.node_name}`, async () => {
+        for (const text of texts) {
+          await expect(operationsNodesPage.builders.nodeText(node.node_name, text)).toBeVisible();
+        }
+
+        await expect(operationsNodesPage.builders.installButton(node.node_name)).toBeEnabled({
+          enabled: expected.automation === 'Ready',
+        });
       });
     }
   },

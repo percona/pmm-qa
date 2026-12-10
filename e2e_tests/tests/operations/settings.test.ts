@@ -8,7 +8,7 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 pmmTest(
   'PMM-TXXXX - Verify Settings shows every scan setting on its tab with nothing to save @operations',
   async ({ operationsEnv, operationsSettingsPage, page }) => {
-    expect(operationsEnv.capabilities.operations_enabled).toBe(true);
+    expect(operationsEnv.capabilities.operations_enabled, 'Operations is on in PMM').toBe(true);
 
     await page.goto(operationsSettingsPage.url);
     await expect(operationsSettingsPage.elements.title).toBeVisible();

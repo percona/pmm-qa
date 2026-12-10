@@ -54,7 +54,7 @@ sets up; without them it fails on the missing backup-tools Deployment. It is kep
 `@operations` tests run against the Operations for MongoDB stack of the
 [pom-workspace](https://github.com/Percona-Lab/pom-workspace) harness, through its `./om e2e`. They read the
 clusters, members and nodes from the JSON `OM_E2E_ENV` names, which `./om e2e env` writes with this suite's `.env`,
-and skip when it is unset.
+and skip when it is unset. The fault node tests also skip until `./om start faults` runs some.
 
 PMM-T1482 (`@ia`) needs the `webhookd` container on the `pmm-qa` network beside PMM Server.
 It sits behind the `webhookd` compose profile, so a plain `docker compose up -d` skips it;
