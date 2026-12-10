@@ -1,5 +1,10 @@
 import CliHelper from '@helpers/cli.helper';
 import K8sHelper from '@helpers/k8s.helper';
+import GrafanaDatabaseHelper, {
+  grafanaExited,
+  supervisordLog,
+  supervisordStarted,
+} from '@helpers/grafanaDatabase.helper';
 import GrafanaHelper from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
 // Type-only: keeps this helper free of a runtime dependency on the api layer.
@@ -47,6 +52,15 @@ export default class HaClusterHelper {
       .getPodNames(pmmClientPodSelector)
       .map((podName) => `${this.k8sHelper.namespace}-${podName}`)
       .sort();
+
+  /** Lines of `file` in the pod matching `pattern`, after the last line matching `startPattern` when one is given. */
+  countLogLines = (podName: string, file: string, pattern: string, startPattern?: string): number =>
+    Number(
+      this.k8sHelper
+        .execInPod(podName, GrafanaDatabaseHelper.countLines(file, pattern, startPattern), { silent: true })
+        .assertSuccess()
+        .stdout.trim(),
+    );
 
   /**
    * The chart's `dataRetentionDays`, read from what it rendered rather than from the settings API:
@@ -122,18 +136,24 @@ export default class HaClusterHelper {
     await this.waitForApiServing(haApi);
   };
 
-  /** Restarts the current leader and returns the pod that takes over, once the API serves again. */
-  failoverLeader = async (haApi: HaApi, timeout: Timeouts = Timeouts.FIVE_MINUTES): Promise<string> => {
-    const initialLeader = await this.waitForLeaderChange(undefined, timeout);
+  /** Restarts `leader`, a leader read earlier, and returns the pod that leads after it, once the API serves again. */
+  failoverFrom = async (
+    haApi: HaApi,
+    leader: string,
+    timeout: Timeouts = Timeouts.FIVE_MINUTES,
+  ): Promise<string> => {
+    this.k8sHelper.deletePod(leader).assertSuccess();
 
-    this.k8sHelper.deletePod(initialLeader).assertSuccess();
-
-    const newLeader = await this.waitForLeaderChange(initialLeader, timeout);
+    const newLeader = await this.waitForLeaderChange(leader, timeout);
 
     await this.waitForApiServing(haApi, timeout);
 
     return newLeader;
   };
+
+  /** Restarts the current leader and returns the pod that takes over, once the API serves again. */
+  failoverLeader = async (haApi: HaApi, timeout: Timeouts = Timeouts.FIVE_MINUTES): Promise<string> =>
+    await this.failoverFrom(haApi, await this.waitForLeaderChange(undefined, timeout), timeout);
 
   /** How Grafana itself reaches the shared PostgreSQL, read from the pod rather than from the API under test. */
   grafanaDatabaseEnv = (podName: string): Record<string, string> => {
@@ -267,6 +287,18 @@ export default class HaClusterHelper {
     }
 
     return names[0];
+  };
+
+  /** Fails when the pod logged no supervisord start, or Grafana exited since the last one. */
+  verifyGrafanaDidNotExit = (podName: string) => {
+    expect(
+      this.countLogLines(podName, supervisordLog, supervisordStarted),
+      `${podName} must have logged a supervisord start`,
+    ).toBeGreaterThan(0);
+    expect(
+      this.countLogLines(podName, supervisordLog, grafanaExited, supervisordStarted),
+      `Grafana exits on ${podName}`,
+    ).toEqual(0);
   };
 
   verifyHaEnabled = async (haApi: HaApi): Promise<void> =>
