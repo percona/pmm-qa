@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { ChangeAgentType, inventoryChangeAgent, listAgents } from '@helpers/pmm-admin';
+import { ChangeAgentType, inventoryChangeAgent } from '@helpers/pmm-admin';
 import { expect } from '@playwright/test';
 import * as cli from './cli-helper';
 
@@ -94,29 +94,7 @@ export async function waitForMongod(containerName: string, probe: string, timeou
   }).toPass({ intervals: [5_000], timeout });
 }
 
-/**
- * Add a Real-Time Analytics MongoDB agent to a Service, run by the container's pmm-agent
- *
- * @param   containerName   docker container running pmm-agent
- * @param   serviceId       ID of the MongoDB Service
- * @param   username        MongoDB user of the agent
- * @param   password        password of that user
- * @return  ID of the agent
- */
-export async function addRtaAgent(containerName: string, serviceId: string, username: string, password: string): Promise<string> {
-  const pmmAgentId = (await listAgents(containerName)).find((agent) => agent.agent_type === 'AGENT_TYPE_PMM_AGENT')?.agent_id;
-  expect(pmmAgentId, `pmm-agent of ${containerName} not found`).toBeTruthy();
-
-  const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory add agent rta-mongodb-agent ${pmmAgentId} ${serviceId} ${username} --password=${password}`);
-  await output.assertSuccess();
-  const agentId = output.stdout.match(/^Agent ID\s*:\s*(\S+)/m)?.[1];
-  expect(agentId, `Agent ID not found in: ${output.stdout}`).toBeTruthy();
-
-  return agentId!;
-}
-
 const mongodOptions = '/etc/sysconfig/mongod';
-const noBackup = 3;
 
 /**
  * Restart mongod with requireTLS and a fresh CA, server and client certificate in /certs, keeping its options in a backup.
@@ -139,9 +117,7 @@ export async function requireMongodTls(containerName: string, mongoUri: string, 
     'chown mongod:mongod /certs/server.pem /certs/ca-certs.pem && chmod 600 /certs/server.pem && chmod 644 /certs/ca-certs.pem',
   ];
 
-  for (const command of certCommands) {
-    await (await cli.exec(`docker exec ${containerName} bash -c '${command}'`)).assertSuccess();
-  }
+  await (await cli.exec(`docker exec ${containerName} bash -c '${certCommands.join(' && ')}'`)).assertSuccess();
 
   // A backup left by an interrupted run holds the original options: never overwrite it with the TLS ones.
   await (await cli.exec(`docker exec ${containerName} sh -c 'test -f ${backupPath} || cp ${mongodOptions} ${backupPath}'`)).assertSuccess();
@@ -162,11 +138,7 @@ export async function requireMongodTls(containerName: string, mongoUri: string, 
  * @param   backupPath      the backup requireMongodTls made
  */
 export async function restoreMongodOptions(containerName: string, mongoUri: string, backupPath: string) {
-  const output = await cli.exec(`docker exec ${containerName} sh -c 'test -f ${backupPath} || exit ${noBackup}; mv ${backupPath} ${mongodOptions}'`);
-  if (output.code === noBackup) return;
-
-  await output.assertSuccess();
-  await (await cli.exec(`docker exec ${containerName} systemctl restart mongod`)).assertSuccess();
+  await (await cli.exec(`docker exec ${containerName} sh -c 'test ! -f ${backupPath} || { mv ${backupPath} ${mongodOptions} && systemctl restart mongod; }'`)).assertSuccess();
   await waitForMongod(containerName, mongoEval(containerName, mongoUri, 'db.hello()'));
 }
 

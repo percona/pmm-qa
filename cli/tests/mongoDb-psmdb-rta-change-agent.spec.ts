@@ -38,7 +38,13 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
     await pmmAdmin.addMongoServiceAgents(containerName, `${clientCredentialsFlags} --query-source=none`, serviceName, replIpPort);
     serviceAdded = true;
     const serviceId = await pmmAdmin.getServiceId(containerName, serviceName);
-    rtaAgentId = await mongo.addRtaAgent(containerName, serviceId, mongoConnection.username, mongoConnection.password);
+    const pmmAgentId = (await pmmAdmin.listAgents(containerName)).find((agent) => agent.agent_type === 'AGENT_TYPE_PMM_AGENT')?.agent_id;
+    expect(pmmAgentId, `pmm-agent of ${containerName} not found`).toBeTruthy();
+
+    const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory add agent rta-mongodb-agent ${pmmAgentId} ${serviceId} ${mongoConnection.username} --password=${mongoConnection.password}`);
+    await output.assertSuccess();
+    rtaAgentId = output.stdout.match(/^Agent ID\s*:\s*(\S+)/m)?.[1] ?? '';
+    expect(rtaAgentId, `Agent ID not found in: ${output.stdout}`).toBeTruthy();
     await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true);
   });
 
@@ -51,9 +57,6 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
       },
       async () => {
         if (mongodTlsEnabled) await mongo.restoreMongodOptions(containerName, mongoUri, mongodSysconfigBackup);
-      },
-      async () => {
-        if (rtaAgentId) await (await cli.exec(`docker exec ${containerName} pmm-admin inventory remove agent ${rtaAgentId}`)).assertSuccess();
       },
       () => pmmAdmin.removeMongoService(containerName, serviceName),
       () => mongo.runOnPrimary(containerName, mongoUri, dropNewUser),
@@ -121,16 +124,10 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
   test('PMM-T2315 - Verify RTA Change agent enable true false', async ({}) => {
     test.setTimeout(9 * 60_000);
     const agents = [{ type: pmmAdmin.ChangeAgentType.RtaMongodbAgent, id: rtaAgentId }];
-    const disable = { response: '- disabled agent', running: false };
-    const enable = { response: '- enabled agent', running: true };
 
-    for (const { flag, response, running } of [
-      { flag: '--enable=false', ...disable },
-      { flag: '--enable=true', ...enable },
-      { flag: '--enable=false', ...disable },
-      { flag: '--enable', ...enable },
-    ]) {
-      await pmmAdmin.setEnabledUntilPersisted(containerName, agents, flag, response, running);
+    for (const flag of ['--enable=false', '--enable=true', '--enable=false', '--enable']) {
+      const running = flag !== '--enable=false';
+      await pmmAdmin.setEnabledUntilPersisted(containerName, agents, flag, running ? '- enabled agent' : '- disabled agent', running);
     }
   });
 

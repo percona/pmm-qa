@@ -64,9 +64,9 @@ export async function scrapeExporter(containerName: string, agentId: string, age
  * @param   containerName   docker container running pmm-agent
  * @param   from            current listen port
  * @param   to              new listen port
- * @param   configFile      pmm-agent's config file in the container
  */
-export async function setPmmAgentListenPort(containerName: string, from: number, to: number, configFile = '/usr/local/percona/pmm/config/pmm-agent.yaml') {
+export async function setPmmAgentListenPort(containerName: string, from: number, to: number) {
+  const configFile = '/usr/local/percona/pmm/config/pmm-agent.yaml';
   await (await exec(`docker exec ${containerName} sed -i 's/listen-port: ${from}/listen-port: ${to}/' ${configFile}`)).assertSuccess();
   await (await exec(`docker exec ${containerName} grep -q 'listen-port: ${to}' ${configFile}`)).assertSuccess();
   await (await exec(`docker exec ${containerName} systemctl restart pmm-agent`)).assertSuccess();
