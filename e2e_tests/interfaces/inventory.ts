@@ -1,3 +1,9 @@
+export interface ConnectedPmmAgent {
+  nodeId: string;
+  nodeName: string;
+  pmmAgentId: string;
+}
+
 export interface NodeAgent {
   agent_id: string;
   agent_type: string;
