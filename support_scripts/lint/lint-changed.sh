@@ -109,9 +109,13 @@ fi
 
 if [ ${#compose_files[@]} -gt 0 ]; then
   echo "==> docker compose config"
+  # An overlay only validates merged onto the file it extends, in the same directory.
+  declare -A compose_bases=([e2e_tests/docker-compose-extensions.yml]=docker-compose.yml)
   if docker compose version >/dev/null 2>&1; then
     for f in "${compose_files[@]}"; do
-      (cd "$(dirname "$f")" && docker compose -f "$(basename "$f")" config -q) || fail "docker compose config: $f"
+      base=()
+      [ -n "${compose_bases[$f]:-}" ] && base=(-f "${compose_bases[$f]}")
+      (cd "$(dirname "$f")" && docker compose "${base[@]}" -f "$(basename "$f")" config -q) || fail "docker compose config: $f"
     done
   else
     echo "  skipped: docker compose unavailable" >&2
