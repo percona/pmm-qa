@@ -53,20 +53,13 @@ for (const { exporterType, name, options, serviceRegex } of serviceOptionsSettin
 
             await editServicePage.open(service.service_id);
             await editServicePage.verifyOption(option.field, toFormValue(original));
-            await editServicePage.editOption(option.field, toFormValue(edited));
-
-            const response = await editServicePage.saveChanges(service.service_id);
-
-            await editServicePage.verifySaved(response);
-            await expect
-              .poll(
-                async () => readOption(option, await api.inventoryApi.getServiceById(service.service_id)),
-                {
-                  message: `${option.label} stored for ${service.service_name}`,
-                  timeout: Timeouts.THIRTY_SECONDS,
-                },
-              )
-              .toEqual(edited);
+            await editServicePage.saveUntilKept(
+              service.service_id,
+              () => editServicePage.editOption(option.field, toFormValue(edited)),
+              async () => readOption(option, await api.inventoryApi.getServiceById(service.service_id)),
+              edited,
+              `${option.label} stored for ${service.service_name}`,
+            );
 
             await expect
               .poll(
