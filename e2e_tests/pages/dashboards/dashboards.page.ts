@@ -198,7 +198,9 @@ export default class Dashboards extends BasePage {
     variableOptions: this.grafanaIframe().getByTestId('data-testid Select option'),
   };
   inputs = {};
-  messages = {};
+  messages = {
+    errorAlert: this.grafanaIframe().getByTestId('data-testid Alert error'),
+  };
 
   readonly panels = () => Panels(this.page);
 
@@ -515,6 +517,41 @@ export default class Dashboards extends BasePage {
       await this.builders.panelMenuItemByName('Share').hover();
       await this.builders.panelMenuItemByName('Share link').click();
     });
+  };
+
+  // A collapsed Service Summary row starts its summary only when expanded; the status is that request's.
+  openServiceSummary = async (url: string, serviceId: string) => {
+    await this.page.goto(url);
+    await this.waitForDashboardToLoad();
+
+    const summary = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(apiEndpoints.actions.startServiceAction) &&
+        (response.request().postData() ?? '').includes(`"service_id":"${serviceId}"`),
+      { timeout: Timeouts.THIRTY_SECONDS },
+    );
+
+    await this.expandRow('Service Summary');
+
+    return (await summary).status();
+  };
+
+  // System Summary first queries the default node, pmm-server, until a refresh (PMM-9884); the status is the refresh's.
+  openSystemSummary = async (url: string, nodeId: string) => {
+    await this.page.goto(url);
+    await this.waitForDashboardToLoad();
+    await this.builders.panelByExactName('System Summary').scrollIntoViewIfNeeded();
+
+    const summary = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(apiEndpoints.actions.startNodeAction) &&
+        (response.request().postData() ?? '').includes(`"node_id":"${nodeId}"`),
+      { timeout: Timeouts.THIRTY_SECONDS },
+    );
+
+    await this.elements.refreshButton.click();
+
+    return (await summary).status();
   };
 
   // Grafana pins a graph tooltip only on a click right at a series point (closestSeriesIdx in

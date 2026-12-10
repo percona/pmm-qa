@@ -159,15 +159,6 @@ export default class GrafanaHelper {
     return (await response.json()) as GrafanaUserSearchResponse;
   };
 
-  promoteToEditor = async (userId: number) => {
-    const response = await this.page.request.patch(`graph/api/org/users/${userId}`, {
-      data: { role: 'Editor' },
-      headers: GrafanaHelper.getAuthHeader(),
-    });
-
-    expect(response.status(), 'Promote user to Editor').toEqual(200);
-  };
-
   setHomeDashboard = async (uid: string) => {
     const authToken = GrafanaHelper.getToken();
     const response = await this.page.request.put('graph/api/user/preferences', {
@@ -181,6 +172,15 @@ export default class GrafanaHelper {
     ).toEqual(200);
 
     return (await response.json()).id as number;
+  };
+
+  setRole = async (userId: number, role: 'Editor' | 'Viewer') => {
+    const response = await this.page.request.patch(`graph/api/org/users/${userId}`, {
+      data: { role },
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status(), `Set the role of user ${userId} to ${role}`).toEqual(200);
   };
 
   signInAs = async (username: string, password: string): Promise<GrafanaUser> => {
