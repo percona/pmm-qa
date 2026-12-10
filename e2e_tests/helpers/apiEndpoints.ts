@@ -78,6 +78,9 @@ const apiEndpoints = {
     nodes: '/v1/management/nodes',
     services: '/v1/management/services',
   },
+  operations: {
+    bootstrapRuns: '/v1/om/inventory/bootstrap-runs',
+  },
   platform: {
     connect: '/v1/platform:connect',
   },
