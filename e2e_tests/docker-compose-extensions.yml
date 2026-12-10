@@ -1,18 +1,11 @@
 ---
-# PMM Extensions beside the pmm-server of docker-compose.yml, as "Deploy PMM Extensions
-# with Docker" in the PMM docs sets it up. Give both files to every compose command:
-#   docker compose -f docker-compose.yml -f docker-compose-extensions.yml up -d
-# PMM_ENABLE_OM=1 in the environment also turns on Operations for MongoDB.
-
 volumes:
   pmm-extensions:
   pmm-extensions-state:
 
 services:
   pmm-server:
-    # Nomad clients reach the server at its address on the network of its default route, and the
-    # pmm-framework containers share only pmm-qa with it: gw_priority puts that route there. The
-    # hostname and priority resolve PMM_PUBLIC_ADDRESS inside pmm-server on pmm-qa too.
+    # gw_priority: Nomad clients and pmm-framework containers reach pmm-server only on pmm-qa.
     hostname: pmm-server
     networks:
       pmm-qa:
@@ -42,8 +35,6 @@ services:
       - SECRETS_DIR=/run/secrets/extensions
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
-      # Task executors download their scripts from here: the pmm-qa containers by name,
-      # a PMM Client on the host through the published port and an /etc/hosts entry.
       - BASE_URL=http://pmm-extensions:9000/extensions
     ports:
       - "127.0.0.1:9000:9000"

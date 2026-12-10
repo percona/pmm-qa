@@ -184,8 +184,7 @@ psmdb_mask_pbm_agent() {
   must docker exec "$1" systemctl mask --now pbm-agent
 }
 
-# An Operations for MongoDB scan runs in a venv that Nomad builds with the node's python3, and logs
-# in as the user in root's .mongodb_uri. An arbiter holds no users, so it gets no file.
+# An arbiter holds no users, so it gets no .mongodb_uri.
 # Usage: psmdb_operations_node NODE OL_VERSION [ARBITER...]
 psmdb_operations_node() {
   local node=$1 ol=$2 arbiter

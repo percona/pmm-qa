@@ -242,7 +242,7 @@ jobs:
               fi
               rm -rf /tmp/pmm-qa-venv-check
             fi
-            # The task scripts of the runner's own PMM Client come from BASE_URL, through the published port.
+            # The runner's own PMM Client fetches task scripts from BASE_URL, http://pmm-extensions:9000.
             echo '127.0.0.1 pmm-extensions' | sudo tee -a /etc/hosts
           fi
           for attempt in 1 2 3; do
