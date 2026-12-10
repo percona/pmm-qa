@@ -22,6 +22,7 @@ const pmmServerPort = 8_443;
 
 export const pmmServerPodSelector = 'app.kubernetes.io/component=pmm-server';
 export const pmmClientPodSelector = 'app.kubernetes.io/component=pmm-client';
+export const pgDbPodSelector = 'postgres-operator.crunchydata.com/data=postgres';
 /** The `pmm-ha` chart default. */
 export const defaultReplicas = 3;
 /** The `pmm-ha` chart default for `clickhouse.keeper.replicasCount`. */
@@ -116,6 +117,36 @@ export default class HaClusterHelper {
     }
 
     throw new Error(`Leadership never landed on one of: ${podNames.join(', ')}`);
+  };
+
+  /**
+   * A pg-db sidecar adds its PostgreSQL service once, and an attempt made while PMM's own pg-db switches primaries
+   * fails for good (PMM-15794); restarting the pod makes the sidecar add it again.
+   */
+  ensurePgDbMonitored = async (api: Api): Promise<void> => {
+    const serviceNames = async (): Promise<string[]> =>
+      (await api.inventoryApi.getServices()).services.map(({ service_name }) => service_name);
+    const serviceName = (podName: string): string => `${this.k8sHelper.namespace}-${podName}`;
+    const services = await serviceNames();
+    const pgDbPods = this.k8sHelper.getPodNames(pgDbPodSelector);
+
+    expect(pgDbPods.length, `Pods matching "${pgDbPodSelector}"`).toBeGreaterThan(0);
+
+    const podNames = pgDbPods.filter((podName) => !services.includes(serviceName(podName)));
+
+    if (podNames.length === 0) return;
+
+    console.log(`PMM-15794: restarting ${podNames.join(', ')}, whose PostgreSQL service PMM never added`);
+
+    for (const podName of podNames) this.k8sHelper.deletePod(podName).assertSuccess();
+
+    // Waits on the restarted pods' own services: a pod list taken before the StatefulSet recreates them lacks them.
+    await expect(async () => {
+      expect(await serviceNames(), 'Every restarted pg-db pod has its PostgreSQL service').toEqual(
+        expect.arrayContaining(podNames.map(serviceName)),
+      );
+    }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.TEN_MINUTES });
+    await this.waitForApiServing(api.haApi);
   };
 
   /**
