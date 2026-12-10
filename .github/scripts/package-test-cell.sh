@@ -64,6 +64,7 @@ free_cgroup_root() {
 }
 
 start_server() {
+  bash "$QA_DIR/.github/scripts/prepare-gh-runner.sh" 80 443 9000 4647 || return 1
   sudo podman run -d --name pmm-server \
     -p 80:8080 -p 443:8443 -p 9000:9000 -p 4647:4647 \
     --volume pmm-data:/srv \
