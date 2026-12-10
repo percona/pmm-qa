@@ -876,13 +876,13 @@ pmmTest(
 
     const blockedUpdate = c.run(`UPDATE ${table} SET v = 2 WHERE id = 2 /* ${preparedLabel} */;`);
 
-    await pmmTest.step('Verify C waits for row 2, blocked by connection 0', async () => {
+    await pmmTest.step('Verify C waits for row 2, blocked by a prepared transaction', async () => {
       await postgresqlHelper.waitForLock(c);
       await rta.buttons.closeDetailsPane.click();
       await rta.setQueryTextFilter(preparedLabel);
 
       await expect(rta.builders.blockedChipForOperation(c.pid, preparedLabel)).toHaveText(
-        rta.expectedTexts.blockedBy(0),
+        rta.expectedTexts.blockedByPrepared,
       );
     });
 
@@ -890,13 +890,13 @@ pmmTest(
       await rta.builders.rowByOperation(c.pid, preparedLabel).click();
       await rta.buttons.detailsDetailsTab.click();
 
-      await expect(rta.elements.blockedByHeading).toHaveText(rta.expectedTexts.blockedBy(0));
-      await expect(rta.elements.blockerQueryUnavailable).toHaveText(rta.expectedTexts.noBlockerStatement);
+      await expect(rta.elements.blockedByHeading).toHaveText(rta.expectedTexts.blockedByPrepared);
+      await expect(rta.elements.blockerQueryUnavailable).toHaveText(
+        rta.expectedTexts.noPreparedBlockerStatement,
+      );
       await expect(rta.builders.blockedByFact('Blocker state')).toHaveText('prepared transaction');
       await expect(rta.builders.blockedByFact('Blocker user')).toHaveCount(0);
-      await expect(
-        rta.builders.blockedByPanelText(rta.expectedTexts.releasedByCommitOrRollback(0)),
-      ).toBeVisible();
+      await expect(rta.builders.blockedByPanelText(rta.expectedTexts.releasedByPreparedCommit)).toBeVisible();
     });
 
     await pmmTest.step('Roll back the prepared transaction in B and verify C finishes', async () => {

@@ -16,31 +16,34 @@ export default class RealTimeAnalyticsPage extends BasePage {
   readonly durationFilterParameter = 'overview.f.queryExecutionDurationMs';
   readonly expectedTexts = {
     blockedBy: (connectionId: number) => `Blocked by ${connectionId}`,
+    blockedByPrepared: 'Blocked by prepared transaction',
     blockedOnly: (count: number) => `Blocked only (${count})`,
     cannotLogIn: (role: string) =>
-      `Cannot connect to PostgreSQL: pq: role "${role}" is not permitted to log in (28000)`,
+      `Couldn't connect to PostgreSQL: pq: role "${role}" is not permitted to log in (28000)`,
     consumerRemedy: (consumer: string) =>
       `UPDATE performance_schema.setup_consumers SET ENABLED='YES' WHERE NAME='${consumer}'`,
     // A spreadsheet would read a leading minus as a formula.
     csvQueryId: (queryId: string) => (queryId.startsWith('-') ? `'${queryId}` : queryId),
     idleInTransactionFor: /^idle in transaction (\d+[hms] ?)+$/,
-    noBlockerStatement: 'The server did not report a statement for this connection.',
+    noPreparedBlockerStatement: "No current statement. A prepared transaction isn't tied to any connection.",
     oldPmmAgent: (serviceName: string, serviceId: string, version: string) =>
       `Service ${serviceName} (id ${serviceId}) has pmm-agent with version ${version} not supporting Real-Time Analytics; pmm-agent 3.12.0 or later is required.`,
     performanceSchemaDisabled:
       'Real-Time Analytics is not supported for this instance: performance_schema is disabled; it is required for Real-Time Analytics',
     pmmServerDatabase: (serviceId: string) =>
-      `Real-Time Analytics is not available for PMM Server's own database (service ${serviceId})`,
+      `Service ${serviceId} is PMM Server's own database. Real-Time Analytics isn't available for it.`,
     postgresqlExportFileName: /^postgresql_rta_export_\d{8}_\d{6}\.csv$/,
     postgresqlTruncatedTooltip:
       'PostgreSQL keeps only the first 1024 bytes of a query by default, so this text is incomplete. To see more, raise track_activity_query_size and restart PostgreSQL.',
     queuedAhead: '1 more transaction ahead',
     readAllStatsMissing:
-      "The monitoring user is not a member of pg_read_all_stats, so other users' sessions are not shown. Grant it pg_monitor or pg_read_all_stats.",
+      "The monitoring user isn't a member of pg_read_all_stats, so other users' sessions aren't shown. To see them, grant it pg_monitor or pg_read_all_stats.",
     releasedByAdvisoryUnlock: (connectionId: number) =>
-      `Connection ${connectionId} is idle outside any transaction, so it holds a session-level lock, such as an advisory lock from pg_advisory_lock(). Committing or rolling back doesn't release it. Calling pg_advisory_unlock() in that session, or ending the session, releases this statement.`,
+      `Connection ${connectionId} holds a session-level lock, such as an advisory lock. To release it, call pg_advisory_unlock_all() in that session, or end the session.`,
     releasedByCommitOrRollback: (connectionId: number) =>
-      `Committing or rolling back the transaction of connection ${connectionId} releases this statement.`,
+      `Committing or rolling back the transaction of connection ${connectionId} releases this statement. A session-level lock, such as an advisory lock, stays until connection ${connectionId} calls pg_advisory_unlock_all() or ends.`,
+    releasedByPreparedCommit:
+      'A transaction prepared with PREPARE TRANSACTION holds the lock. To release it, find the transaction in pg_prepared_xacts and run COMMIT PREPARED or ROLLBACK PREPARED with its gid.',
     runningFor: /^Running for \d+ min$/,
     sessionError: (serviceName: string, reason: string) =>
       `Real-Time Analytics failed for ${serviceName}: ${reason}`,
