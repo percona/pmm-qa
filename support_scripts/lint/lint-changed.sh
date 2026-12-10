@@ -29,6 +29,7 @@ for arg in "$@"; do
   case "$arg" in
     "$QA_ROOT"/*) arg="${arg#"$QA_ROOT"/}" ;;
   esac
+  arg="${arg#./}"
   [ -f "$arg" ] && files+=("$arg")
 done
 [ ${#files[@]} -eq 0 ] && exit 0
