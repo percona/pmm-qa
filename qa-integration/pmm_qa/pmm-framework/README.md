@@ -168,9 +168,6 @@ Agents reach mongod over the network, so only logical backups work. It needs `MI
 `standalone_no_pbm`, and does not support the `extra` compose profile. `PSMDB` `SLOW_OP_MS=<ms>` (default empty: every
 operation is profiled) makes the `pss` or `psa` replica set profile only operations slower than that
 (`operationProfiling.mode: slowOp`), so a member writes a database's `system.profile` only from its first slow operation.
-A version or option not registered there is refused, so a typo
-cannot quietly run a different setup.
-`standalone_no_pbm`, and does not support the `extra` compose profile.
 
 `PSMDB` takes `OPERATIONS=true` (default `false`) to prepare its nodes for Operations for MongoDB scans. Every
 member and `mongos` needs `ip` and a `python3` that builds the venv a scan runs in. The OL9 image has both;
@@ -178,9 +175,9 @@ elsewhere, OL8 included, the setup installs `python3`, `python3-pip` and `iprout
 and fails when the venv still does not build. Every member but an arbiter gets `/root/.mongodb_uri`, mode 600, with the
 `pmm` user, which holds `clusterMonitor`. A scan connects to a service at its node's name, so each node is
 registered under its container name (`rs101`, `mongos`), which every container on `pmm-qa` resolves, rather
-than the usual `rs101._<random>`, replacing any node of that name. The replica set and sharded containers already give Nomad writable
-cgroups and run `pmm-agent` as root. `standalone_no_pbm` runs unprivileged, so it refuses the option. PMM
-Server needs PMM Extensions and `PMM_ENABLE_OM=1`: see
+than the usual `rs101._<random>`. Registration is forced, so it removes any node of that name with its services and agents.
+The replica set and sharded containers already give Nomad writable cgroups and run `pmm-agent` as root.
+`standalone_no_pbm` runs unprivileged, so it refuses the option. PMM Server needs PMM Extensions and `PMM_ENABLE_OM=1`: see
 [`e2e_tests/docker-compose-extensions.yml`](../../../e2e_tests/docker-compose-extensions.yml).
 
 ```bash
