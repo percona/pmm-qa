@@ -110,17 +110,13 @@ export default class HaClusterHelper {
    * fails for good (PMM-15794); restarting the pod makes the sidecar add it again.
    */
   ensurePgDbMonitored = async (api: Api): Promise<void> => {
-    const unmonitored = async (): Promise<string[]> => {
-      const services = (await api.inventoryApi.getServices()).services.map(
-        ({ service_name }) => service_name,
-      );
-
-      return this.k8sHelper
-        .getPodNames(pgDbPodSelector)
-        .filter((podName) => !services.includes(`${this.k8sHelper.namespace}-${podName}`));
-    };
-
-    const podNames = await unmonitored();
+    const serviceNames = async (): Promise<string[]> =>
+      (await api.inventoryApi.getServices()).services.map(({ service_name }) => service_name);
+    const serviceName = (podName: string): string => `${this.k8sHelper.namespace}-${podName}`;
+    const services = await serviceNames();
+    const podNames = this.k8sHelper
+      .getPodNames(pgDbPodSelector)
+      .filter((podName) => !services.includes(serviceName(podName)));
 
     if (podNames.length === 0) return;
 
@@ -128,8 +124,11 @@ export default class HaClusterHelper {
 
     for (const podName of podNames) this.k8sHelper.deletePod(podName).assertSuccess();
 
+    // Waits on the restarted pods' own services: a pod list taken before the StatefulSet recreates them lacks them.
     await expect(async () => {
-      expect(await unmonitored(), 'Every pg-db pod must have its PostgreSQL service').toEqual([]);
+      expect(await serviceNames(), 'Every restarted pg-db pod has its PostgreSQL service').toEqual(
+        expect.arrayContaining(podNames.map(serviceName)),
+      );
     }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.TEN_MINUTES });
     await this.waitForApiServing(api.haApi);
   };
