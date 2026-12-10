@@ -11,6 +11,7 @@ export default class RealTimeAnalyticsPage extends BasePage {
   readonly url = 'pmm-ui/rta/overview';
   readonly durationFilterParameter = 'overview.f.queryExecutionDurationMs';
   readonly expectedTexts = {
+    autoRefresh: (interval: string) => `Auto-refresh: ${interval}`,
     consumerRemedy: (consumer: string) =>
       `UPDATE performance_schema.setup_consumers SET ENABLED='YES' WHERE NAME='${consumer}'`,
     performanceSchemaDisabled:
@@ -321,6 +322,38 @@ export default class RealTimeAnalyticsPage extends BasePage {
     await this.buttons.stopAllSessions.click();
     await this.buttons.stopAgentsButton.click();
     await this.buttons.stopAgentsButton.waitFor({ state: 'hidden', timeout: Timeouts.THREE_SECONDS });
+  };
+
+  verifyAutoRefreshState = async (state: 'paused' | 'running') => {
+    const { button, interval } =
+      state === 'running'
+        ? { button: this.buttons.pauseRealTimeAnalytics, interval: '2s' }
+        : { button: this.buttons.resumeRealTimeAnalytics, interval: 'OFF' };
+
+    await expect(button).toBeVisible();
+    await expect(this.buttons.refreshIntervalDropdown).toHaveText(this.expectedTexts.autoRefresh(interval));
+  };
+
+  verifyElapsedTimeIncreases = async (queryText: string) => {
+    const elapsedTime = await this.getElapsedTimeForQueryByText(queryText);
+
+    expect(elapsedTime, `Elapsed time of ${queryText} in seconds`).toBeGreaterThan(0);
+    await expect
+      .poll(() => this.getElapsedTimeForQueryByText(queryText), {
+        message: `Elapsed time of ${queryText} increases`,
+        timeout: Timeouts.TEN_SECONDS,
+      })
+      .toBeGreaterThan(elapsedTime);
+  };
+
+  verifyElapsedTimeUnchanged = async (queryText: string) => {
+    const elapsedTime = await this.getElapsedTimeForQueryByText(queryText);
+
+    expect(elapsedTime, `Elapsed time of ${queryText} in seconds`).toBeGreaterThan(0);
+    expect(await this.getApiRequestCount(Timeouts.FIVE_SECONDS), 'Queries requested while paused').toBe(0);
+    expect(await this.getElapsedTimeForQueryByText(queryText), `Elapsed time of ${queryText}`).toBe(
+      elapsedTime,
+    );
   };
 
   verifyRequestInterval = async (
