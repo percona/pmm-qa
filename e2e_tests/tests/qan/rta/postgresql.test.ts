@@ -563,6 +563,7 @@ pmmTest(
     const serviceName = 'pg-limited';
     const otherUserLabel = 'rta-pg-other-user';
     const ownUserLabel = 'rta-pg-own-user';
+    const unfilteredLabel = 'rta-pg-unfiltered';
     const pdpgsql = await api.inventoryApi.getServiceDetailsByRegex(pdpgsqlService);
 
     postgresqlHelper.query(pdpgsql.node_name, `CREATE ROLE ${role} LOGIN PASSWORD '${role}';`);
@@ -596,10 +597,16 @@ pmmTest(
           password: role,
           user: role,
         });
+        const unfiltered = await postgresqlHelper.openSession(pdpgsql.node_name, {
+          host: '127.0.0.1',
+          password: role,
+          user: role,
+        });
 
         void otherUser.run(`SELECT pg_sleep(60) /* ${otherUserLabel} */;`);
         await page.goto(rta.getUrlWithServices([serviceId]));
         void ownUser.run(`SELECT pg_sleep(60) /* ${ownUserLabel} */;`);
+        void unfiltered.run(`SELECT pg_sleep(60) /* ${unfilteredLabel} */;`);
         await rta.setQueryTextFilter(ownUserLabel);
 
         await expect(rta.builders.rowByOperation(ownUser.pid, ownUserLabel)).toBeVisible({
@@ -609,9 +616,14 @@ pmmTest(
           expect.objectContaining({ pid: otherUser.pid }),
         ]);
 
-        // Unfiltered, so a row of the other user's session is caught even if its text were hidden.
+        await expect(rta.builders.rowByOperation(unfiltered.pid, unfilteredLabel)).toHaveCount(0);
+
+        // Unfiltered, so the other user's row is caught even with hidden text; the role's second query shows once the debounced filter clears.
         await rta.setQueryTextFilter('');
 
+        await expect(rta.builders.rowByOperation(unfiltered.pid, unfilteredLabel)).toBeVisible({
+          timeout: Timeouts.TEN_SECONDS,
+        });
         await expect(rta.builders.rowByOperation(ownUser.pid, ownUserLabel)).toBeVisible();
         await expect(rta.builders.rowsByOperation(otherUser.pid)).toHaveCount(0);
       },
