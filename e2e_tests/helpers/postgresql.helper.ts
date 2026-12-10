@@ -170,7 +170,6 @@ export default class PostgresqlHelper {
       )
       .assertSuccess();
 
-  // As USER on the postgres database, over TCP to HOST when one is given.
   openSession = async (container: string, { host, password, user = 'postgres' }: PsqlLogin = {}) => {
     const session = new PsqlSession(
       container,
@@ -246,7 +245,6 @@ export default class PostgresqlHelper {
       .assertSuccess();
   };
 
-  // A statement still waiting for a lock has not returned.
   waitForLock = async ({ container, pid }: PsqlSession) => {
     await expect
       .poll(() => this.query(container, `SELECT wait_event_type FROM pg_stat_activity WHERE pid = ${pid};`), {

@@ -618,7 +618,6 @@ pmmTest(
 
         await expect(rta.builders.rowByOperation(unfiltered.pid, unfilteredLabel)).toHaveCount(0);
 
-        // Unfiltered, so the other user's row is caught even with hidden text; the role's second query shows once the debounced filter clears.
         await rta.setQueryTextFilter('');
 
         await expect(rta.builders.rowByOperation(unfiltered.pid, unfilteredLabel)).toBeVisible({
