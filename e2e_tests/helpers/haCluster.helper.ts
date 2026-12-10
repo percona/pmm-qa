@@ -114,9 +114,11 @@ export default class HaClusterHelper {
       (await api.inventoryApi.getServices()).services.map(({ service_name }) => service_name);
     const serviceName = (podName: string): string => `${this.k8sHelper.namespace}-${podName}`;
     const services = await serviceNames();
-    const podNames = this.k8sHelper
-      .getPodNames(pgDbPodSelector)
-      .filter((podName) => !services.includes(serviceName(podName)));
+    const pgDbPods = this.k8sHelper.getPodNames(pgDbPodSelector);
+
+    expect(pgDbPods.length, `Pods matching "${pgDbPodSelector}"`).toBeGreaterThan(0);
+
+    const podNames = pgDbPods.filter((podName) => !services.includes(serviceName(podName)));
 
     if (podNames.length === 0) return;
 
