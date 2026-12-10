@@ -28,6 +28,6 @@ export default class DumpPage extends BasePage {
     password: this.page.getByTestId('dump-support-password'),
   };
   messages = {
-    sentToSupport: this.page.getByText('Datasets were sent to Support.'),
+    sentToSupport: this.page.getByText('Sent to Percona Support'),
   };
 }
