@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import ExecReturn from '@support/types/exec-return.class';
-import { exec, execSilent } from '@helpers/cli-helper';
+import { exec, execSilent, shellQuote } from '@helpers/cli-helper';
 import { getAgentPort } from '@helpers/pmm-admin';
 
 /**
@@ -45,6 +45,20 @@ export async function createSelfSignedCertificate(containerName: string, name: s
  */
 export async function scrapeExporterFromPmmServer(containerName: string, agentId: string, agentPassword: string): Promise<ExecReturn> {
   return execSilent(`docker exec pmm-server curl -sSf -m 5 -u pmm:${agentPassword} http://${containerName}:${await getAgentPort(containerName, agentId)}/metrics`);
+}
+
+/**
+ * HTTP status of an exporter's /metrics requested on the exporter's own host
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   agentId         exporter agent ID
+ * @param   agentPassword   password of the pmm user; none sends no credentials
+ */
+export async function exporterLocalHttpStatus(containerName: string, agentId: string, agentPassword?: string): Promise<string> {
+  const credentials = agentPassword === undefined ? '' : ` -u ${shellQuote(`pmm:${agentPassword}`)}`;
+  const output = await execSilent(`docker exec ${containerName} curl -s -o /dev/null -m 5 -w '%{http_code}'${credentials} http://127.0.0.1:${await getAgentPort(containerName, agentId)}/metrics`);
+
+  return output.stdout.trim();
 }
 
 /**

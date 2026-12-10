@@ -1,5 +1,13 @@
 import pmmTest from '@fixtures/pmmTest';
+import { frameworkServices } from '@helpers/frameworkServices.helper';
 import { serviceConnections, testDatabase, testUser } from '@helpers/serviceConnection.helper';
+import {
+  exporterHttpStatus,
+  exporterLocalHttpStatus,
+  metricsSettingsChanges,
+  ServiceMetricsSettings,
+  toMetricsSettings,
+} from '@helpers/serviceMetrics.helper';
 import { Timeouts } from '@helpers/timeouts';
 import { AgentStatus, GetService } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
@@ -137,3 +145,178 @@ for (const {
     );
   });
 }
+
+pmmTest.describe('Edit service connection | valkey agent password', () => {
+  const { exporterType, serviceRegex } = frameworkServices.valkey;
+  let service: GetService;
+  let container: string;
+  let original: ServiceMetricsSettings;
+
+  pmmTest.beforeEach(async ({ api, dockerHelper, grafanaHelper }) => {
+    await grafanaHelper.authorize();
+    service = await api.inventoryApi.getServiceDetailsByRegex(serviceRegex);
+    container = await dockerHelper.getServiceContainer(api, service);
+    original = toMetricsSettings(await api.inventoryApi.getServiceExporter(service.service_id, exporterType));
+    await api.inventoryApi.updateService(
+      service.service_id,
+      service.service_type,
+      metricsSettingsChanges({ ...original, exposeExporter: false, metricsMode: 'METRICS_MODE_PUSH' }),
+    );
+  });
+
+  pmmTest.afterEach(async ({ api }) => {
+    const { agent_id } = await api.inventoryApi.getServiceExporter(service.service_id, exporterType);
+
+    await api.inventoryApi.updateService(service.service_id, service.service_type, {
+      agent_password: agent_id,
+      ...metricsSettingsChanges(original),
+    });
+  });
+
+  pmmTest(
+    'PMM-T3002 - Verify the Valkey exporter asks for its Agent ID, then only for the agent password set in Edit service @inventory',
+    async ({ api, dockerHelper, editServicePage }) => {
+      const agentPassword = 'Agent_Secret2';
+      const { agent_id, username } = await api.inventoryApi.getServiceExporter(
+        service.service_id,
+        exporterType,
+      );
+      const localStatus = (password?: string) =>
+        exporterLocalHttpStatus(api, dockerHelper, container, service, exporterType, password);
+
+      await pmmTest.step('The exporter asks for its Agent ID', async () => {
+        await expect
+          .poll(() => localStatus(agent_id), {
+            message: 'exporter accepts its Agent ID',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual('200');
+        await expect
+          .poll(() => localStatus(), {
+            message: 'exporter refuses a request without credentials',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual('401');
+        await expect
+          .poll(() => localStatus('wrong-agent-password'), {
+            message: 'exporter refuses a wrong password',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual('401');
+      });
+
+      await pmmTest.step('Set the agent password in Edit service', async () => {
+        await editServicePage.openFromServicesList(service.service_name);
+        await expect(editServicePage.builders.title(service.service_name)).toBeVisible();
+        await editServicePage.editConnection({ agentPassword, username });
+        await editServicePage.verifySaved(await editServicePage.saveChanges(service.service_id));
+        await expect(editServicePage.builders.successMessage(service.service_name)).toBeVisible();
+      });
+
+      await pmmTest.step('The exporter asks only for the new agent password', async () => {
+        await expect
+          .poll(() => localStatus(agent_id), {
+            message: 'exporter refuses its Agent ID',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual('401');
+        await expect
+          .poll(() => localStatus(agentPassword), {
+            message: 'exporter accepts the new agent password',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual('200');
+      });
+
+      await pmmTest.step('PMM Server pulls the metrics with the agent password', async () => {
+        await editServicePage.open(service.service_id);
+        await editServicePage.editMetrics({ metricsMode: 'METRICS_MODE_PULL' });
+        await editServicePage.verifySaved(await editServicePage.saveChanges(service.service_id));
+        await expect(editServicePage.builders.successMessage(service.service_name)).toBeVisible();
+        await expect
+          .poll(() => exporterHttpStatus(api, dockerHelper, container, service, exporterType), {
+            message: 'a pulled exporter refuses PMM Server a request without credentials',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual('401');
+        await expect
+          .poll(
+            async () =>
+              (await api.grafanaApi.getActiveTargets())
+                .filter(({ labels }) => labels.instance === agent_id)
+                .map(({ health }) => health),
+            { message: 'PMM Server scrapes the pulled exporter', timeout: Timeouts.TWO_MINUTES },
+          )
+          .toEqual(['up']);
+        await api.prometheusApi.waitForNewValue(`redis_up{service_name="${service.service_name}"}`, 1);
+      });
+    },
+  );
+
+  pmmTest(
+    'PMM-T3003 - Verify metrics keep arriving when an agent password contains template brackets @inventory',
+    async ({ agentsPage, api, dockerHelper, editServicePage, page, servicesPage }) => {
+      const agentPassword = 'Agent{{Secret1';
+      const bracketsPassword = '{{[[((<<<%';
+      const nodeLoad = `node_load1{node_name="${service.node_name}"}`;
+      const { username } = await api.inventoryApi.getServiceExporter(service.service_id, exporterType);
+      const localStatus = (password?: string) =>
+        exporterLocalHttpStatus(api, dockerHelper, container, service, exporterType, password);
+
+      await pmmTest.step(`Set the agent password ${agentPassword} in Edit service`, async () => {
+        await editServicePage.openFromServicesList(service.service_name);
+        await expect(editServicePage.builders.title(service.service_name)).toBeVisible();
+        await editServicePage.editConnection({ agentPassword, username });
+        await editServicePage.verifySaved(await editServicePage.saveChanges(service.service_id));
+        await expect(editServicePage.builders.successMessage(service.service_name)).toBeVisible();
+      });
+
+      await pmmTest.step('vmagent and the exporter keep running with the agent password', async () => {
+        await expect
+          .poll(() => localStatus(agentPassword), {
+            message: 'exporter accepts the agent password',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual('200');
+        await page.goto(agentsPage.serviceAgentsUrl(service.service_id));
+        await expect(agentsPage.builders.agentStatus('VictoriaMetrics agent')).toHaveText('Running', {
+          timeout: Timeouts.THIRTY_SECONDS,
+        });
+        await expect(agentsPage.builders.agentStatus('Valkey exporter')).toHaveText('Running');
+      });
+
+      await pmmTest.step('The client keeps pushing and the exporter refuses a wrong password', async () => {
+        await api.prometheusApi.waitForNewSample(nodeLoad);
+        await api.prometheusApi.waitForNewValue(`redis_up{service_name="${service.service_name}"}`, 1);
+        await expect
+          .poll(() => localStatus('wrong-agent-password'), {
+            message: 'exporter refuses a wrong password',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual('401');
+      });
+
+      await pmmTest.step(`Set the agent password ${bracketsPassword} in Edit service`, async () => {
+        await editServicePage.open(service.service_id);
+        await editServicePage.editConnection({ agentPassword: bracketsPassword, username });
+        await editServicePage.verifySaved(await editServicePage.saveChanges(service.service_id));
+        await expect(editServicePage.builders.successMessage(service.service_name)).toBeVisible();
+      });
+
+      await pmmTest.step('PMM Server lists the service and the client keeps pushing', async () => {
+        await expect
+          .poll(() => localStatus(bracketsPassword), {
+            message: 'exporter accepts the agent password with every bracket pair',
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual('200');
+        await page.goto(servicesPage.url);
+        await servicesPage.filterByServiceName(service.service_name);
+        await expect(servicesPage.builders.serviceRow(service.service_name)).toBeVisible({
+          timeout: Timeouts.THIRTY_SECONDS,
+        });
+        await api.prometheusApi.waitForNewSample(nodeLoad);
+      });
+    },
+  );
+});
