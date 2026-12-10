@@ -52,6 +52,7 @@ import DataSourcesPage from '@pages/dataSources.page';
 import LoginPage from '@pages/login.page';
 import ChangePasswordPage from '@pages/changePassword.page';
 import ServerApi from '@api/server.api';
+import OperationsApi from '@api/operations.api';
 import SearchDashboardsPage from '@pages/searchDashboards.page';
 import ServiceAccountsPage from '@pages/serviceAccounts.page';
 import UsersPage from '@pages/users.page';
@@ -73,6 +74,7 @@ import AdvisorSchedulerPage from '@pages/advisors/advisorScheduler.page';
 import TestState from '@helpers/upgradeState.helper';
 import OperationsAutomationsPage from '@pages/operations/automations.page';
 import OperationsFleetPage from '@pages/operations/fleet.page';
+import OperationsInstallPage from '@pages/operations/install.page';
 import OperationsNodesPage from '@pages/operations/nodes.page';
 import OperationsSettingsPage from '@pages/operations/settings.page';
 import { OperationsEnv, OperationsFaultNode } from '@interfaces/operations';
@@ -135,10 +137,12 @@ const pmmTest = base.extend<{
   portalRemoval: PortalRemoval;
   queryAnalytics: QueryAnalytics;
   nodesPage: NodesPage;
+  operationsApi: OperationsApi;
   operationsAutomationsPage: OperationsAutomationsPage;
   operationsEnv: OperationsEnv;
   operationsFaultNodes: OperationsFaultNode[];
   operationsFleetPage: OperationsFleetPage;
+  operationsInstallPage: OperationsInstallPage;
   operationsNodesPage: OperationsNodesPage;
   operationsSettingsPage: OperationsSettingsPage;
   realTimeAnalyticsPage: RealTimeAnalyticsPage;
@@ -289,6 +293,7 @@ const pmmTest = base.extend<{
     await mySqlDbHelper.close();
   },
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
+  operationsApi: async ({ page }, use) => await use(new OperationsApi(page.request)),
   operationsAutomationsPage: async ({ page }, use) => await use(new OperationsAutomationsPage(page)),
   operationsEnv: async ({}, use, testInfo) => {
     const envPath = process.env.OM_E2E_ENV ?? '';
@@ -309,6 +314,7 @@ const pmmTest = base.extend<{
     await use(operationsEnv.fault_nodes);
   },
   operationsFleetPage: async ({ page }, use) => await use(new OperationsFleetPage(page)),
+  operationsInstallPage: async ({ page }, use) => await use(new OperationsInstallPage(page)),
   operationsNodesPage: async ({ page }, use) => await use(new OperationsNodesPage(page)),
   operationsSettingsPage: async ({ page }, use) => await use(new OperationsSettingsPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
