@@ -75,7 +75,7 @@ import OperationsAutomationsPage from '@pages/operations/automations.page';
 import OperationsFleetPage from '@pages/operations/fleet.page';
 import OperationsNodesPage from '@pages/operations/nodes.page';
 import OperationsSettingsPage from '@pages/operations/settings.page';
-import { OperationsEnv } from '@interfaces/operations';
+import { OperationsEnv, OperationsFaultNode } from '@interfaces/operations';
 import { readFileSync } from 'node:fs';
 
 const pmmTest = base.extend<{
@@ -137,6 +137,7 @@ const pmmTest = base.extend<{
   nodesPage: NodesPage;
   operationsAutomationsPage: OperationsAutomationsPage;
   operationsEnv: OperationsEnv;
+  operationsFaultNodes: OperationsFaultNode[];
   operationsFleetPage: OperationsFleetPage;
   operationsNodesPage: OperationsNodesPage;
   operationsSettingsPage: OperationsSettingsPage;
@@ -301,6 +302,11 @@ const pmmTest = base.extend<{
     }
 
     await use(env);
+  },
+  operationsFaultNodes: async ({ operationsEnv }, use, testInfo) => {
+    testInfo.skip(operationsEnv.fault_nodes.length === 0, 'Needs fault nodes: ./om start faults');
+
+    await use(operationsEnv.fault_nodes);
   },
   operationsFleetPage: async ({ page }, use) => await use(new OperationsFleetPage(page)),
   operationsNodesPage: async ({ page }, use) => await use(new OperationsNodesPage(page)),

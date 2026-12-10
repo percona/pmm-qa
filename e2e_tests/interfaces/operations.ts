@@ -50,6 +50,13 @@ export interface OperationsFaultNode extends OperationsNode {
   fault: string;
 }
 
+export interface OperationsFaultExpectation {
+  automation: 'Needs attention' | 'Not a target' | 'Ready';
+  scanError?: string;
+  scanFails?: 'node' | 'service';
+  serviceStatus?: 'Down' | 'Up';
+}
+
 export interface OperationsEnv {
   schema_version: 1;
   generated_at: string;
