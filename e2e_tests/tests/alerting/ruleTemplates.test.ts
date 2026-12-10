@@ -99,7 +99,7 @@ pmmTest(
   async ({ alertTemplatesPage }) => {
     await alertTemplatesPage.open();
     await alertTemplatesPage.openEditor();
-    await expect(alertTemplatesPage.elements.editor).toContainText('New alert template');
+    await expect(alertTemplatesPage.elements.editorTitle).toHaveText('New alert template');
     await expect(alertTemplatesPage.buttons.uploadFile).toBeVisible();
     await expect(alertTemplatesPage.buttons.insertExample).toBeEnabled();
     await expect(alertTemplatesPage.buttons.submitTemplate).toHaveText('Add template');
@@ -276,7 +276,7 @@ for (const user of users) {
       await api.alertingApi.uploadTemplate(content);
       await alertTemplatesPage.open();
       await alertTemplatesPage.openEdit(summary);
-      await expect(alertTemplatesPage.elements.editor).toContainText('Edit template');
+      await expect(alertTemplatesPage.elements.editorTitle).toHaveText('Edit template');
       await alertTemplatesPage.verifyEditorYaml(content);
       await expect(alertTemplatesPage.buttons.submitTemplate).toBeDisabled();
 

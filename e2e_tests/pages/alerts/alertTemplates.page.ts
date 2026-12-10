@@ -46,7 +46,8 @@ export default class AlertTemplatesPage extends BasePage {
     detailsYaml: this.page.getByTestId('template-details-yaml'),
     dryRunError: this.page.getByTestId('template-editor-dry-run-error'),
     dynamicBadges: this.page.getByRole('row').getByTestId('dynamic-template-badge'),
-    editor: this.page.getByTestId('template-editor-dialog'),
+    editor: this.page.getByTestId('template-editor'),
+    editorTitle: this.page.getByRole('heading', { level: 2 }),
     nameLocked: this.page.getByTestId('template-editor-name-locked'),
     names: this.page.locator('tbody').getByTestId('template-machine-name'),
     pageRange: this.page.getByText(/^\d+-\d+ of \d+$/),
@@ -116,6 +117,7 @@ export default class AlertTemplatesPage extends BasePage {
     await this.buttons.submitTemplate.click();
     await expect(message).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
     await expect(this.elements.editor).toBeHidden();
+    await expect(this.elements.detailsPane).toBeHidden();
   };
 
   uploadTemplateFile = async (path: string) => {
@@ -159,7 +161,7 @@ export default class AlertTemplatesPage extends BasePage {
     await expect(this.elements.names).toHaveText(shown);
   };
 
-  // Typing into the editor makes it dirty, so closing it asks to discard the changes.
+  // Typing into the editor makes it dirty, so leaving the page asks to discard the changes.
   verifyRefused = async (yaml: string, message: string | RegExp) => {
     await this.openEditor(yaml);
     await expect(this.elements.dryRunError).toContainText(message, { timeout: Timeouts.THIRTY_SECONDS });
