@@ -1,4 +1,4 @@
-import { OperationsFaultExpectation } from '@interfaces/operations';
+import { OperationsFaultExpectation, OperationsInstallFaultExpectation } from '@interfaces/operations';
 
 // What each fault node of the pom-workspace harness shows once a scan has run, keyed by its fault.
 export const operationsFaults: Record<string, OperationsFaultExpectation> = {
@@ -26,4 +26,11 @@ export const expectedFault = (fault: string): OperationsFaultExpectation => {
   if (!expected) throw new Error(`No expectation for the fault node ${fault}: add it to operationsFaults`);
 
   return expected;
+};
+
+// Where an install on each install fault node of the harness stops, keyed by its fault.
+export const operationsInstallFaults: Record<string, OperationsInstallFaultExpectation> = {
+  'low-disk': { diskWarnings: 1, error: 'needs at least 5 GiB free', failsAt: 'Checking the node' },
+  'no-repo': { diskWarnings: 0, error: 'repo.percona.com', failsAt: 'Configuring the Percona repository' },
+  'port-busy': { diskWarnings: 0, error: 'port 27017 is already in use', failsAt: 'Checking the node' },
 };

@@ -57,6 +57,12 @@ export interface OperationsFaultExpectation {
   serviceStatus?: 'Down' | 'Up';
 }
 
+export interface OperationsInstallFaultExpectation {
+  diskWarnings: number;
+  error: string;
+  failsAt: string;
+}
+
 export interface OperationsEnv {
   schema_version: 1;
   generated_at: string;
