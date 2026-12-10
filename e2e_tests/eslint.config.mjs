@@ -288,6 +288,7 @@ export default defineConfig([
             'verifyPanelValues',
             'verifyPanelValuesInView',
             'verifyAgentsHealthy',
+            'verifyGrafanaDidNotExit',
             'verifyServiceAgentsStatus',
             'verifyQanStoredMetricsHaveData',
             'verifyTotalQueryCount',
