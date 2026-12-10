@@ -108,13 +108,15 @@ export default class RealTimeAnalyticsPage extends BasePage {
       this.page.getByTestId(realTimeTableTestId).locator(`//tbody//tr[position()=${rowIndex}]`),
     // A PostgreSQL statement's operation ID is its backend pid, which the session's next statement keeps.
     rowByOperation: (operationId: number, queryText: string) =>
-      this.elements.realTimeTable.getByTestId(`query-${operationId}-row`).filter({ hasText: queryText }),
+      this.builders.rowsByOperation(operationId).filter({ hasText: queryText }),
     rowByQueryText: (queryText: string) =>
       this.page.getByTestId(realTimeTableTestId).locator(`tr`, { hasText: queryText }),
     rowByQueryTextAndHost: (queryText: string, host: string) =>
       this.builders.rowByQueryText(queryText).filter({
         has: this.page.getByTestId(/-host-cell$/).getByText(host, { exact: true }),
       }),
+    rowsByOperation: (operationId: number) =>
+      this.elements.realTimeTable.getByTestId(`query-${operationId}-row`),
     rowsPerPageOption: (pageSize: string) => this.page.getByRole('option', { exact: true, name: pageSize }),
     serviceOption: (serviceId: string) => this.page.getByTestId(`service-option-${serviceId}`),
     serviceOptionInGroup: (technology: RtaTechnology, serviceId: string) =>

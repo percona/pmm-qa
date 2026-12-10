@@ -105,13 +105,21 @@ pmmTest(
       await rta.setQueryTextFilter(queryLabel);
       void session.run(`SELECT pg_sleep(60) /* ${queryLabel} */;`);
 
-      await expect(rta.builders.rowByQueryText(queryLabel)).toHaveCount(2, {
-        timeout: Timeouts.FIVE_SECONDS,
-      });
-
-      for (const { service_name } of [tcp, socket]) {
-        await expect(rta.builders.rowByQueryTextAndHost(queryLabel, service_name)).toBeVisible();
-      }
+      await expect
+        .poll(
+          () =>
+            Promise.all([
+              rta.builders.rowByQueryText(queryLabel).count(),
+              ...[tcp, socket].map(({ service_name }) =>
+                rta.builders.rowByQueryTextAndHost(queryLabel, service_name).count(),
+              ),
+            ]),
+          {
+            message: 'rows in total, then rows of the TCP and the socket service',
+            timeout: Timeouts.FIVE_SECONDS,
+          },
+        )
+        .toEqual([2, 1, 1]);
     });
 
     await pmmTest.step('Verify both sessions are listed as running PostgreSQL sessions', async () => {
@@ -421,8 +429,10 @@ pmmTest(
     });
 
     await pmmTest.step(
-      'Run a 60-second query and look up its pid and query ID in pg_stat_activity',
+      'Run a 60-second query 2 seconds into a transaction and look up its pid and query ID in pg_stat_activity',
       async () => {
+        expect(await details.run('BEGIN;')).toBe('BEGIN');
+        expect(await details.run('SELECT pg_sleep(2);')).toBe('');
         void details.run(`SELECT pg_sleep(60) /* ${detailsLabel} */;`);
 
         await expect
@@ -438,6 +448,8 @@ pmmTest(
 
     const [activity] = postgresqlHelper.getActivity(pdpgsql.node_name, detailsLabel);
 
+    expect(activity.xact_start, 'the transaction starts before the query').not.toBe(activity.query_start);
+
     await pmmTest.step(
       'Open the details of the query and verify what PostgreSQL reports for it',
       async () => {
@@ -450,7 +462,7 @@ pmmTest(
         await expect(rta.elements.detailsClientAppName).toHaveText('psql');
         await expect(rta.elements.detailsQueryId).toHaveText(String(activity.query_id));
         await expect(rta.elements.detailsOperationStartTime).toHaveText(activity.query_start);
-        await expect(rta.elements.detailsTransactionStartTime).toHaveText(activity.query_start);
+        await expect(rta.elements.detailsTransactionStartTime).toHaveText(activity.xact_start);
       },
     );
 
@@ -597,10 +609,11 @@ pmmTest(
           expect.objectContaining({ pid: otherUser.pid }),
         ]);
 
-        await rta.setQueryTextFilter(otherUserLabel);
+        // Unfiltered, so a row of the other user's session is caught even if its text were hidden.
+        await rta.setQueryTextFilter('');
 
-        await expect(rta.elements.noQueriesAvailable).toBeVisible();
-        await expect(rta.builders.rowByOperation(otherUser.pid, otherUserLabel)).toHaveCount(0);
+        await expect(rta.builders.rowByOperation(ownUser.pid, ownUserLabel)).toBeVisible();
+        await expect(rta.builders.rowsByOperation(otherUser.pid)).toHaveCount(0);
       },
     );
 

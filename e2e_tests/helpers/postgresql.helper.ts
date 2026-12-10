@@ -42,7 +42,7 @@ class PsqlSession {
     this.psql.kill();
   };
 
-  // Resolves with what psql printed for the statement once it has run, or with the rest when psql ends first.
+  // Resolves with what psql printed for the statement, or says that psql ended before it finished.
   run = (sql: string) =>
     new Promise<string>((resolve) => {
       const marker = `rta-qa-statement-${++this.statements}`;
@@ -70,10 +70,17 @@ class PsqlSession {
     }
   };
 
+  // Only the statement running when psql ended can own the tail; the ones queued behind it never ran.
   private release = () => {
-    this.ended = true;
+    const tail = this.output.slice(this.printedUpTo).trim();
 
-    for (const { resolve } of this.pending.splice(0)) resolve(this.output.slice(this.printedUpTo).trim());
+    this.ended = true;
+    this.printedUpTo = this.output.length;
+    this.pending
+      .splice(0)
+      .forEach(({ resolve }, index) =>
+        resolve(index === 0 && tail ? `psql ended: ${tail}` : 'psql ended before this statement ran'),
+      );
   };
 }
 
@@ -108,7 +115,7 @@ export default class PostgresqlHelper {
     const sessions = this.sessions.splice(0);
     const failures: string[] = [];
 
-    for (const { container, pid } of sessions) {
+    for (const { container, pid } of sessions.filter((session) => session.pid > 0)) {
       try {
         this.query(container, `SELECT pg_terminate_backend(${pid});`);
       } catch (error) {
@@ -184,11 +191,12 @@ export default class PostgresqlHelper {
 
     this.sessions.push(session);
 
-    const pid = await session.run('SELECT pg_backend_pid();');
+    const printed = await session.run('SELECT pg_backend_pid();');
+    const pid = Number(printed);
 
-    session.pid = Number(pid);
+    if (!(pid > 0)) throw new Error(`psql in ${container} did not connect: ${printed}`);
 
-    if (!(session.pid > 0)) throw new Error(`psql in ${container} did not connect: ${pid}`);
+    session.pid = pid;
 
     return session;
   };
