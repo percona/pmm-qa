@@ -135,7 +135,7 @@ the two then run one after the other, even with `--parallel`:
 
 ```bash
 qa-integration/pmm_qa/pmm-framework/pmm-framework \
-  --database psmdb,SETUP_TYPE=pss --database pcsm,SOURCE=psmdb
+  --database psmdb=8.0,SETUP_TYPE=pss --database pcsm,SOURCE=psmdb
 ```
 
 PCSM's HTTP port has no authentication and also serves `/start` and
@@ -165,7 +165,10 @@ not through PMM Backup Management: an empty `pbm-external` container on the setu
 from the Percona repository, runs one `pbm-agent` per member over the network (the members' own are masked),
 turns PITR on (`pitr.oplogSpanMin=1`) and takes a logical backup every 15 minutes from cron, after a first one at setup.
 Agents reach mongod over the network, so only logical backups work. It needs `MINIO=true` and a setup with PBM, so not
-`standalone_no_pbm`, and does not support the `extra` compose profile. A version or option not registered there is refused, so a typo
+`standalone_no_pbm`, and does not support the `extra` compose profile. `PSMDB` `SLOW_OP_MS=<ms>` (default empty: every
+operation is profiled) makes the `pss` or `psa` replica set profile only operations slower than that
+(`operationProfiling.mode: slowOp`), so a member writes a database's `system.profile` only from its first slow operation.
+A version or option not registered there is refused, so a typo
 cannot quietly run a different setup.
 
 On the PSMDB sharded cluster, `HOT_SHARD=rs1` (or `rs2`) adds a write-only

@@ -32,7 +32,7 @@ pmmTest.beforeAll(async ({ browser }) => {
     if (created) createdUserIds.push(id);
   }
 
-  await grafanaHelper.promoteToEditor(editorUser.id);
+  await grafanaHelper.setRole(editorUser.id, 'Editor');
   await page.close();
 });
 

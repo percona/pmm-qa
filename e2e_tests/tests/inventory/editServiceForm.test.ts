@@ -115,7 +115,7 @@ for (const role of ['Viewer', 'Editor'] as const) {
       ({ id: userId } = await grafanaHelper.findOrCreateUser(username, formUserPassword));
 
       // Grafana gives a new user the Viewer role.
-      if (role === 'Editor') await grafanaHelper.promoteToEditor(userId);
+      if (role === 'Editor') await grafanaHelper.setRole(userId, 'Editor');
     });
 
     pmmTest.afterEach(async ({ grafanaHelper }) => {

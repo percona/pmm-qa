@@ -532,7 +532,7 @@ stub_prebaked_docker() {
   parse_database_spec 'psmdb,SETUP_TYPE=psa,COMPOSE_PROFILES=extra,MINIO=false'
   dispatch_setup
 
-  grep -q '^tag pmm-qa/psmdb:8.0-ol9 replica_member/local$' "$DOCKER_CALLS"
+  grep -q '^tag pmm-qa/psmdb:8.3-ol9 replica_member/local$' "$DOCKER_CALLS"
   ! grep -q 'minio createbucket' "$DOCKER_CALLS" || false
   grep -Fq '{ _id: 2, host: "rs103:27017", arbiterOnly: true }' "$DOCKER_CALLS"
   grep -Fq '{ _id: 2, host: "rs203:27017", arbiterOnly: true }' "$DOCKER_CALLS"
@@ -679,6 +679,39 @@ recorded_config_dir() {
   line=$(grep '^config ' "$DOCKER_CALLS" | tail -n 1)
   [[ $line =~ $re ]]
   printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+@test "PSMDB SLOW_OP_MS profiles only slower operations on the replica set and is refused elsewhere" {
+  stub_prebaked_docker
+  record_compose_config_dirs
+  TMPDIR=$BATS_TEST_TMPDIR
+  parse_database_spec 'psmdb,SETUP_TYPE=pss,SLOW_OP_MS=100,MINIO=false'
+  dispatch_setup
+
+  local dir
+  dir=$(recorded_config_dir rs)
+  [[ $dir == "$BATS_TEST_TMPDIR"/pmm-framework-psmdb-slowop.mongod-rs.* ]]
+  grep -q '^  mode: slowOp$' "$dir/mongod.conf"
+  grep -q '^  slowOpThresholdMs: 100$' "$dir/mongod.conf"
+  grep -q '^  replSetName: "rs"$' "$dir/mongod.conf"
+  grep -q '^  mode: all$' "$QA_INTEGRATION_ROOT/pmm_psmdb-pbm_setup/conf/mongod-rs/mongod.conf"
+
+  : >"$DOCKER_CALLS"
+  parse_database_spec 'psmdb,SETUP_TYPE=pss,QUERY_SOURCE=mongolog,SLOW_OP_MS=250,MINIO=false'
+  dispatch_setup
+  dir=$(recorded_config_dir rs)
+  grep -q '^  slowOpThresholdMs: 250$' "$dir/mongod.conf"
+  assert_file_log "$dir/mongod.conf" /var/log/mongo/mongod.log
+
+  : >"$DOCKER_CALLS"
+  parse_database_spec 'psmdb,SETUP_TYPE=sharding,SLOW_OP_MS=100'
+  run dispatch_setup
+  [[ $status -ne 0 && $output == *"PSMDB SLOW_OP_MS needs SETUP_TYPE pss or psa, got 'sharding'."* ]]
+
+  parse_database_spec 'psmdb,SETUP_TYPE=pss,SLOW_OP_MS=fast'
+  run dispatch_setup
+  [[ $status -ne 0 && $output == *"PSMDB SLOW_OP_MS must be a whole number of milliseconds, got 'fast'."* ]]
+  [[ ! -s $DOCKER_CALLS ]]
 }
 
 @test "PSMDB QUERY_SOURCE=mongolog gives the replica set a file log and registers its members with mongolog" {
@@ -1023,7 +1056,7 @@ STUB
   dispatch_setup
 
   ! grep -q 'replica_member/local' "$DOCKER_CALLS" || false
-  grep -q '^    image: pmm-qa/psmdb:8.0-ol9$' "$BATS_TEST_TMPDIR/override.yml"
+  grep -q '^    image: pmm-qa/psmdb:8.3-ol9$' "$BATS_TEST_TMPDIR/override.yml"
   ! grep -q 'minio createbucket' "$DOCKER_CALLS" || false
   # shellcheck disable=SC2016
   grep -Fq 'PMM_AGENT_SERVER_PASSWORD: "${ADMIN_PASSWORD}"' "$BATS_TEST_TMPDIR/override.yml"

@@ -16,8 +16,9 @@
 # SCAN_SHARD=rs1 or rs2 a load of queries that examine many documents per one returned;
 # 'standalone_no_pbm' is one mongod in its own container, with no replica set and no PBM.
 # QUERY_SOURCE=mongolog makes every mongod and mongos log to a file for QAN to read.
+# SLOW_OP_MS=100 makes the pss or psa replica set profile only operations slower than 100 ms.
 setup_psmdb() {
-  local version ol client setup_type profile gssapi minio mongot mongot_version storage hot_shard scan_shard option query_source external_pbm tarball='' suffix
+  local version ol client setup_type profile gssapi minio mongot mongot_version storage hot_shard scan_shard option query_source external_pbm slow_op_ms tarball='' suffix
   version=$(resolved_version PSMDB_VERSION PSMDB "$DB_VERSION")
   ol=$(resolve_value PSMDB OL_VERSION DB_CONFIG)
   client=$(resolved_client_version PSMDB DB_CONFIG)
@@ -37,6 +38,7 @@ setup_psmdb() {
   mongot_version=$(resolve_value PSMDB MONGOT_VERSION DB_CONFIG)
   storage=$(resolve_value PSMDB STORAGE_ENGINE DB_CONFIG)
   storage=${storage,,}
+  slow_op_ms=$(resolve_value PSMDB SLOW_OP_MS DB_CONFIG)
   suffix=$RANDOM
 
   case $setup_type in
@@ -50,6 +52,10 @@ setup_psmdb() {
     profiler | mongolog | none) ;;
     *) die "Unsupported PSMDB QUERY_SOURCE '$query_source'." ;;
   esac
+  if [[ -n $slow_op_ms ]]; then
+    [[ $slow_op_ms =~ ^[1-9][0-9]*$ ]] || die "PSMDB SLOW_OP_MS must be a whole number of milliseconds, got '$slow_op_ms'."
+    [[ $setup_type == pss || $setup_type == psa ]] || die "PSMDB SLOW_OP_MS needs SETUP_TYPE pss or psa, got '$setup_type'."
+  fi
   for option in "HOT_SHARD=$hot_shard" "SCAN_SHARD=$scan_shard"; do
     case ${option#*=}:$setup_type in
       :* | rs[12]:shards | rs[12]:sharding) ;;
@@ -291,6 +297,28 @@ psmdb_mongolog_config() {
   printf '%s\n' "$dir"
 }
 
+# With mode all every member writes system.profile for every database, which hides what a customer's members do.
+# Usage: psmdb_slow_op_config CONFIG_DIR CONFIG_FILE MS
+psmdb_slow_op_config() {
+  local dir
+
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/pmm-framework-psmdb-slowop.${1##*/}.XXXXXX") ||
+    die 'Creating a private slowOp config directory failed.'
+
+  cp -R "$1/." "$dir" || die "Copying $1 failed."
+
+  [[ ! -L "$dir/$2" ]] || die "$dir/$2 must not be a symlink."
+  sed "s/^  mode: all\$/  mode: slowOp/; s/^  slowOpThresholdMs: [0-9]*\$/  slowOpThresholdMs: $3/" "$1/$2" >"$dir/$2" ||
+    die "Copying $1/$2 failed."
+
+  grep -q '^  mode: slowOp$' "$dir/$2" || die "$1/$2 has no 'mode: all' line to change."
+  grep -q "^  slowOpThresholdMs: $3\$" "$dir/$2" || die "$1/$2 has no 'slowOpThresholdMs' line to change."
+
+  chmod 755 "$dir" || die "Making $dir accessible to MongoDB failed."
+
+  printf '%s\n' "$dir"
+}
+
 # From 8.1 an arbiter added by hostname needs percona/pmm#6024 (PMM-15650, 3.11.0); older
 # released clients use the localhost exception. Dev builds (3.10.1-v3-...) carry the fix.
 psmdb_arbiter_host() {
@@ -328,6 +356,9 @@ psmdb_replica_set() {
   fi
   if [[ $query_source == mongolog ]]; then
     config_dir=$(psmdb_mongolog_config "$config_dir" mongod.conf /var/log/mongo/mongod.log)
+  fi
+  if [[ -n $slow_op_ms ]]; then
+    config_dir=$(psmdb_slow_op_config "$config_dir" mongod.conf "$slow_op_ms")
   fi
   if [[ $config_dir != ./conf/mongod-rs ]]; then
     export MONGOD_RS_CONFIG_DIR=$config_dir

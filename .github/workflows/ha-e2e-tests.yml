@@ -78,6 +78,13 @@ jobs:
           ref: ${{ env.PMM_QA_BRANCH }}
           path: ./pmm-qa
 
+      - name: Prepare the runner (resilient apt-get update)
+        run: |
+          script=pmm-qa/.github/scripts/prepare-gh-runner.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script" --apt-only
+
       - name: Cleanup disk space on a worker according to https://github.com/actions/runner-images/issues/2840#issuecomment-790492173
         run: |
           sudo rm -rf /usr/share/dotnet

@@ -101,6 +101,14 @@ export default class Dashboards extends BasePage {
         .locator('xpath=ancestor::tr'),
     panelLegendSeries: (panelName: string) =>
       this.builders.panelByExactName(panelName).locator('button[class*="LegendLabel"]'),
+    panelLegendSeriesByName: (panelName: string, seriesName: string) =>
+      this.builders.panelLegendSeries(panelName).getByText(seriesName, { exact: true }),
+    panelLegendSeriesIcon: (panelName: string, seriesName: string) =>
+      this.builders
+        .panelByExactName(panelName)
+        .getByRole('row')
+        .filter({ has: this.page.getByRole('button', { exact: true, name: seriesName }) })
+        .getByTestId('series-icon'),
     panelLegendSeriesNames: (panelName: string) =>
       this.builders.panelByExactName(panelName).locator('table tbody tr td:first-child'),
     panelMenuIconByName: (panelName: string) => this.builders.panelHeaderByName(panelName).getByTitle('menu'),
@@ -127,12 +135,16 @@ export default class Dashboards extends BasePage {
         .tableRows(panelName)
         .nth(rowIndex)
         .locator(`[role="gridcell"][aria-colindex="${columnIndex + 1}"]`),
+    tableCellByText: (panelName: string, text: string) =>
+      this.builders.panelContentByExactName(panelName).getByRole('gridcell', { exact: true, name: text }),
     tableCellFilterForValue: (panelName: string, rowIndex: number, columnIndex: number) =>
       this.builders
         .tableCell(panelName, rowIndex, columnIndex)
         .getByRole('button', { name: 'Filter for value' }),
     tableCellLink: (panelName: string, rowIndex: number, columnIndex: number) =>
       this.builders.tableCell(panelName, rowIndex, columnIndex).getByRole('link'),
+    tableColumnHeaders: (panelName: string) =>
+      this.builders.panelContentByExactName(panelName).getByRole('columnheader'),
     tableLink: (panelName: string, linkText: string) =>
       this.builders.panelContentByExactName(panelName).getByRole('link', { exact: true, name: linkText }),
     tableRow: (panelName: string, rowText: string) =>
@@ -186,7 +198,9 @@ export default class Dashboards extends BasePage {
     variableOptions: this.grafanaIframe().getByTestId('data-testid Select option'),
   };
   inputs = {};
-  messages = {};
+  messages = {
+    errorAlert: this.grafanaIframe().getByTestId('data-testid Alert error'),
+  };
 
   readonly panels = () => Panels(this.page);
 
@@ -323,6 +337,38 @@ export default class Dashboards extends BasePage {
 
   getLegendNumber = async (panelName: string, seriesName: string, column: 'Max' | 'Mean' | 'Min') =>
     parseFloat(await this.builders.legendValue(panelName, seriesName, column).innerText());
+
+  // Median canvas row of the pixels drawn in a series' legend colour: a smaller value is higher on the graph.
+  getSeriesMedianY = async (panelName: string, seriesName: string): Promise<number> => {
+    const color = await this.builders
+      .panelLegendSeriesIcon(panelName, seriesName)
+      .evaluate((icon) => getComputedStyle(icon).backgroundColor);
+
+    return this.builders
+      .panelCanvasByExactName(panelName)
+      .first()
+      .evaluate((canvas: HTMLCanvasElement, rgb) => {
+        const [red, green, blue] = (rgb.match(/\d+/g) ?? []).map(Number);
+        const context = canvas.getContext('2d');
+
+        if (!context) return Number.NaN;
+
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        const rows: number[] = [];
+
+        for (let i = 0; i < data.length; i += 4) {
+          if (
+            Math.abs(data[i] - red) <= 8 &&
+            Math.abs(data[i + 1] - green) <= 8 &&
+            Math.abs(data[i + 2] - blue) <= 8
+          ) {
+            rows.push(Math.floor(i / 4 / canvas.width));
+          }
+        }
+
+        return rows.length > 0 ? rows[Math.floor(rows.length / 2)] : Number.NaN;
+      }, color);
+  };
 
   getStatColor = async (panelName: string): Promise<'green' | 'orange' | 'red'> => {
     const background = await this.builders
@@ -471,6 +517,41 @@ export default class Dashboards extends BasePage {
       await this.builders.panelMenuItemByName('Share').hover();
       await this.builders.panelMenuItemByName('Share link').click();
     });
+  };
+
+  // A collapsed Service Summary row starts its summary only when expanded; the status is that request's.
+  openServiceSummary = async (url: string, serviceId: string) => {
+    await this.page.goto(url);
+    await this.waitForDashboardToLoad();
+
+    const summary = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(apiEndpoints.actions.startServiceAction) &&
+        (response.request().postData() ?? '').includes(`"service_id":"${serviceId}"`),
+      { timeout: Timeouts.THIRTY_SECONDS },
+    );
+
+    await this.expandRow('Service Summary');
+
+    return (await summary).status();
+  };
+
+  // System Summary first queries the default node, pmm-server, until a refresh (PMM-9884); the status is the refresh's.
+  openSystemSummary = async (url: string, nodeId: string) => {
+    await this.page.goto(url);
+    await this.waitForDashboardToLoad();
+    await this.builders.panelByExactName('System Summary').scrollIntoViewIfNeeded();
+
+    const summary = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(apiEndpoints.actions.startNodeAction) &&
+        (response.request().postData() ?? '').includes(`"node_id":"${nodeId}"`),
+      { timeout: Timeouts.THIRTY_SECONDS },
+    );
+
+    await this.elements.refreshButton.click();
+
+    return (await summary).status();
   };
 
   // Grafana pins a graph tooltip only on a click right at a series point (closestSeriesIdx in
@@ -865,6 +946,23 @@ export default class Dashboards extends BasePage {
       `the last ${timeFrame}`,
     );
     await expect(this.elements.slowQueriesCount).toHaveText(/^[1-9]\d*$/);
+  };
+
+  // toPass, not poll: a refresh that is still loading throws, and that has to be retried too.
+  // The first fixedRows rows are compared in the panel's order, the rest sorted by sortColumn.
+  verifyTableRowsAfterRefresh = async (
+    panelName: string,
+    sortColumn: string,
+    expected: Record<string, string>[],
+    timeout: Timeouts,
+    fixedRows = 0,
+  ) => {
+    await expect(async () => {
+      const rows = await this.getTableRowsAfterRefresh(panelName);
+      const sorted = rows.slice(fixedRows).sort((a, b) => a[sortColumn].localeCompare(b[sortColumn]));
+
+      expect([...rows.slice(0, fixedRows), ...sorted]).toEqual(expected);
+    }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout });
   };
 
   waitForDashboardToLoad = async () => {
