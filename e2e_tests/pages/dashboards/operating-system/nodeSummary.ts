@@ -65,6 +65,10 @@ export default class NodeSummaryDashboard implements DashboardInterface {
     >,
     panelName: 'Service Types',
   };
+  systemSummaryReport = {
+    heading: '# Percona Toolkit System Summary Report',
+    hostname: (nodeName: string) => new RegExp(`Hostname \\| ${nodeName}\\b`),
+  };
 
   expectedServiceRows = (services: GetService[], nodeId: string, status: string) =>
     services

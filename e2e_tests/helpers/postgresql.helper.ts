@@ -203,9 +203,9 @@ export default class PostgresqlHelper {
   pgbench = (container: string, args: string) =>
     this.cliHelper.execute(`docker exec ${container} pgbench ${args}`).assertSuccess();
 
-  query = (container: string, query: string, user = 'postgres') =>
+  query = (container: string, query: string, user = 'postgres', database = user) =>
     this.cliHelper
-      .execute(`docker exec ${container} psql -U ${user} -tAc ${CliHelper.shellQuote(query)}`)
+      .execute(`docker exec ${container} psql -U ${user} -d ${database} -tAc ${CliHelper.shellQuote(query)}`)
       .assertSuccess()
       .stdout.trim();
 
