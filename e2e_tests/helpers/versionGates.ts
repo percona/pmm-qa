@@ -35,6 +35,7 @@ export const minPmmVersion: Record<string, string> = {
   'PMM-T2982': '3.12.0',
   'PMM-T2983': '3.12.0',
   'PMM-T2986': '3.12.0',
+  'PMM-T2989': '3.12.0',
 };
 
 // Left menu items, by selectMenuItem path, that PMM-T2202 skips when the running server is below this version.

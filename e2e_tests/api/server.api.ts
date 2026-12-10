@@ -22,9 +22,9 @@ interface ServerVersionResponse {
 export default class ServerApi {
   constructor(private request: APIRequestContext) {}
 
-  getDistributionMethod = async (): Promise<string> => {
+  getDistributionMethod = async (referer?: string): Promise<string> => {
     const response = await this.request.get(apiEndpoints.server.serverVersion, {
-      headers: GrafanaHelper.getAuthHeader(),
+      headers: { ...GrafanaHelper.getAuthHeader(), ...(referer ? { Referer: referer } : {}) },
     });
 
     expect(response.status()).toEqual(200);

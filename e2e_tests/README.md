@@ -66,6 +66,9 @@ not start with `@advisors`, which `--grep` would also match.
 with debug telemetry every 15 s, and read the reports it logs as "Telemetry captured". It monitors the
 `ps_pmm_*` container from `pmm-framework --database ps=8.4` twice, as two remote services.
 
+`@server-telemetry` tests start their own PMM Server, `pmm-server-api-usage-telemetry` on port 461,
+with debug telemetry every 15 s, and read the reports it logs as "Telemetry captured". They need no database.
+
 `@advisor-databases` tests start their own `mysql:5.7`, `mongo:8.2` and `postgres:17` containers, plus MySQL 8.0 to
 26.x, Percona Server 8.4 and 9.7 and MariaDB 10.11 and 11.8 containers for the replica Advisor test, on the
 `pmm-qa` network and add them as remote services that PMM Server's own agent monitors. `mysql:5.7` has no
@@ -211,6 +214,7 @@ For test, page-object, fixture, and helper conventions, see [CONTRIBUTING.md](./
 - `@qan`
 - `@rbac`
 - `@rta`
+- `@server-telemetry`
 - `@service-account`
 - `@settings`
 - `@ssl`
