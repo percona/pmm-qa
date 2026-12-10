@@ -11,9 +11,10 @@ pmmTest(
   'PMM-T00001 + PMM-T00002 - Verify a follower replica System Summary names the replica its pmm-agent is connected to, Verify it names the new leader after a leader failover @pmm-ha',
   async ({ api, dashboard, haClusterHelper }) => {
     const podNames = haClusterHelper.podNames();
-    const leader = haClusterHelper.leaderFromPods(podNames);
 
     expect(podNames.length, 'HA runs more than one PMM Server pod').toBeGreaterThan(1);
+
+    const leader = haClusterHelper.leaderFromPods(podNames);
 
     await dashboard.verifyHaSystemSummaries(leader, await haClusterHelper.pmmAgentConnections(api, leader));
 
