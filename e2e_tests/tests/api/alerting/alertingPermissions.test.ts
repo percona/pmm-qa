@@ -47,7 +47,7 @@ pmmTest.describe('Alerting permissions API tests @alerting', () => {
   pmmTest.beforeEach(async ({ grafanaHelper }) => {
     viewerId = await grafanaHelper.createUser(viewer.login, viewer.password);
     editorId = await grafanaHelper.createUser(editor.login, editor.password);
-    await grafanaHelper.promoteToEditor(editorId);
+    await grafanaHelper.setRole(editorId, 'Editor');
   });
 
   pmmTest.afterEach(async ({ grafanaHelper }) => {

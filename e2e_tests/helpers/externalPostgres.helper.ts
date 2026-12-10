@@ -61,10 +61,10 @@ export default class ExternalPostgresHelper {
       .toBe('healthy');
   };
 
-  startPostgres = async (postgresContainer: string, ssl: boolean) => {
+  startPostgres = async (postgresContainer: string, ssl: boolean, postgresDataDir = dataDir) => {
     this.cliHelper.execSilent('docker network create pmm-qa || true');
     this.cliHelper
-      .execSilent(`mkdir -p ${workDir} && sudo install -d -o 26 -g 26 -m 0700 ${dataDir}`)
+      .execSilent(`mkdir -p ${workDir} && sudo install -d -o 26 -g 26 -m 0700 ${postgresDataDir}`)
       .assertSuccess();
 
     if (ssl) {
@@ -92,7 +92,7 @@ export default class ExternalPostgresHelper {
       .execute(
         `docker run -d --name ${postgresContainer} --restart always --network=pmm-qa
           -e POSTGRES_PASSWORD=pmm_password -e POSTGRES_DB=grafana
-          -v ${dataDir}:/var/lib/postgresql/data
+          -v ${postgresDataDir}:/var/lib/postgresql/data
           ${ssl ? `-v ${sslDir}:/var/lib/postgresql/ssl` : ''}
           ${postgresImage} postgres
           ${ssl ? '-c ssl=on -c ssl_ca_file=/var/lib/postgresql/ssl/ca.crt -c ssl_cert_file=/var/lib/postgresql/ssl/server.crt -c ssl_key_file=/var/lib/postgresql/ssl/server.key' : ''}
