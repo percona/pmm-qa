@@ -291336,15 +291336,18 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
-    "claims": [
+    "investigations": [
       {
-        "by": "Investigator routine",
-        "at": "2026-12-10T03:34:57Z",
         "suites": [
           "HA, OpenShift & GSSAPI"
-        ]
+        ],
+        "verdict": "product bug",
+        "summary": "PMM-15794 again: one of PMM HA's internal PostgreSQL pods, this time the primary, stayed unmonitored after install because its sidecar's AddService call hit a Patroni switchover (0A000) and was never retried. PostgreSQL Primary showed No active instance (PMM-T2289, both lanes), and PMM-T2108 saw 2 of 3 PostgreSQL sources in backup-restore.",
+        "link": "https://perconadev.atlassian.net/browse/PMM-15794",
+        "by": "Investigator routine",
+        "at": "2026-12-10T03:39:26Z"
       }
-    ]
+    ],
+    "claims": []
   }
 ]
