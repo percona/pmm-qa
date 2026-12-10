@@ -87,7 +87,7 @@ list_databases() {
 register_database PSMDB \
   '6.0 7.0 8.0 8.3' \
   'CLIENT_VERSION SETUP_TYPE COMPOSE_PROFILES OL_VERSION GSSAPI STORAGE_ENGINE MINIO QUERY_SOURCE MONGOT MONGOT_VERSION EXTERNAL_PBM HOT_SHARD SCAN_SHARD OPERATIONS' \
-  'DEFAULT_VERSION=8.0' \
+  'DEFAULT_VERSION=8.3' \
   'CLIENT_VERSION=latest-tarball' 'SETUP_TYPE=pss' 'COMPOSE_PROFILES=classic' \
   'OL_VERSION=9' 'GSSAPI=false' 'STORAGE_ENGINE=wiredTiger' 'MINIO=true' 'QUERY_SOURCE=profiler' 'EXTERNAL_PBM=false' 'HOT_SHARD=' 'SCAN_SHARD=' \
   'MONGOT=false' 'MONGOT_VERSION=1.70.5-3' 'OPERATIONS=false'
@@ -96,7 +96,7 @@ register_database PSMDB \
 register_database SSL_PSMDB \
   "${DB_VERSIONS[PSMDB]}" \
   'CLIENT_VERSION MINIO' \
-  'DEFAULT_VERSION=8.0' \
+  'DEFAULT_VERSION=8.3' \
   'CLIENT_VERSION=latest-tarball' 'MINIO=false'
 
 # Its source and target replica sets run on the psmdb image; setup_pcsm

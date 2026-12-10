@@ -14,8 +14,8 @@ services:
     image: ${DOCKER_VERSION:-perconalab/pmm-server:3-dev-latest}
     container_name: pmm-server
     ports:
-      - "80:8080"
-      - "443:8443"
+      - "${PMM_BIND_ADDRESS:-0.0.0.0}:80:8080"
+      - "${PMM_BIND_ADDRESS:-0.0.0.0}:443:8443"
     environment:
       - PMM_DEBUG=1
       - PMM_ENABLE_ACCESS_CONTROL=1

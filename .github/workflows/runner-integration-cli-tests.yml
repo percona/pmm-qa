@@ -100,6 +100,13 @@ jobs:
           repository: percona/pmm-qa
           path: ./pmm-qa
 
+      - name: Prepare the runner (resilient apt-get update, free host ports 80/443)
+        run: |
+          script=pmm-qa/.github/scripts/prepare-gh-runner.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script"
+
       - name: Install playwright
         working-directory: ./pmm-qa/cli
         run: |
@@ -142,7 +149,7 @@ jobs:
         if: ${{ steps.select_tests.outputs.has_tests == 'true' }}
         run: |
           docker create -v /srv --name pmm-server-data ${{ env.PMM_SERVER_IMAGE }}
-          docker run -d -p 80:8080 -p 443:8443 -p 9000:9000 \
+          docker run -d -p 127.0.0.1:80:8080 -p 127.0.0.1:443:8443 -p 9000:9000 \
             -e PMM_ENABLE_INTERNAL_PG_QAN=1 \
             -e PMM_ENABLE_TELEMETRY=0 \
             -e PERCONA_TEST_PLATFORM_ADDRESS=https://check-dev.percona.com:443 \

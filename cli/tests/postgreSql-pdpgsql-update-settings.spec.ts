@@ -140,7 +140,15 @@ test.describe('Percona Distribution for PostgreSQL pmm-admin update settings', {
       const certificate = await pmmCli.createSelfSignedCertificate(containerName, tlsFilesName);
 
       // This setup has no TLS server, so the connection check is skipped: the test covers what the update sends and hides, not the handshake.
-      const output = await update(`--tls --tls-skip-verify --tls-ca-file=${certificate.cert} --tls-cert-file=${certificate.cert} --tls-key-file=${certificate.key} --skip-connection-check`);
+      // The exporter is still reporting its first start, and such a status report can revert the update (PMM-15835).
+      const output = await pmmAdmin.updateServiceUntilPersisted(
+        containerName,
+        'postgresql',
+        `${serviceName} --tls --tls-skip-verify --tls-ca-file=${certificate.cert} --tls-cert-file=${certificate.cert} --tls-key-file=${certificate.key} --skip-connection-check`,
+        async () => {
+          expect((await pmmApi.getServerAgent(exporterId)).tls, 'TLS is not turned on on PMM Server').toBe(true);
+        },
+      );
       expect(pmmAdmin.getChangedSettings(output).sort()).toEqual([
         '--tls (was --no-tls)',
         '--tls-ca-file (new value)',
@@ -149,7 +157,6 @@ test.describe('Percona Distribution for PostgreSQL pmm-admin update settings', {
         '--tls-skip-verify (was --no-tls-skip-verify)',
       ]);
       expect(pmmAdmin.getCurrentSettings(output)).toContain('--tls-key-file=***');
-      expect((await pmmApi.getServerAgent(exporterId)).tls, 'TLS is not turned on on PMM Server').toBe(true);
     });
 
     test('PMM-T2785 - Verify pmm-admin update postgresql swaps the pg_stat_monitor agent for the pg_stat_statements agent and back', async ({}) => {

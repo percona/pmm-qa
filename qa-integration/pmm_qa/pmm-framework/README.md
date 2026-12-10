@@ -135,7 +135,7 @@ the two then run one after the other, even with `--parallel`:
 
 ```bash
 qa-integration/pmm_qa/pmm-framework/pmm-framework \
-  --database psmdb,SETUP_TYPE=pss --database pcsm,SOURCE=psmdb
+  --database psmdb=8.0,SETUP_TYPE=pss --database pcsm,SOURCE=psmdb
 ```
 
 PCSM's HTTP port has no authentication and also serves `/start` and
