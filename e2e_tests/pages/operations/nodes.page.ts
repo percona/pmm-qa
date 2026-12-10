@@ -6,12 +6,12 @@ export default class OperationsNodesPage extends BasePage {
   builders = {
     installButton: (nodeName: string) =>
       this.builders.nodeRow(nodeName).getByRole('button', { exact: true, name: 'Install MongoDB' }),
-    noDatabase: (nodeName: string) =>
-      this.builders.nodeRow(nodeName).getByText('No database', { exact: true }),
     nodeRow: (nodeName: string) =>
       this.page
         .locator(tableDataRows)
         .filter({ has: this.page.getByRole('cell', { exact: true, name: nodeName }) }),
+    nodeText: (nodeName: string, text: string) =>
+      this.builders.nodeRow(nodeName).getByText(text, { exact: true }),
   };
   buttons = {};
   elements = {

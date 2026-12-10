@@ -18,6 +18,8 @@ export default class OperationsFleetPage extends BasePage {
         has: this.page.getByRole('cell', { exact: true, name: serviceName }),
         hasNot: this.page.getByRole('table'),
       }),
+    memberText: (serviceName: string, text: string) =>
+      this.builders.memberRow(serviceName).getByText(text, { exact: true }),
   };
   buttons = {
     expandAll: this.page.getByRole('button', { exact: true, name: 'Expand all' }),
