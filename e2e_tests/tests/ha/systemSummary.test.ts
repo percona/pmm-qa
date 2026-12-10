@@ -16,7 +16,10 @@ pmmTest(
 
     const leader = haClusterHelper.leaderFromPods(podNames);
 
-    await dashboard.verifyHaSystemSummaries(leader, await haClusterHelper.pmmAgentConnections(api, leader));
+    await dashboard.verifyHaSystemSummaries(
+      leader,
+      await haClusterHelper.pmmAgentConnections(api, leader, podNames),
+    );
 
     const { connections, newLeader } = await pmmTest.step(
       `Restart the leader pod "${leader}" and wait for its pmm-agent to reconnect`,
@@ -24,7 +27,12 @@ pmmTest(
         const elected = await haClusterHelper.failoverFrom(api.haApi, leader);
 
         return {
-          connections: await haClusterHelper.pmmAgentConnections(api, elected, Timeouts.FIVE_MINUTES),
+          connections: await haClusterHelper.pmmAgentConnections(
+            api,
+            elected,
+            podNames,
+            Timeouts.FIVE_MINUTES,
+          ),
           newLeader: elected,
         };
       },

@@ -276,6 +276,7 @@ export default class HaClusterHelper {
   pmmAgentConnections = async (
     api: Api,
     leader: string,
+    serverPodNames: string[],
     timeout: Timeouts = Timeouts.TWO_MINUTES,
   ): Promise<HaPmmAgentConnection[]> => {
     const [clientPod] = this.clientPodNames();
@@ -284,7 +285,7 @@ export default class HaClusterHelper {
 
     const clientNode = this.clientNodeName(clientPod);
     const connected = await api.inventoryApi.waitForPmmAgentsConnected(
-      [...this.podNames(), clientNode],
+      [...serverPodNames, clientNode],
       timeout,
     );
 
