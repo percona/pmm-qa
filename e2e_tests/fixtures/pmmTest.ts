@@ -10,6 +10,7 @@ import AccessControlHelper from '@helpers/accessControl.helper';
 import AccessRolesPage from '@pages/accessRoles.page';
 import ArgoCdHelper from '@helpers/argocd.helper';
 import ClickHouseHelper from '@helpers/clickhouse.helper';
+import OperationsHelper from '@helpers/operations.helper';
 import Credentials from '@helpers/credentials.helper';
 import ExternalPostgresHelper from '@helpers/externalPostgres.helper';
 import GrafanaDatabaseHelper from '@helpers/grafanaDatabase.helper';
@@ -142,7 +143,9 @@ const pmmTest = base.extend<{
   operationsEnv: OperationsEnv;
   operationsFaultNodes: OperationsFaultNode[];
   operationsFleetPage: OperationsFleetPage;
+  operationsHelper: OperationsHelper;
   operationsInstallPage: OperationsInstallPage;
+  operationsInstallTarget: { container: string; nodeId: string; nodeName: string };
   operationsNodesPage: OperationsNodesPage;
   operationsSettingsPage: OperationsSettingsPage;
   realTimeAnalyticsPage: RealTimeAnalyticsPage;
@@ -314,7 +317,20 @@ const pmmTest = base.extend<{
     await use(operationsEnv.fault_nodes);
   },
   operationsFleetPage: async ({ page }, use) => await use(new OperationsFleetPage(page)),
+  operationsHelper: async ({ cliHelper }, use) => await use(new OperationsHelper(cliHelper)),
   operationsInstallPage: async ({ page }, use) => await use(new OperationsInstallPage(page)),
+  operationsInstallTarget: async ({ operationsEnv }, use, testInfo) => {
+    const target = operationsEnv.install_targets.find(
+      (installTarget) => installTarget.empty && installTarget.pmm_node_id,
+    );
+
+    testInfo.skip(!target, 'Needs an empty install target registered in PMM');
+    await use({
+      container: String(target?.service),
+      nodeId: String(target?.pmm_node_id),
+      nodeName: String(target?.node_name),
+    });
+  },
   operationsNodesPage: async ({ page }, use) => await use(new OperationsNodesPage(page)),
   operationsSettingsPage: async ({ page }, use) => await use(new OperationsSettingsPage(page)),
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),

@@ -9,6 +9,12 @@ export default class OperationsAutomationsPage extends BasePage {
       this.builders
         .installStep(replicaSetName, step, 'Failed')
         .and(this.builders.stepCell(replicaSetName, error)),
+    installedSummary: (replicaSetName: string) =>
+      this.builders.installPanel(replicaSetName).getByRole('heading', {
+        exact: true,
+        level: 3,
+        name: `Replica set ${replicaSetName} is installed`,
+      }),
     installPanel: (replicaSetName: string) =>
       this.page
         .getByRole('row')
