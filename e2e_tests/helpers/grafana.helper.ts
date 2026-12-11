@@ -26,8 +26,8 @@ export default class GrafanaHelper {
   };
 
   // PMM Extensions refuses Basic credentials, so pages that read from it run on the login session alone.
-  authorizeSession = async () => {
-    await this.authorize();
+  authorizeSession = async (username?: string, password?: string) => {
+    await this.authorize(username, password);
     await this.page.setExtraHTTPHeaders({});
   };
 

@@ -2,6 +2,7 @@ import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
 import { expectedFault, operationsInstallFaults } from '@testdata/operationsFaults';
+import { operationsInstallShapes } from '@testdata/operationsInstalls';
 
 const replicaSetPrefix = `e2e-install-${Date.now()}`;
 
@@ -105,65 +106,151 @@ pmmTest(
   },
 );
 
-pmmTest.describe('Install on an empty node', () => {
-  const replicaSetName = `${replicaSetPrefix}-empty-node`;
+pmmTest(
+  'PMM-TXXXX - Verify an install on nodes of different operating systems is refused before it starts, naming each node @operations',
+  async ({ operationsApi, operationsInstallPage, operationsMixedOsTargets }) => {
+    const replicaSetName = `${replicaSetPrefix}-mixed-os`;
 
-  pmmTest.afterEach(async ({ api, operationsApi, operationsHelper, operationsInstallTarget }) => {
-    await operationsApi.abortInstalls(replicaSetName);
-    await api.inventoryApi.removeServicesOfReplicationSet(replicaSetName);
-    operationsHelper.removeInstall(operationsInstallTarget.container);
+    await operationsInstallPage.open(...operationsMixedOsTargets.map(({ nodeId }) => nodeId));
+    await operationsInstallPage.startInstall(replicaSetName);
 
-    const host = await operationsApi.forgetHostServices(operationsInstallTarget.nodeId);
-
-    expect(host.unregistered_mongods ?? [], 'no mongod is left running on the install target').toHaveLength(
-      0,
-    );
-    expect(host.automation_eligible, 'the install target can take an install again').toBe(true);
-    expect(
-      await operationsApi.unconfirmedInstalls(replicaSetName),
-      'the finished install still reads as finished once its service is gone',
-    ).toHaveLength(0);
-  });
-
-  pmmTest(
-    'PMM-TXXXX - Verify an install on an empty node succeeds and Fleet shows its replica set healthy @operations',
-    async ({
-      operationsAutomationsPage,
-      operationsFleetPage,
-      operationsInstallPage,
-      operationsInstallTarget,
-      page,
-    }) => {
-      const replicaSetType = operationsFleetPage.clusterTypeLabels.replicaset;
-
-      await operationsInstallPage.open(operationsInstallTarget.nodeId);
-      await operationsInstallPage.install(replicaSetName);
-
-      await pmmTest.step('Verify the install succeeds', async () => {
-        await expect(
-          operationsAutomationsPage.builders.installStatus(replicaSetName, 'Succeeded'),
-        ).toBeVisible({
-          timeout: Timeouts.TEN_MINUTES,
-        });
-        await expect(operationsAutomationsPage.builders.installedSummary(replicaSetName)).toBeVisible();
-      });
-
-      await pmmTest.step(
-        'Verify Fleet shows the new replica set healthy and its primary monitored',
-        async () => {
-          await page.goto(operationsFleetPage.url);
-          await operationsFleetPage.buttons.expandAll.click();
-          await expect(
-            operationsFleetPage.builders.clusterCell(replicaSetName, replicaSetType, 'Healthy'),
-          ).toBeVisible();
-          await expect(
-            operationsFleetPage.builders.clusterCell(replicaSetName, replicaSetType, '1/1'),
-          ).toBeVisible();
-          await expect(
-            operationsFleetPage.builders.memberCell(`${operationsInstallTarget.nodeName}-mongod`, 'PRIMARY'),
-          ).toBeVisible();
-        },
+    await pmmTest.step('Verify the install is refused, naming each node', async () => {
+      await expect(operationsInstallPage.elements.startError).toContainText(
+        'the selected nodes do not all run the same operating system',
       );
-    },
-  );
-});
+
+      for (const { nodeName } of operationsMixedOsTargets) {
+        await expect(operationsInstallPage.builders.startErrorNode(nodeName)).toBeVisible();
+      }
+
+      expect(await operationsApi.installs(replicaSetName), 'installs the refusal started').toHaveLength(0);
+    });
+  },
+);
+
+for (const [shape, installShape] of Object.entries(operationsInstallShapes)) {
+  const { members, port } = installShape;
+
+  pmmTest.describe(`Install with ${shape}`, () => {
+    const replicaSetName = `${replicaSetPrefix}-${members}-members`;
+
+    pmmTest.use({ operationsInstallShape: installShape });
+
+    pmmTest.afterEach(async ({ api, operationsApi, operationsHelper, operationsInstallTargets }) => {
+      await operationsApi.abortInstalls(replicaSetName);
+      await api.inventoryApi.removeServicesOfReplicationSet(replicaSetName);
+
+      for (const { container } of operationsInstallTargets) operationsHelper.removeInstall(container);
+
+      const hosts = await operationsApi.forgetServices(operationsInstallTargets.map(({ nodeId }) => nodeId));
+
+      expect(
+        hosts.flatMap((host) => host.unregistered_mongods ?? []),
+        'no mongod is left running on the install targets',
+      ).toHaveLength(0);
+      expect(
+        hosts.map((host) => host.automation_eligible),
+        'every install target can take an install again',
+      ).not.toContain(false);
+      expect(
+        await operationsApi.unconfirmedInstalls(replicaSetName),
+        'the finished install still reads as finished once its services are gone',
+      ).toHaveLength(0);
+    });
+
+    pmmTest(
+      `PMM-TXXXX - Verify an install on empty nodes succeeds, PMM monitors every member on its port and Fleet shows each in its member state @operations | ${shape}`,
+      async ({
+        api,
+        mongoDbHelper,
+        operationsAutomationsPage,
+        operationsFleetPage,
+        operationsInstallPage,
+        operationsInstallTargets,
+        page,
+      }) => {
+        pmmTest.setTimeout(Timeouts.THIRTY_MINUTES);
+
+        const replicaSetType = operationsFleetPage.clusterTypeLabels.replicaset;
+        const memberHosts = operationsInstallTargets.map(({ nodeName }) => `${nodeName}:${port}`);
+        let memberStates: Record<string, string> = {};
+
+        await operationsInstallPage.open(...operationsInstallTargets.map(({ nodeId }) => nodeId));
+
+        const administrator = await operationsInstallPage.install(replicaSetName, port);
+
+        expect(administrator.password, 'the generated administrator password').not.toBe('');
+
+        await pmmTest.step('Verify the install succeeds', async () => {
+          await expect(
+            operationsAutomationsPage.builders.installStatus(replicaSetName, 'Succeeded'),
+          ).toBeVisible({
+            timeout: Timeouts.TEN_MINUTES,
+          });
+          await expect(operationsAutomationsPage.builders.installedSummary(replicaSetName)).toBeVisible();
+        });
+
+        await pmmTest.step('Verify PMM monitors every member on the install port', async () => {
+          await expect
+            .poll(
+              async () =>
+                (await api.inventoryApi.getServices()).services
+                  .filter((service) => service.replication_set === replicaSetName)
+                  .map((service) => `${service.service_name}:${service.port}`)
+                  .sort(),
+              { message: `services PMM registered for ${replicaSetName}`, timeout: Timeouts.FIVE_MINUTES },
+            )
+            .toEqual(operationsInstallTargets.map(({ nodeName }) => `${nodeName}-mongod:${port}`).sort());
+        });
+
+        await pmmTest.step(
+          'Verify the administrator sees one primary and every other member secondary',
+          async () => {
+            await expect(async () => {
+              memberStates = mongoDbHelper.getMemberStatesFromNode(
+                operationsInstallTargets[0].container,
+                memberHosts[0],
+                administrator.username,
+                administrator.password,
+              );
+              expect(Object.keys(memberStates).sort(), 'members of the replica set').toEqual(
+                [...memberHosts].sort(),
+              );
+              expect(Object.values(memberStates).sort(), 'member states').toEqual([
+                'PRIMARY',
+                ...Array.from({ length: members - 1 }, () => 'SECONDARY'),
+              ]);
+            }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TWO_MINUTES });
+          },
+        );
+
+        await pmmTest.step(
+          'Verify Fleet shows the replica set healthy and each member in its state',
+          async () => {
+            await page.goto(operationsFleetPage.url);
+            await operationsFleetPage.buttons.expandAll.click();
+            await expect(
+              operationsFleetPage.builders.clusterCell(replicaSetName, replicaSetType, 'Healthy'),
+            ).toBeVisible();
+            await expect(
+              operationsFleetPage.builders.clusterCell(
+                replicaSetName,
+                replicaSetType,
+                `${members}/${members}`,
+              ),
+            ).toBeVisible();
+
+            for (const { nodeName } of operationsInstallTargets) {
+              await expect(
+                operationsFleetPage.builders.memberCell(
+                  `${nodeName}-mongod`,
+                  memberStates[`${nodeName}:${port}`],
+                ),
+              ).toBeVisible({ timeout: Timeouts.TWO_MINUTES });
+            }
+          },
+        );
+      },
+    );
+  });
+}

@@ -63,6 +63,18 @@ export interface OperationsInstallFaultExpectation {
   failsAt: string;
 }
 
+export interface OperationsInstallNode {
+  container: string;
+  nodeId: string;
+  nodeName: string;
+}
+
+export interface OperationsInstallShape {
+  members: number;
+  os?: string;
+  port: number;
+}
+
 export interface OperationsEnv {
   schema_version: 1;
   generated_at: string;

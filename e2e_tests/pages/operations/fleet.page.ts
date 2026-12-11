@@ -23,6 +23,7 @@ export default class OperationsFleetPage extends BasePage {
   };
   buttons = {
     expandAll: this.page.getByRole('button', { exact: true, name: 'Expand all' }),
+    refresh: this.page.getByRole('button', { exact: true, name: 'Refresh' }),
     servicesTab: this.page.getByRole('tab', { exact: true, name: 'Services' }),
   };
   elements = {
