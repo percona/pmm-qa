@@ -4194,6 +4194,16 @@
       "link": "https://perconadev.atlassian.net/browse/PMM-15968",
       "by": "Investigator routine",
       "at": "2026-12-11T21:00:17Z"
+    },
+    {
+      "suites": [
+        "CLI Integration"
+      ],
+      "verdict": "test bug",
+      "summary": "PSMDB Replica 6.x/7.x/8.x: PMM-T2831 cannot downgrade pbm-agent to 2.9.0 because the pmm3-rc client package install (percona-release enable-only pmm3-client) removes the PBM repository; the test now re-enables it.",
+      "link": "https://github.com/percona/pmm-qa/pull/1931",
+      "by": "Investigator routine",
+      "at": "2026-12-11T21:00:35Z"
     }
   ],
   "claims": [
