@@ -2,7 +2,7 @@ import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
 import { expectedFault, operationsInstallFaults } from '@testdata/operationsFaults';
-import { operationsInstallShapes } from '@testdata/operationsInstalls';
+import { operationsInstallFormRefusals, operationsInstallShapes } from '@testdata/operationsInstalls';
 
 const replicaSetPrefix = `e2e-install-${Date.now()}`;
 
@@ -125,6 +125,46 @@ pmmTest(
 
       expect(await operationsApi.installs(replicaSetName), 'installs the refusal started').toHaveLength(0);
     });
+  },
+);
+
+pmmTest(
+  "PMM-TXXXX - Verify the install form refuses a bad replica set name, PMM's monitoring user and a short or unmatched password, and holds Review until each is fixed @operations",
+  async ({ operationsInstallPage, operationsSpareTarget }) => {
+    const password = 'e2e-install-form-password';
+    const accepted = {
+      adminPassword: password,
+      adminPasswordConfirmation: password,
+      adminUsername: 'om_admin',
+      replicaSetName: 'rs0',
+    };
+
+    await operationsInstallPage.open(operationsSpareTarget.nodeId);
+
+    await pmmTest.step('Fill the form with values it accepts, entering the password', async () => {
+      await operationsInstallPage.inputs.passwordMode.click();
+      await operationsInstallPage.buttons.enterPassword.click();
+
+      for (const input of Object.keys(accepted) as (keyof typeof accepted)[]) {
+        await operationsInstallPage.inputs[input].fill(accepted[input]);
+      }
+
+      await expect(operationsInstallPage.buttons.review).toBeEnabled();
+    });
+
+    for (const { error, input, value } of operationsInstallFormRefusals) {
+      await pmmTest.step(`Verify the form refuses it: ${error}`, async () => {
+        const field = operationsInstallPage.inputs[input];
+
+        await field.fill(value);
+        await expect(field).toHaveAccessibleDescription(error);
+        await expect(field).toHaveAttribute('aria-invalid', 'true');
+        await expect(operationsInstallPage.buttons.review).toBeDisabled();
+        await field.fill(accepted[input]);
+        await expect(field).toHaveAttribute('aria-invalid', 'false');
+        await expect(operationsInstallPage.buttons.review).toBeEnabled();
+      });
+    }
   },
 );
 

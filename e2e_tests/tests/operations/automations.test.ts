@@ -15,20 +15,15 @@ pmmTest(
     const failures = operationsEnv.fault_nodes.map((node) => expectedFault(node.fault).scanFails);
     const failingNodes = failures.filter((scanFails) => scanFails === 'node').length;
     const failingServices = failures.filter((scanFails) => scanFails === 'service').length;
-    const scannedNodes: { nodeName: string; scanFails?: 'node' | 'service'; serviceName?: string | null }[] =
-      [
-        ...operationsEnv.clusters.flatMap((cluster) =>
-          cluster.members.map((member) => ({
-            nodeName: member.node_name,
-            serviceName: member.pmm_service_name,
-          })),
-        ),
-        ...operationsEnv.install_targets.map((node) => ({ nodeName: node.node_name })),
-        ...operationsEnv.fault_nodes.map((node) => ({
-          nodeName: node.node_name,
-          scanFails: expectedFault(node.fault).scanFails,
-        })),
-      ];
+    const members = operationsEnv.clusters.flatMap((cluster) => cluster.members);
+    const scannedNodes: { nodeName: string; scanFails?: 'node' | 'service' }[] = [
+      ...members.map((member) => ({ nodeName: member.node_name })),
+      ...operationsEnv.install_targets.map((node) => ({ nodeName: node.node_name })),
+      ...operationsEnv.fault_nodes.map((node) => ({
+        nodeName: node.node_name,
+        scanFails: expectedFault(node.fault).scanFails,
+      })),
+    ];
 
     await pmmTest.step('Scan every node from the scan history and wait until no scan runs', async () => {
       await page.goto(operationsAutomationsPage.url);
@@ -52,25 +47,68 @@ pmmTest(
         ).toBeVisible();
         await operationsAutomationsPage.expandLatestFullScan();
 
-        for (const { nodeName, scanFails, serviceName } of scannedNodes) {
+        for (const { nodeName, scanFails } of scannedNodes) {
           await expect(
-            operationsAutomationsPage.builders.latestScanNodeAnswered(
+            operationsAutomationsPage.builders.scannedNodeAnswered(
               nodeName,
               scanFails === 'node' ? 'no' : 'yes',
             ),
             `${nodeName} answered the scan unless its fault breaks the scan`,
           ).toBeVisible();
           await expect(
-            operationsAutomationsPage.builders.latestScanNodeUnansweredServices(nodeName),
+            operationsAutomationsPage.builders.scannedNodeUnansweredServices(nodeName),
             `services on ${nodeName} that did not answer`,
           ).toHaveCount(scanFails === 'service' ? 1 : 0);
-
-          if (serviceName) {
-            await expect(
-              operationsAutomationsPage.builders.latestScanNodeService(nodeName, serviceName),
-            ).toBeVisible();
-          }
         }
+
+        for (const member of members) {
+          await expect(
+            operationsAutomationsPage.builders.scannedNodeService(
+              member.node_name,
+              String(member.pmm_service_name),
+            ),
+          ).toBeVisible();
+        }
+      },
+    );
+  },
+);
+
+pmmTest(
+  'PMM-TXXXX - Verify each node the latest scan failed on links from the scan history to its row on Nodes, which says why @operations',
+  async ({ operationsAutomationsPage, operationsEnv, operationsFaultNodes, operationsNodesPage, page }) => {
+    const failingNodes = operationsFaultNodes.filter(
+      (node) => expectedFault(node.fault).scanFails === 'node',
+    );
+    const [followed] = failingNodes;
+    const [member] = operationsEnv.clusters.flatMap((cluster) => cluster.members);
+
+    expect(followed, 'the stack has a fault node whose scan fails').toBeDefined();
+    expect(member, 'the stack has a replica set member').toBeDefined();
+
+    await pmmTest.step('Verify the latest scan of every node names each node it failed on', async () => {
+      await page.goto(operationsAutomationsPage.url);
+      await operationsAutomationsPage.buttons.scansTab.click();
+
+      for (const node of failingNodes) {
+        await expect(
+          operationsAutomationsPage.builders.latestFullScanFailingNode(node.node_name),
+        ).toBeVisible();
+      }
+    });
+
+    await pmmTest.step(
+      'Follow a failing node to Nodes, which shows only its row and why its scans fail',
+      async () => {
+        await operationsAutomationsPage.builders.latestFullScanFailingNode(followed.node_name).click();
+        await expect(operationsNodesPage.elements.title).toBeVisible();
+        await expect(
+          operationsNodesPage.builders.nodeText(
+            followed.node_name,
+            `Scans failing: ${expectedFault(followed.fault).scanError}`,
+          ),
+        ).toBeVisible();
+        await expect(operationsNodesPage.builders.nodeRow(member.node_name)).toHaveCount(0);
       },
     );
   },

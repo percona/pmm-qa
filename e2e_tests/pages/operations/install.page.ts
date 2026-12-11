@@ -9,6 +9,7 @@ export default class OperationsInstallPage extends BasePage {
   };
   buttons = {
     configure: this.page.getByRole('button', { exact: true, name: 'Configure' }),
+    enterPassword: this.page.getByRole('option', { exact: true, name: 'Enter one' }),
     install: this.page.getByRole('button', { exact: true, name: 'Install MongoDB' }),
     passwordSaved: this.page.getByRole('button', { exact: true, name: 'I have saved it' }),
     review: this.page.getByRole('button', { exact: true, name: 'Review' }),
@@ -21,12 +22,16 @@ export default class OperationsInstallPage extends BasePage {
     startError: this.page.getByRole('alert').filter({ hasText: 'Could not start the install:' }),
   };
   inputs = {
+    adminPassword: this.page.getByLabel(/^Password/),
+    adminPasswordConfirmation: this.page.getByLabel(/^Confirm password/),
+    adminUsername: this.page.getByRole('textbox', { exact: true, name: 'Administrator username' }),
     generatedPassword: this.page
       .getByRole('dialog', { name: 'Save the administrator password' })
       .getByLabel('Password', { exact: true }),
     generatedUsername: this.page
       .getByRole('dialog', { name: 'Save the administrator password' })
       .getByRole('textbox', { exact: true, name: 'Username' }),
+    passwordMode: this.page.getByRole('combobox', { name: /^Administrator password/ }),
     port: this.page.getByRole('spinbutton', { exact: true, name: 'Port' }),
     replicaSetName: this.page.getByRole('textbox', { exact: true, name: 'Replica set name' }),
   };
