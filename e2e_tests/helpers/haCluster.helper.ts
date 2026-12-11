@@ -23,6 +23,10 @@ const pmmServerPort = 8_443;
 export const pmmServerPodSelector = 'app.kubernetes.io/component=pmm-server';
 export const pmmClientPodSelector = 'app.kubernetes.io/component=pmm-client';
 export const pgDbPodSelector = 'postgres-operator.crunchydata.com/data=postgres';
+// pg-db pods share one PID namespace, so PID 1 is the pod's pause process; the sidecar's own is its entrypoint with no parent.
+const restartPgDbSidecar =
+  `for p in /proc/[0-9]*; do [ "$(tr '\\0' ' ' < $p/cmdline 2>/dev/null)" = "/usr/local/percona/pmm/bin/pmm-agent-entrypoint " ]` +
+  ` && grep -q '^PPid:[[:space:]]*0$' $p/status && kill \${p#/proc/}; done`;
 /** The `pmm-ha` chart default. */
 export const defaultReplicas = 3;
 /** The `pmm-ha` chart default for `clickhouse.keeper.replicasCount`. */
@@ -121,8 +125,8 @@ export default class HaClusterHelper {
 
   /**
    * A pg-db sidecar adds its services once, and an attempt made while PMM's own pg-db switches primaries fails for
-   * good (PMM-15794). Restarting only the sidecar container adds them again; restarting the pod would switch the
-   * primary and reopen that window.
+   * good (PMM-15794). Restarting only the sidecar container registers it again with setup --force; restarting the
+   * pod would switch the primary and reopen that window.
    */
   ensurePgDbMonitored = async (api: Api): Promise<void> => {
     const podNames = this.k8sHelper.getPodNames(pgDbPodSelector);
@@ -134,12 +138,23 @@ export default class HaClusterHelper {
       `${this.k8sHelper.namespace}-${podName}-patroni-external`,
     ];
 
+    // By service_id: a removed service's up series stays queryable for minutes under the same name.
     const unmonitored = async (): Promise<string[]> => {
-      const reporting = (
-        await api.prometheusApi.instantQuery(`up{service_name=~".+-pg-db-.+"} == 1`, { nocache: '1' })
-      ).map(({ metric }) => metric.service_name);
+      const serviceIds = new Map(
+        (await api.inventoryApi.getServices()).services.map(({ service_id, service_name }) => [
+          service_name,
+          service_id,
+        ]),
+      );
+      const reporting = new Set(
+        (await api.prometheusApi.instantQuery(`up{service_name=~".+-pg-db-.+"} == 1`, { nocache: '1' })).map(
+          ({ metric }) => metric.service_id,
+        ),
+      );
 
-      return podNames.filter((podName) => !serviceNames(podName).every((name) => reporting.includes(name)));
+      return podNames.filter(
+        (podName) => !serviceNames(podName).every((name) => reporting.has(serviceIds.get(name) ?? '')),
+      );
     };
 
     let restart: string[] = [];
@@ -158,8 +173,11 @@ export default class HaClusterHelper {
       `PMM-15794: restarting the pmm-client container of ${restart.join(', ')}, which PMM does not monitor`,
     );
 
+    // Not asserted: the exec dies with the container it restarts, so it exits 137.
     for (const podName of restart) {
-      this.k8sHelper.execInPod(podName, 'kill 1', { container: 'pmm-client' }).assertSuccess();
+      this.k8sHelper.execInPod(podName, `sh -c ${CliHelper.shellQuote(restartPgDbSidecar)}`, {
+        container: 'pmm-client',
+      });
     }
 
     await expect(async () => {
