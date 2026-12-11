@@ -16,6 +16,8 @@ export default class ServicesPage extends BasePage {
     expandRowButton: (name: string) => this.builders.serviceRow(name).getByRole('button', { name: 'Expand' }),
     monitoringStatusByServiceName: (serviceName: string) =>
       this.builders.serviceRow(serviceName).getByTestId('monitoring-status-link'),
+    nodeNameByServiceName: (serviceName: string) =>
+      this.builders.serviceRow(serviceName).locator('td:nth-child(5)'),
     selectServiceCheckbox: (serviceName: string) =>
       this.builders.serviceRow(serviceName).getByRole('checkbox', { name: 'Toggle select row' }),
     serviceDetailsLabel: (label: string) => this.elements.serviceDetails.getByText(label, { exact: true }),

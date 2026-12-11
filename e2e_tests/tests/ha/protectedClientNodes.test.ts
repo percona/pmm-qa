@@ -18,24 +18,7 @@ pmmTest(
 
         expect(nodeNames.length, 'The pmm-ha chart runs PMM Client pods').toBeGreaterThan(0);
 
-        let connected: { nodeId: string; nodeName: string; pmmAgentId: string }[] = [];
-
-        await expect(async () => {
-          const registered = await api.inventoryApi.getAllNodes();
-
-          connected = nodeNames.map((nodeName) => {
-            const node = registered.find(({ node_name }) => node_name === nodeName);
-            const pmmAgent = node?.agents?.find(({ agent_type }) => agent_type === 'pmm-agent');
-
-            if (!node || !pmmAgent?.is_connected) {
-              throw new Error(`The pmm-agent of PMM Client pod Node "${nodeName}" is not connected`);
-            }
-
-            return { nodeId: node.node_id, nodeName, pmmAgentId: pmmAgent.agent_id };
-          });
-        }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TWO_MINUTES });
-
-        return connected;
+        return await api.inventoryApi.waitForPmmAgentsConnected(nodeNames);
       },
     );
 

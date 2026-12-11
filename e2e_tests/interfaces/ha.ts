@@ -1,3 +1,5 @@
+import { ConnectedPmmAgent } from '@interfaces/inventory';
+
 export enum HaNodeRole {
   follower = 'NODE_ROLE_FOLLOWER',
   leader = 'NODE_ROLE_LEADER',
@@ -15,6 +17,12 @@ export interface HaNode {
 export interface HaNodesResponse {
   expected_nodes: number;
   nodes: HaNode[];
+}
+
+/** `replica` is the PMM Server replica the Node's pmm-agent is connected to. */
+export interface HaPmmAgentConnection extends ConnectedPmmAgent {
+  hostname: string;
+  replica: string;
 }
 
 export interface HaStatusResponse {

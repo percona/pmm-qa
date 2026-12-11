@@ -105,10 +105,10 @@ for (const serviceMetrics of serviceMetricsSettings) {
         // A restarting exporter refuses every connection, so only one that answers locally shows the refusal is its own.
         await expect
           .poll(() => exporterLocalHttpStatus(api, dockerHelper, container, service, exporterType), {
-            message: 'the exporter answers on its own host',
+            message: 'the exporter asks for its agent password on its own host',
             timeout: Timeouts.ONE_MINUTE,
           })
-          .toMatch(/^(200|401)$/);
+          .toEqual('401');
         await expect
           .poll(() => exporterHttpStatus(api, dockerHelper, container, service, exporterType), {
             message: 'an exporter that is not exposed cannot be reached',
@@ -122,13 +122,12 @@ for (const serviceMetrics of serviceMetricsSettings) {
           api.inventoryApi.getServiceExporter(service.service_id, exporterType),
         );
 
-        // Any HTTP answer will do: the exporter asks for its agent password, or has none to ask for.
         await expect
           .poll(() => exporterHttpStatus(api, dockerHelper, container, service, exporterType), {
-            message: 'an exposed exporter can be reached from PMM Server',
+            message: 'an exposed exporter can be reached from PMM Server and asks for its agent password',
             timeout: Timeouts.ONE_MINUTE,
           })
-          .toMatch(/^(200|401)$/);
+          .toEqual('401');
       },
     );
 
