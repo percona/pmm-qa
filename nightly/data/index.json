@@ -299752,16 +299752,19 @@
         "link": "https://github.com/percona/pmm-qa/pull/1931",
         "by": "Investigator routine",
         "at": "2026-12-11T21:00:35Z"
+      },
+      {
+        "suites": [
+          "Nightly Compatibility"
+        ],
+        "verdict": "unstable",
+        "summary": "Compat client 3.8.0: the RC server on its AWS instance missed the 100 s readiness wait because Grafana's first start took 62 s and then restarted; 8 sibling Docker lanes on the same image were ready in about 56 s, and the re-run passed the same setup stage.",
+        "link": "https://pmm.cd.percona.com/job/pmm3-ui-tests-nightly-gha/1708/",
+        "by": "Investigator routine",
+        "at": "2026-12-11T21:01:00Z"
       }
     ],
     "claims": [
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-11T20:15:44Z",
-        "suites": [
-          "Nightly Compatibility"
-        ]
-      },
       {
         "by": "Investigator routine",
         "at": "2026-12-11T20:15:44Z",
