@@ -23,10 +23,6 @@ const pmmServerPort = 8_443;
 export const pmmServerPodSelector = 'app.kubernetes.io/component=pmm-server';
 export const pmmClientPodSelector = 'app.kubernetes.io/component=pmm-client';
 export const pgDbPodSelector = 'postgres-operator.crunchydata.com/data=postgres';
-// pg-db pods share one PID namespace, so PID 1 is the pod's pause process; the sidecar's own is its entrypoint with no parent.
-const restartPgDbSidecar =
-  `for p in /proc/[0-9]*; do [ "$(tr '\\0' ' ' < $p/cmdline 2>/dev/null)" = "/usr/local/percona/pmm/bin/pmm-agent-entrypoint " ]` +
-  ` && grep -q '^PPid:[[:space:]]*0$' $p/status && kill \${p#/proc/}; done`;
 /** The `pmm-ha` chart default. */
 export const defaultReplicas = 3;
 /** The `pmm-ha` chart default for `clickhouse.keeper.replicasCount`. */
@@ -125,8 +121,8 @@ export default class HaClusterHelper {
 
   /**
    * A pg-db sidecar adds its services once, and an attempt made while PMM's own pg-db switches primaries fails for
-   * good (PMM-15794). Restarting only the sidecar container registers it again with setup --force; restarting the
-   * pod would switch the primary and reopen that window.
+   * good (PMM-15794). Running its prerun script again adds them through the pmm-agent already connected: a restarted
+   * pod switches the primary again, and a restarted sidecar loops on setup --force, which PMM refuses for an HA Node.
    */
   ensurePgDbMonitored = async (api: Api): Promise<void> => {
     const podNames = this.k8sHelper.getPodNames(pgDbPodSelector);
@@ -139,49 +135,65 @@ export default class HaClusterHelper {
     ];
 
     // By service_id: a removed service's up series stays queryable for minutes under the same name.
-    const unmonitored = async (): Promise<string[]> => {
+    const silentServices = async (): Promise<Map<string, (string | undefined)[]>> => {
       const serviceIds = new Map(
         (await api.inventoryApi.getServices()).services.map(({ service_id, service_name }) => [
           service_name,
           service_id,
         ]),
       );
+      // A range, not an instant query: that one still returns a series for minutes after its exporter stopped.
       const reporting = new Set(
-        (await api.prometheusApi.instantQuery(`up{service_name=~".+-pg-db-.+"} == 1`, { nocache: '1' })).map(
-          ({ metric }) => metric.service_id,
-        ),
+        (
+          await api.prometheusApi.instantQuery(
+            `max by (service_id) (max_over_time(up{service_name=~".+-pg-db-.+"}[90s])) == 1`,
+            { nocache: '1' },
+          )
+        ).map(({ metric }) => metric.service_id),
       );
+      const silent = new Map<string, (string | undefined)[]>();
 
-      return podNames.filter(
-        (podName) => !serviceNames(podName).every((name) => reporting.has(serviceIds.get(name) ?? '')),
-      );
+      for (const podName of podNames) {
+        const ids = serviceNames(podName)
+          .map((name) => serviceIds.get(name))
+          .filter((id) => !id || !reporting.has(id));
+
+        if (ids.length > 0) silent.set(podName, ids);
+      }
+
+      return silent;
     };
 
-    let restart: string[] = [];
+    let silent = new Map<string, (string | undefined)[]>();
 
     await expect(async () => {
-      restart = await unmonitored();
+      silent = await silentServices();
 
-      expect(restart).toEqual([]);
+      expect([...silent.keys()]).toEqual([]);
     })
       .toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.TWO_MINUTES })
       .catch(() => undefined);
 
-    if (restart.length === 0) return;
+    if (silent.size === 0) return;
 
     console.log(
-      `PMM-15794: restarting the pmm-client container of ${restart.join(', ')}, which PMM does not monitor`,
+      `PMM-15794: adding the services of ${[...silent.keys()].join(', ')} again, PMM does not monitor them`,
     );
 
-    // Not asserted: the exec dies with the container it restarts, so it exits 137.
-    for (const podName of restart) {
-      this.k8sHelper.execInPod(podName, `sh -c ${CliHelper.shellQuote(restartPgDbSidecar)}`, {
+    for (const [podName, ids] of silent) {
+      for (const id of ids) if (id) await api.managementApi.removeService(id);
+
+      // Each step of the script runs even when the one before it fails, so the service PMM kept only reports it exists.
+      this.k8sHelper.execInPod(podName, `sh -c 'sh -c "$PMM_AGENT_PRERUN_SCRIPT"'`, {
         container: 'pmm-client',
       });
     }
 
     await expect(async () => {
-      expect(await unmonitored(), 'Every pg-db pod reports through both of its services').toEqual([]);
+      expect(
+        [...(await silentServices()).keys()],
+        'Every pg-db pod reports through both of its services',
+      ).toEqual([]);
     }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.FIVE_MINUTES });
   };
 
