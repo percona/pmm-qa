@@ -4184,5 +4184,28 @@
       "duration_s": 3
     }
   ],
-  "investigations": []
+  "investigations": [],
+  "claims": [
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-11T20:15:44Z",
+      "suites": [
+        "CLI Integration"
+      ]
+    },
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-11T20:15:44Z",
+      "suites": [
+        "Nightly Compatibility"
+      ]
+    },
+    {
+      "by": "Investigator routine",
+      "at": "2026-12-11T20:15:44Z",
+      "suites": [
+        "Upgrade"
+      ]
+    }
+  ]
 }
