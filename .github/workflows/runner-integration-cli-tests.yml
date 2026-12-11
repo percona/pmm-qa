@@ -1,5 +1,33 @@
 name: _runner-integration-cli-tests
 on:
+  workflow_dispatch:
+    inputs:
+      pmm_qa_branch:
+        required: false
+        type: string
+      pmm_server_image:
+        default: 'perconalab/pmm-server:3-dev-latest'
+        required: false
+        type: string
+      pmm_client_image:
+        required: false
+        type: string
+      pmm_client_version:
+        default: 'latest-tarball'
+        required: false
+        type: string
+      services_list:
+        required: false
+        type: string
+      cli_tag:
+        required: true
+        type: string
+      test_name:
+        type: string
+        required: false
+      sha:
+        required: false
+        type: string
   workflow_call:
     inputs:
       pmm_qa_branch:
