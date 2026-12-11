@@ -316,6 +316,7 @@ pmmTest.describe('Edit service connection | valkey agent password', () => {
           timeout: Timeouts.THIRTY_SECONDS,
         });
         await api.prometheusApi.waitForNewSample(nodeLoad);
+        await api.prometheusApi.waitForNewValue(`redis_up{service_name="${service.service_name}"}`, 1);
       });
     },
   );
