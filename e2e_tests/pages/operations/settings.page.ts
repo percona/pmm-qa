@@ -21,6 +21,7 @@ export default class OperationsSettingsPage extends BasePage {
     save: this.page.getByRole('button', { exact: true, name: 'Save' }),
   };
   elements = {
+    readOnlyNotice: this.page.getByTestId('om-config-read-only'),
     title: this.page.getByRole('heading', { exact: true, level: 1, name: 'Settings' }),
   };
   inputs = {};

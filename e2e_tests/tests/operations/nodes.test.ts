@@ -1,6 +1,7 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { expectedFault } from '@testdata/operationsFaults';
+import { Timeouts } from '@helpers/timeouts';
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorizeSession();
@@ -50,3 +51,34 @@ pmmTest(
     }
   },
 );
+
+pmmTest.describe('Remove a node entry', () => {
+  pmmTest.afterEach(async ({ operationsApi, operationsSpareTarget }) => {
+    expect(
+      (await operationsApi.restoreHost(operationsSpareTarget.nodeId)).automation_eligible,
+      'the node is back and can take an install',
+    ).toBe(true);
+  });
+
+  pmmTest(
+    "PMM-TXXXX - Verify removing a node's entry drops it from Nodes until Scan all brings it back @operations",
+    async ({ operationsNodesPage, operationsSpareTarget: { nodeName }, page }) => {
+      await page.goto(operationsNodesPage.url);
+      await operationsNodesPage.removeEntry(nodeName);
+
+      await pmmTest.step('Verify the node leaves the list', async () => {
+        await expect(operationsNodesPage.builders.removedMessage(nodeName)).toBeVisible();
+        await expect(operationsNodesPage.builders.nodeRow(nodeName)).toHaveCount(0);
+      });
+
+      await pmmTest.step('Verify Scan all brings the node back with no database', async () => {
+        await expect(async () => {
+          await operationsNodesPage.buttons.scanAll.click();
+          await expect(operationsNodesPage.builders.nodeText(nodeName, 'No database')).toBeVisible({
+            timeout: Timeouts.TWO_MINUTES,
+          });
+        }).toPass({ intervals: [Timeouts.FIFTEEN_SECONDS], timeout: Timeouts.TEN_MINUTES });
+      });
+    },
+  );
+});
