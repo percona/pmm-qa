@@ -173,6 +173,6 @@ export default class OperationsApi {
         ((await response.json()) as { run: { status: string } }).run.status,
         `scan ${scanId}`,
       ).not.toEqual('RUN_STATUS_RUNNING');
-    }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.FIVE_MINUTES });
+    }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TEN_MINUTES });
   };
 }

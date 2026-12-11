@@ -9,8 +9,23 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 
 pmmTest(
   'PMM-TXXXX - Verify a scan of every node started from Automations reaches every node but the failing fault nodes, node by node @operations',
-  async ({ operationsAutomationsPage, operationsEnv, page }) => {
+  async ({ operationsApi, operationsAutomationsPage, operationsEnv, page }) => {
     pmmTest.setTimeout(Timeouts.THIRTY_MINUTES);
+
+    const scanId = await pmmTest.step('Scan every node from the scan history', async () => {
+      let scan = { scanId: '', status: 0 };
+
+      await page.goto(operationsAutomationsPage.url);
+      await operationsAutomationsPage.buttons.scansTab.click();
+      await expect(async () => {
+        scan = await operationsAutomationsPage.startScan(operationsAutomationsPage.buttons.scanAllNodes);
+        expect(scan.status, 'PMM Extensions starts the scan once no other scan runs').toEqual(200);
+      }).toPass({ intervals: [Timeouts.FIFTEEN_SECONDS], timeout: Timeouts.FIVE_MINUTES });
+
+      return scan.scanId;
+    });
+
+    await operationsApi.waitForScan(scanId);
 
     const failures = operationsEnv.fault_nodes.map((node) => expectedFault(node.fault).scanFails);
     const failingNodes = failures.filter((scanFails) => scanFails === 'node').length;
@@ -25,27 +40,15 @@ pmmTest(
       })),
     ];
 
-    await pmmTest.step('Scan every node from the scan history and wait until no scan runs', async () => {
-      await page.goto(operationsAutomationsPage.url);
-      await operationsAutomationsPage.buttons.scansTab.click();
-      await expect(async () => {
-        await operationsAutomationsPage.buttons.scanAllNodes.click();
-        await expect(operationsAutomationsPage.elements.scanning).toBeVisible();
-      }).toPass({ intervals: [Timeouts.FIFTEEN_SECONDS], timeout: Timeouts.FIVE_MINUTES });
-      await expect(operationsAutomationsPage.buttons.scanAllNodes).toBeVisible({
-        timeout: Timeouts.TEN_MINUTES,
-      });
-    });
-
     await pmmTest.step(
       'Verify the scan reaches every node but the failing fault nodes, node by node',
       async () => {
+        await page.goto(`${operationsAutomationsPage.url}?tab=scans&expand=${scanId}`);
         await expect(
-          operationsAutomationsPage.builders.latestFullScanCell(
+          operationsAutomationsPage.builders.expandedScanCell(
             failingNodes + failingServices > 0 ? 'Partial' : 'Success',
           ),
         ).toBeVisible();
-        await operationsAutomationsPage.expandLatestFullScan();
 
         for (const { nodeName, scanFails } of scannedNodes) {
           await expect(
