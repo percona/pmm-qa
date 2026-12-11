@@ -1,5 +1,7 @@
 // Specs keyed by their PMM-T id skip when the running server is below this version.
 export const minPmmVersion: Record<string, string> = {
+  'PMM-T00001': '3.12.0',
+  'PMM-T00002': '3.12.0',
   'PMM-T1090': '3.8.0',
   'PMM-T2029': '3.10.0',
   'PMM-T2049': '3.10.0',
@@ -43,6 +45,11 @@ export const minPmmVersion: Record<string, string> = {
   'PMM-T2982': '3.12.0',
   'PMM-T2983': '3.12.0',
   'PMM-T2986': '3.12.0',
+  'PMM-T2994': '3.12.0',
+  'PMM-T2995': '3.12.0',
+  'PMM-T2996': '3.12.0',
+  'PMM-T2998': '3.12.0',
+  'PMM-T2999': '3.12.0',
   'PMM-T3002': '3.12.0',
   'PMM-T3003': '3.12.0',
 };

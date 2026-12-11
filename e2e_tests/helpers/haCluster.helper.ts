@@ -12,7 +12,7 @@ import type HaApi from '@api/ha.api';
 import type Api from '@api/api';
 import { AgentStatus } from '@interfaces/inventory';
 import apiEndpoints from '@helpers/apiEndpoints';
-import { HaNodesResponse, HaStatusResponse } from '@interfaces/ha';
+import { HaNodesResponse, HaPmmAgentConnection, HaStatusResponse } from '@interfaces/ha';
 import { expect } from '@playwright/test';
 import pmmTest from '@fixtures/pmmTest';
 
@@ -48,11 +48,11 @@ export default class HaClusterHelper {
   constructor(private k8sHelper: K8sHelper = new K8sHelper()) {}
 
   /** The chart registers each PMM Client pod as the Node `<namespace>-<pod name>`. */
-  clientNodeNames = (): string[] =>
-    this.k8sHelper
-      .getPodNames(pmmClientPodSelector)
-      .map((podName) => `${this.k8sHelper.namespace}-${podName}`)
-      .sort();
+  clientNodeName = (podName: string): string => `${this.k8sHelper.namespace}-${podName}`;
+
+  clientNodeNames = (): string[] => this.clientPodNames().map(this.clientNodeName);
+
+  clientPodNames = (): string[] => this.k8sHelper.getPodNames(pmmClientPodSelector).sort();
 
   /** Lines of `file` in the pod matching `pattern`, after the last line matching `startPattern` when one is given. */
   countLogLines = (podName: string, file: string, pattern: string, startPattern?: string): number =>
@@ -270,6 +270,30 @@ export default class HaClusterHelper {
     }
 
     return parsed as HaNodesResponse;
+  };
+
+  /** Connected pmm-agents and their replica: a PMM Server pod's own, a PMM Client pod's the leader (via HAProxy). */
+  pmmAgentConnections = async (
+    api: Api,
+    leader: string,
+    serverPodNames: string[],
+    timeout: Timeouts = Timeouts.TWO_MINUTES,
+  ): Promise<HaPmmAgentConnection[]> => {
+    const [clientPod] = this.clientPodNames();
+
+    if (!clientPod) throw new Error('The pmm-ha chart runs no PMM Client pods');
+
+    const clientNode = this.clientNodeName(clientPod);
+    const connected = await api.inventoryApi.waitForPmmAgentsConnected(
+      [...serverPodNames, clientNode],
+      timeout,
+    );
+
+    return connected.map((agent) =>
+      agent.nodeName === clientNode
+        ? { ...agent, hostname: clientPod, replica: leader }
+        : { ...agent, hostname: agent.nodeName, replica: agent.nodeName },
+    );
   };
 
   podNames = (): string[] => this.k8sHelper.getPodNames(pmmServerPodSelector).sort();
