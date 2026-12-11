@@ -30,6 +30,7 @@ export default class OperationsSettingsPage extends BasePage {
   };
   inputs = {};
   messages = {
+    notSaved: this.page.getByRole('alert').filter({ hasText: 'Could not save' }),
     saved: this.page.getByText('Saved', { exact: true }),
   };
 }

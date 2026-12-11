@@ -52,6 +52,55 @@ pmmTest(
   },
 );
 
+pmmTest(
+  'PMM-TXXXX - Verify Scan on a node in Nodes scans that node alone, and the scan history shows it answered @operations',
+  async ({ operationsApi, operationsAutomationsPage, operationsEnv, operationsNodesPage, page }) => {
+    const [member] = operationsEnv.clusters.flatMap((cluster) => cluster.members);
+    const [otherNode] = operationsEnv.install_targets;
+
+    expect(member, 'the stack has a replica set member').toBeDefined();
+    expect(member.pmm_node_id, 'PMM monitors the member').not.toBeNull();
+    expect(otherNode, 'the stack has an install target').toBeDefined();
+
+    const scanId = await pmmTest.step('Scan the node from its row once no other scan runs', async () => {
+      await page.goto(operationsNodesPage.url);
+      await expect(operationsNodesPage.builders.scanButton(member.node_name)).toBeEnabled({
+        timeout: Timeouts.TEN_MINUTES,
+      });
+
+      const scan = await operationsNodesPage.scanNode(member.node_name);
+
+      expect(scan.status, 'PMM Extensions starts the scan').toEqual(200);
+      expect(scan.scanId, 'the scan has an id').not.toEqual('');
+
+      return scan.scanId;
+    });
+
+    await pmmTest.step(
+      'Verify the scan history shows a scan of that node alone, which it answered',
+      async () => {
+        await operationsApi.waitForScan(scanId);
+        await page.goto(`${operationsAutomationsPage.url}?tab=scans&expand=${scanId}`);
+
+        for (const cell of ['Success', String(member.pmm_node_id), '1 in scope, 1 reachable, 1 answered']) {
+          await expect(operationsAutomationsPage.builders.expandedScanCell(cell)).toBeVisible();
+        }
+
+        await expect(
+          operationsAutomationsPage.builders.scannedNodeAnswered(member.node_name, 'yes'),
+        ).toBeVisible();
+        await expect(
+          operationsAutomationsPage.builders.scannedNodeService(
+            member.node_name,
+            String(member.pmm_service_name),
+          ),
+        ).toBeVisible();
+        await expect(operationsAutomationsPage.builders.scannedNode(otherNode.node_name)).toHaveCount(0);
+      },
+    );
+  },
+);
+
 pmmTest.describe('Remove a node entry', () => {
   pmmTest.afterEach(async ({ operationsApi, operationsSpareTarget }) => {
     expect(

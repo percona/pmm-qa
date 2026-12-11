@@ -1,5 +1,6 @@
 import BasePage from '@pages/base.page';
 import { tableDataRows } from '@helpers/tableLocators';
+import apiEndpoints from '@helpers/apiEndpoints';
 
 export default class OperationsNodesPage extends BasePage {
   readonly url = 'pmm-ui/operations/nodes';
@@ -39,5 +40,20 @@ export default class OperationsNodesPage extends BasePage {
     await this.builders.moreActionsButton(nodeName).click();
     await this.buttons.removeDuplicateEntry.click();
     await this.buttons.confirmRemoval.click();
+  };
+
+  scanNode = async (nodeName: string) => {
+    const triggered = this.page.waitForResponse((response) =>
+      response.url().endsWith(`${apiEndpoints.operations.scans}:trigger`),
+    );
+
+    await this.builders.scanButton(nodeName).click();
+
+    const response = await triggered;
+
+    return {
+      scanId: ((await response.json()) as { run_id?: string }).run_id ?? '',
+      status: response.status(),
+    };
   };
 }
