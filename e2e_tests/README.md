@@ -60,7 +60,9 @@ together; the fault installs fail and one is aborted, each rolling back, and `af
 test left running. Operations has no uninstall yet, so after a successful install `afterEach` removes the replica set's
 services from PMM, removes MongoDB from each target with `docker exec` the way an install's rollback does, and rescans
 the targets until Operations finds them empty again; it needs the Docker host that runs the stack's nodes. The role
-tests create a Viewer and an Editor user, sign in as each, and delete them again.
+tests create a Viewer and an Editor user, sign in as each, and delete them again. The Settings test changes one scan
+setting and resets it, the switch test turns Operations off and on again in PMM's settings, and the node removal test
+removes one empty target's entry until a scan brings it back; each `afterEach` puts its change back through the API.
 
 PMM-T1482 (`@ia`) needs the `webhookd` container on the `pmm-qa` network beside PMM Server.
 It sits behind the `webhookd` compose profile, so a plain `docker compose up -d` skips it;

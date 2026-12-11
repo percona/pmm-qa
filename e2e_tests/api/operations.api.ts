@@ -10,6 +10,12 @@ interface BootstrapRun {
   status: string;
 }
 
+interface InventorySetting {
+  default_value: unknown;
+  has_override: boolean;
+  key: string;
+}
+
 interface InventoryHost {
   automation_eligible: boolean;
   services?: { service_id: string }[];
@@ -87,6 +93,19 @@ export default class OperationsApi {
     return ((await response.json()) as { host: InventoryHost }).host;
   };
 
+  getSetting = async (key: string) => {
+    const response = await this.request.get(apiEndpoints.operations.config);
+
+    expect(response.status(), await response.text()).toEqual(200);
+
+    const { settings } = (await response.json()) as { settings: InventorySetting[] };
+    const setting = settings.find((candidate) => candidate.key === key);
+
+    expect(setting, `the setting ${key}`).toBeDefined();
+
+    return setting as InventorySetting;
+  };
+
   installs = async (replicaSetPrefix: string) => {
     const response = await this.request.get(apiEndpoints.operations.bootstrapRuns, {
       params: { limit: 100 },
@@ -122,6 +141,14 @@ export default class OperationsApi {
     }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.FIVE_MINUTES });
 
     return await Promise.all(nodeIds.map(async (nodeId) => await this.getHost(nodeId)));
+  };
+
+  resetSetting = async (key: string) => {
+    const response = await this.request.delete(`${apiEndpoints.operations.config}/overrides/${key}`);
+
+    expect(response.status(), await response.text()).toEqual(200);
+
+    return await this.getSetting(key);
   };
 
   // A removed host comes back with the next full scan while PMM still has its node.
