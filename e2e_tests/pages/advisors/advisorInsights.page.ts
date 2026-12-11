@@ -30,6 +30,11 @@ export default class AdvisorInsightsPage extends BasePage {
     row: (insightId: string) => this.page.getByTestId(`insight-row-${insightId}`),
     rowsWithCell: (text: string) =>
       this.elements.rows.filter({ has: this.page.getByRole('cell', { exact: true, name: text }) }),
+    rowsWithCells: (texts: string[]) =>
+      texts.reduce(
+        (rows, text) => rows.filter({ has: this.page.getByRole('cell', { exact: true, name: text }) }),
+        this.elements.rows,
+      ),
     rowsWithText: (text: string) => this.elements.rows.filter({ hasText: text }),
   };
   buttons = {

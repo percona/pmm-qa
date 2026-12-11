@@ -12,6 +12,7 @@ import ArgoCdHelper from '@helpers/argocd.helper';
 import ClickHouseHelper from '@helpers/clickhouse.helper';
 import Credentials from '@helpers/credentials.helper';
 import ExternalPostgresHelper from '@helpers/externalPostgres.helper';
+import GrafanaDatabaseHelper from '@helpers/grafanaDatabase.helper';
 import TlsHelper from '@helpers/tls.helper';
 import Api from '@api/api';
 import HelpPage from '@pages/helpCenter.page';
@@ -32,6 +33,7 @@ import MongoDBHelper from '@helpers/mongodb.helper';
 import MySQLHelper from '@helpers/mysql.helper';
 import PostgresqlHelper from '@helpers/postgresql.helper';
 import PcsmHelper from '@helpers/pcsm.helper';
+import PxcHelper from '@helpers/pxc.helper';
 import MongotHelper from '@helpers/mongot.helper';
 import K8sHelper from '@helpers/k8s.helper';
 import HaBackupHelper from '@helpers/haBackup.helper';
@@ -97,6 +99,7 @@ const pmmTest = base.extend<{
   editServicePage: EditServicePage;
   encryptionHelper: EncryptionHelper;
   externalPostgresHelper: ExternalPostgresHelper;
+  grafanaDatabaseHelper: GrafanaDatabaseHelper;
   grafanaHelper: GrafanaHelper;
   haBackupHelper: HaBackupHelper;
   haClickHouseHelper: HaClickHouseHelper;
@@ -120,6 +123,7 @@ const pmmTest = base.extend<{
   leftNavigation: LeftNavigation;
   pageNotFoundPage: PageNotFoundPage;
   pcsmHelper: PcsmHelper;
+  pxcHelper: PxcHelper;
   pluginsPage: PluginsPage;
   mongotHelper: MongotHelper;
   portalRemoval: PortalRemoval;
@@ -206,6 +210,22 @@ const pmmTest = base.extend<{
   encryptionHelper: async ({ cliHelper, dockerHelper, postgresqlHelper }, use) =>
     await use(new EncryptionHelper(cliHelper, dockerHelper, postgresqlHelper)),
   externalPostgresHelper: async ({ cliHelper }, use) => await use(new ExternalPostgresHelper(cliHelper)),
+  grafanaDatabaseHelper: async (
+    { api, cliHelper, dashboard, dockerHelper, grafanaHelper, page, request, usersPage },
+    use,
+  ) =>
+    await use(
+      new GrafanaDatabaseHelper(
+        api,
+        cliHelper,
+        dashboard,
+        dockerHelper,
+        grafanaHelper,
+        page,
+        request,
+        usersPage,
+      ),
+    ),
   grafanaHelper: async ({ page }, use) => {
     const grafanaHelper = new GrafanaHelper(page);
 
@@ -267,6 +287,7 @@ const pmmTest = base.extend<{
   },
   postgresqlHelper: async ({ cliHelper, dockerHelper }, use) =>
     await use(new PostgresqlHelper(cliHelper, dockerHelper)),
+  pxcHelper: async ({ cliHelper }, use) => await use(new PxcHelper(cliHelper)),
   qanStoredMetrics: async ({ page }, use) => {
     const qanStoredMetrics = new QanStoredMetrics(page);
 
