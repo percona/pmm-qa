@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import pmmTest from '@fixtures/pmmTest';
 import { Timeouts } from '@helpers/timeouts';
 import { expect } from '@playwright/test';
@@ -206,7 +205,7 @@ pmmTest('PMM-T2185 Verify RTA overview sorting by Host @rta', async ({ queryAnal
   });
 });
 
-pmmTest('PMM-T2252 Verify RTA overview CSV export @rta', async ({ page, queryAnalytics }, testInfo) => {
+pmmTest('PMM-T2252 Verify RTA overview CSV export @rta', async ({ page, queryAnalytics }) => {
   const dynamicHeader = 'future_export_field';
   const dynamicValue = 'future-export-value';
 
@@ -253,22 +252,11 @@ pmmTest('PMM-T2252 Verify RTA overview CSV export @rta', async ({ page, queryAna
       await nextPageButton.click();
     }
 
-    const downloadPromise = page.waitForEvent('download');
-
-    await queryAnalytics.rta.buttons.export.click();
-
-    const download = await downloadPromise;
-    const fileName = download.suggestedFilename();
-    const csvPath = testInfo.outputPath(fileName);
+    const { fileName, rows } = await queryAnalytics.rta.exportQueries();
+    const csvOperationIds = rows.map((row) => row.operation_id);
+    const headers = Object.keys(rows[0] ?? {});
 
     expect(fileName).toMatch(/^mongodb_rta_export_\d{8}_\d{6}\.csv$/);
-
-    await download.saveAs(csvPath);
-
-    const csvContent = await readFile(csvPath, 'utf8');
-    const csvOperationIds = Array.from(csvContent.matchAll(/^"(\d+)",/gm), (match) => match[1]);
-    const headerRow = csvContent.split('\n')[0];
-    const headers = Array.from(headerRow.matchAll(/"([^"]*)"/g), (match) => match[1]);
 
     expect(csvOperationIds).toHaveLength(uiOperationIds.length);
     expect(csvOperationIds).toEqual(uiOperationIds);
@@ -298,7 +286,7 @@ pmmTest('PMM-T2252 Verify RTA overview CSV export @rta', async ({ page, queryAna
     expect(headers).toEqual(expect.arrayContaining(requiredHeaders));
     expect(headers.every((header) => /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(header))).toBe(true);
     expect(headers).not.toContain('query_execution_duration');
-    expect(csvContent).toContain(dynamicValue);
+    expect(rows.map((row) => row[dynamicHeader])).toEqual(uiOperationIds.map(() => dynamicValue));
   });
 
   await page.unroute(`**${queryAnalytics.rta.apiEndpoint}`);

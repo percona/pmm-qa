@@ -12,6 +12,7 @@ import ArgoCdHelper from '@helpers/argocd.helper';
 import ClickHouseHelper from '@helpers/clickhouse.helper';
 import Credentials from '@helpers/credentials.helper';
 import ExternalPostgresHelper from '@helpers/externalPostgres.helper';
+import GrafanaDatabaseHelper from '@helpers/grafanaDatabase.helper';
 import TlsHelper from '@helpers/tls.helper';
 import Api from '@api/api';
 import HelpPage from '@pages/helpCenter.page';
@@ -61,7 +62,7 @@ import ScheduledBackupsPage from '@pages/backup/scheduledBackups.page';
 import StorageLocationsPage from '@pages/backup/storageLocations.page';
 import BackupInventoryPage from '@pages/backup/backupInventory.page';
 import { getServerVersion, serverVersionBelow } from '@helpers/version.helper';
-import { minPmmVersion } from '@helpers/versionGates';
+import { minPmmVersion, minPmmVersionAnnotation } from '@helpers/versionGates';
 import { quarantineFor } from '@helpers/quarantine';
 import AlertStatusPage from '@pages/alerts/alertStatus.page';
 import AlertThresholdsPage from '@pages/alerts/alertThresholds.page';
@@ -98,6 +99,7 @@ const pmmTest = base.extend<{
   editServicePage: EditServicePage;
   encryptionHelper: EncryptionHelper;
   externalPostgresHelper: ExternalPostgresHelper;
+  grafanaDatabaseHelper: GrafanaDatabaseHelper;
   grafanaHelper: GrafanaHelper;
   haBackupHelper: HaBackupHelper;
   haClickHouseHelper: HaClickHouseHelper;
@@ -208,6 +210,22 @@ const pmmTest = base.extend<{
   encryptionHelper: async ({ cliHelper, dockerHelper, postgresqlHelper }, use) =>
     await use(new EncryptionHelper(cliHelper, dockerHelper, postgresqlHelper)),
   externalPostgresHelper: async ({ cliHelper }, use) => await use(new ExternalPostgresHelper(cliHelper)),
+  grafanaDatabaseHelper: async (
+    { api, cliHelper, dashboard, dockerHelper, grafanaHelper, page, request, usersPage },
+    use,
+  ) =>
+    await use(
+      new GrafanaDatabaseHelper(
+        api,
+        cliHelper,
+        dashboard,
+        dockerHelper,
+        grafanaHelper,
+        page,
+        request,
+        usersPage,
+      ),
+    ),
   grafanaHelper: async ({ page }, use) => {
     const grafanaHelper = new GrafanaHelper(page);
 
@@ -325,7 +343,9 @@ const pmmTest = base.extend<{
   versionGate: [
     async ({ request }, use, testInfo) => {
       const testId = testInfo.title.match(/PMM-T\d+/)?.[0];
-      const minVersion = testId ? minPmmVersion[testId] : undefined;
+      const minVersion =
+        testInfo.annotations.find(({ type }) => type === minPmmVersionAnnotation)?.description ??
+        (testId ? minPmmVersion[testId] : undefined);
 
       if (minVersion) {
         const version = await getServerVersion(new ServerApi(request));
