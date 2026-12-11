@@ -4214,15 +4214,17 @@
       "link": "https://pmm.cd.percona.com/job/pmm3-ui-tests-nightly-gha/1708/",
       "by": "Investigator routine",
       "at": "2026-12-11T21:01:00Z"
-    }
-  ],
-  "claims": [
+    },
     {
-      "by": "Investigator routine",
-      "at": "2026-12-11T20:15:44Z",
       "suites": [
         "Upgrade"
-      ]
+      ],
+      "verdict": "unstable",
+      "summary": "Upgrade 3.7.0 Docker: PMM-T948 pre-upgrade add of the X.509 SSL MongoDB service got AuthenticationFailed from psmdb-server once (cause not established, no psmdb or LDAP container logs kept); it passed on 3.7.1 tonight, on 3.7.0 the three previous nights, and on the re-run.",
+      "link": "https://github.com/percona/pmm-qa/actions/runs/48832407130/job/150280637555",
+      "by": "Investigator routine",
+      "at": "2026-12-11T21:01:21Z"
     }
-  ]
+  ],
+  "claims": []
 }
