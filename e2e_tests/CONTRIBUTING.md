@@ -108,7 +108,7 @@ pmmTest('PMM-Txxxx - Verify feature behavior @tag', async ({ featurePage }) => {
 - Assertion helpers are named `verify…` and registered in `assertFunctionNames` in `eslint.config.mjs`; other helpers return values and the test asserts them.
 - A `pmmTest.step` wraps two or more actions, or one action with the assertion that checks it, never a single `expect`. A nested step does not repeat its parent's wording.
 - Size a wait at about twice the measured time; take it from the `Timeouts` enum (`helpers/timeouts.ts`).
-- Gate a version-dependent test through `helpers/versionGates.ts` and the `versionGate` fixture, keyed by its `PMM-T` id; a test with no key cannot be gated.
+- Gate a version-dependent test through `helpers/versionGates.ts` and the `versionGate` fixture, keyed by its `PMM-T` id; a test with no key declares `{ annotation: { description: '<version>', type: minPmmVersionAnnotation } }` instead.
 
 ## Cleanup
 

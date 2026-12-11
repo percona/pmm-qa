@@ -8,29 +8,32 @@ import {
   updatePostgresqlService,
 } from '@helpers/serviceCollectors.helper';
 import { Timeouts } from '@helpers/timeouts';
+import { minPmmVersionAnnotation } from '@helpers/versionGates';
 import { AgentStatus, ServiceType } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 
 const offByDefault = '--enable-collectors=long_running_transactions,wal';
 let container: string;
-let nodeIds: string[];
-let roles: string[];
-let serviceIds: string[];
+const nodeIds: string[] = [];
+const roles: string[] = [];
+const serviceIds: string[] = [];
 
 pmmTest.describe.configure({ mode: 'default' });
 
 pmmTest.beforeEach(async ({ dockerHelper, grafanaHelper }) => {
   container = dockerHelper.getContainerName('^pgsql_pgss_pmm_');
-  nodeIds = [];
-  roles = [];
-  serviceIds = [];
   await grafanaHelper.authorize();
 });
 
+// afterEach also runs for a test the versionGate fixture skips, which never reaches beforeEach,
+// so it empties the ids as it removes them instead of relying on beforeEach to reset them.
 pmmTest.afterEach(async ({ api, postgresqlHelper }) => {
-  for (const nodeId of nodeIds) await api.inventoryApi.deleteNode(nodeId, true);
-  for (const serviceId of serviceIds) await api.managementApi.removeService(serviceId);
-  for (const role of roles) postgresqlHelper.query(container, `DROP ROLE IF EXISTS ${role}`);
+  try {
+    for (const nodeId of nodeIds.splice(0)) await api.inventoryApi.deleteNode(nodeId, true);
+    for (const serviceId of serviceIds.splice(0)) await api.managementApi.removeService(serviceId);
+  } finally {
+    for (const role of roles.splice(0)) postgresqlHelper.query(container, `DROP ROLE IF EXISTS ${role}`);
+  }
 });
 
 pmmTest(
@@ -416,6 +419,7 @@ pmmTest(
 
 pmmTest(
   'Verify enabling WAL collection for a monitoring user without pg_monitor keeps other PostgreSQL metrics flowing @pgss-pmm-integration',
+  { annotation: { description: '3.12.0', type: minPmmVersionAnnotation } },
   async ({ api, cliHelper, dockerHelper, postgresqlHelper }) => {
     const serviceName = 'pg-wal-no-monitor';
     const user = { password: 'pmm_wal_no_monitor', username: 'pmm_wal_no_monitor' };
