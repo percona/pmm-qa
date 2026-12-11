@@ -120,33 +120,51 @@ export default class HaClusterHelper {
   };
 
   /**
-   * A pg-db sidecar adds its PostgreSQL service once, and an attempt made while PMM's own pg-db switches primaries
-   * fails for good (PMM-15794); restarting the pod makes the sidecar add it again.
+   * A pg-db sidecar adds its services once, and an attempt made while PMM's own pg-db switches primaries fails for
+   * good (PMM-15794). Restarting only the sidecar container adds them again; restarting the pod would switch the
+   * primary and reopen that window.
    */
   ensurePgDbMonitored = async (api: Api): Promise<void> => {
-    const serviceNames = async (): Promise<string[]> =>
-      (await api.inventoryApi.getServices()).services.map(({ service_name }) => service_name);
-    const serviceName = (podName: string): string => `${this.k8sHelper.namespace}-${podName}`;
-    const services = await serviceNames();
-    const pgDbPods = this.k8sHelper.getPodNames(pgDbPodSelector);
+    const podNames = this.k8sHelper.getPodNames(pgDbPodSelector);
 
-    expect(pgDbPods.length, `Pods matching "${pgDbPodSelector}"`).toBeGreaterThan(0);
+    expect(podNames.length, `Pods matching "${pgDbPodSelector}"`).toBeGreaterThan(0);
 
-    const podNames = pgDbPods.filter((podName) => !services.includes(serviceName(podName)));
+    const serviceNames = (podName: string): string[] => [
+      `${this.k8sHelper.namespace}-${podName}`,
+      `${this.k8sHelper.namespace}-${podName}-patroni-external`,
+    ];
 
-    if (podNames.length === 0) return;
+    const unmonitored = async (): Promise<string[]> => {
+      const reporting = (
+        await api.prometheusApi.instantQuery(`up{service_name=~".+-pg-db-.+"} == 1`, { nocache: '1' })
+      ).map(({ metric }) => metric.service_name);
 
-    console.log(`PMM-15794: restarting ${podNames.join(', ')}, whose PostgreSQL service PMM never added`);
+      return podNames.filter((podName) => !serviceNames(podName).every((name) => reporting.includes(name)));
+    };
 
-    for (const podName of podNames) this.k8sHelper.deletePod(podName).assertSuccess();
+    let restart: string[] = [];
 
-    // Waits on the restarted pods' own services: a pod list taken before the StatefulSet recreates them lacks them.
     await expect(async () => {
-      expect(await serviceNames(), 'Every restarted pg-db pod has its PostgreSQL service').toEqual(
-        expect.arrayContaining(podNames.map(serviceName)),
-      );
-    }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.TEN_MINUTES });
-    await this.waitForApiServing(api.haApi);
+      restart = await unmonitored();
+
+      expect(restart).toEqual([]);
+    })
+      .toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.TWO_MINUTES })
+      .catch(() => undefined);
+
+    if (restart.length === 0) return;
+
+    console.log(
+      `PMM-15794: restarting the pmm-client container of ${restart.join(', ')}, which PMM does not monitor`,
+    );
+
+    for (const podName of restart) {
+      this.k8sHelper.execInPod(podName, 'kill 1', { container: 'pmm-client' }).assertSuccess();
+    }
+
+    await expect(async () => {
+      expect(await unmonitored(), 'Every pg-db pod reports through both of its services').toEqual([]);
+    }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.FIVE_MINUTES });
   };
 
   /**

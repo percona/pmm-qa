@@ -48,7 +48,7 @@ test.describe('PostgreSQL without pg_stat_monitor pmm-admin update', { tag: '@pg
 
     expect(await pmmAdmin.findServiceAgentId(containerName, serviceId, monitorAgent), 'postgresql_pgstatmonitor_agent is added').toBeUndefined();
     expect(await pmmAdmin.findServiceAgentId(containerName, serviceId, statementsAgent), 'postgresql_pgstatements_agent changed').toEqual(statementsId);
-    await pmmAdmin.expectAgentsRunning(containerName, [statementsId!], true);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [statementsId!]);
   });
 
   test.describe('more update flags', () => {
