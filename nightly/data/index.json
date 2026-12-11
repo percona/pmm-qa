@@ -295512,20 +295512,24 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
+    "investigations": [
+      {
+        "suites": [
+          "HA, OpenShift & GSSAPI"
+        ],
+        "verdict": "product bug",
+        "summary": "PMM-15794 again in both HA lanes, the first night with the pmm-qa#1925 workaround: in pmm3-ha-tests #209, restarting the unmonitored pg-db pod didn't bring its PostgreSQL service back within 10 min (the retry did), and the extra ~18 min pushed 'Run HA e2e tests' past its 60-min timeout (ABORTED, 3 tests not run); in backup-restore #84 every pg-db service was in the inventory, yet on the restored cluster only one of the three pods had patroni series, so PMM-T2289 showed No active instance and no data for PostgreSQL Pods.",
+        "link": "https://perconadev.atlassian.net/browse/PMM-15794",
+        "by": "Investigator routine",
+        "at": "2026-12-11T03:54:37Z"
+      }
+    ],
     "claims": [
       {
         "by": "Investigator routine",
         "at": "2026-12-11T03:48:35Z",
         "suites": [
           "CLI Integration Compatibility"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-11T03:48:35Z",
-        "suites": [
-          "HA, OpenShift & GSSAPI"
         ]
       }
     ]
