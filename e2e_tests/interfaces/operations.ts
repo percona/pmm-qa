@@ -69,6 +69,12 @@ export interface OperationsInstallNode {
   nodeName: string;
 }
 
+export interface OperationsInstallFormRefusal {
+  error: string;
+  input: 'adminPassword' | 'adminPasswordConfirmation' | 'adminUsername' | 'replicaSetName';
+  value: string;
+}
+
 export interface OperationsInstallShape {
   members: number;
   os?: string;

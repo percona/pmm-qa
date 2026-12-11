@@ -130,15 +130,7 @@ export default class OperationsApi {
       scanId = ((await response.json()) as { run_id: string }).run_id;
     }).toPass({ intervals: [Timeouts.FIFTEEN_SECONDS], timeout: Timeouts.TEN_MINUTES });
 
-    await expect(async () => {
-      const response = await this.request.get(`${apiEndpoints.operations.scans}/${scanId}`);
-
-      expect(response.status(), await response.text()).toEqual(200);
-      expect(
-        ((await response.json()) as { run: { status: string } }).run.status,
-        `scan ${scanId}`,
-      ).not.toEqual('RUN_STATUS_RUNNING');
-    }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.FIVE_MINUTES });
+    await this.waitForScan(scanId);
 
     return await Promise.all(nodeIds.map(async (nodeId) => await this.getHost(nodeId)));
   };
@@ -171,4 +163,16 @@ export default class OperationsApi {
         ),
       ),
     );
+
+  waitForScan = async (scanId: string) => {
+    await expect(async () => {
+      const response = await this.request.get(`${apiEndpoints.operations.scans}/${scanId}`);
+
+      expect(response.status(), await response.text()).toEqual(200);
+      expect(
+        ((await response.json()) as { run: { status: string } }).run.status,
+        `scan ${scanId}`,
+      ).not.toEqual('RUN_STATUS_RUNNING');
+    }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.FIVE_MINUTES });
+  };
 }

@@ -1,7 +1,7 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 
-const scansKept = { key: 'RUN_RETENTION', label: 'Scans kept', unit: 'rows' };
+const scansKept = { key: 'RUN_RETENTION', label: 'Scans kept', underMinimum: 9, unit: 'rows' };
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorizeSession();
@@ -38,7 +38,7 @@ pmmTest.describe('Change a setting', () => {
   });
 
   pmmTest(
-    'PMM-TXXXX - Verify a saved setting persists marked overridden with its default, and Reset puts the default back @operations',
+    'PMM-TXXXX - Verify a setting the form or PMM Extensions refuses is not saved, a saved one persists marked overridden with its default, and Reset puts the default back @operations',
     async ({ operationsApi, operationsSettingsPage, page }) => {
       const { default_value: defaultValue, has_override: overridden } = await operationsApi.getSetting(
         scansKept.key,
@@ -48,6 +48,24 @@ pmmTest.describe('Change a setting', () => {
 
       expect(overridden, `nothing overrides ${scansKept.label} before the test`).toBe(false);
       expect(Number(defaultValue), `the deployed ${scansKept.label}`).toBeGreaterThan(0);
+
+      await pmmTest.step(
+        `Verify ${scansKept.label} refuses zero and a value under PMM Extensions' minimum`,
+        async () => {
+          await page.goto(operationsSettingsPage.url);
+          await operationsSettingsPage.builders.tab('Advanced').click();
+          await field.fill('0');
+          await expect(field).toHaveAttribute('aria-invalid', 'true');
+          await expect(operationsSettingsPage.buttons.save).toBeDisabled();
+          await field.fill(String(scansKept.underMinimum));
+          await operationsSettingsPage.buttons.save.click();
+          await expect(operationsSettingsPage.messages.notSaved).toBeVisible();
+          expect(
+            (await operationsApi.getSetting(scansKept.key)).has_override,
+            'PMM Extensions kept the deployed value',
+          ).toBe(false);
+        },
+      );
 
       await pmmTest.step(`Change ${scansKept.label} and save it`, async () => {
         await page.goto(operationsSettingsPage.url);
