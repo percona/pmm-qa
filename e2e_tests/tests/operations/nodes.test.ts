@@ -101,6 +101,59 @@ pmmTest(
   },
 );
 
+pmmTest(
+  'PMM-TXXXX - Verify Install MongoDB in Automations opens Nodes on the nodes PMM does not monitor, and each Nodes filter keeps only the nodes it names @operations',
+  async ({
+    operationsAutomationsPage,
+    operationsEnv,
+    operationsFaultNodes,
+    operationsNodesPage,
+    operationsSpareTarget,
+    page,
+  }) => {
+    const [member] = operationsEnv.clusters.flatMap((cluster) => cluster.members);
+    const failingNodes = operationsFaultNodes.filter(
+      (node) => expectedFault(node.fault).scanFails === 'node',
+    );
+    const emptyRow = operationsNodesPage.builders.nodeRow(operationsSpareTarget.nodeName);
+    const memberRow = operationsNodesPage.builders.nodeRow(member.node_name);
+
+    expect(member, 'the stack has a replica set member').toBeDefined();
+    expect(failingNodes, 'the stack has fault nodes whose scan fails').not.toHaveLength(0);
+
+    await pmmTest.step('Open Nodes from Install MongoDB in Automations', async () => {
+      await page.goto(operationsAutomationsPage.url);
+      await operationsAutomationsPage.buttons.installMongoDb.click();
+      await expect(operationsNodesPage.elements.title).toBeVisible();
+      await expect(emptyRow).toBeVisible();
+      await expect(memberRow).toHaveCount(0);
+    });
+
+    await pmmTest.step('Verify Monitored keeps the replica set member and drops the empty node', async () => {
+      await operationsNodesPage.builders.filter('Monitored').click();
+      await expect(memberRow).toBeVisible();
+      await expect(emptyRow).toHaveCount(0);
+    });
+
+    await pmmTest.step('Verify the failing count keeps only the nodes whose scans fail', async () => {
+      await operationsNodesPage.builders.failingFilter(failingNodes.length).click();
+      await expect(memberRow).toHaveCount(0);
+
+      for (const node of failingNodes) {
+        await expect(operationsNodesPage.builders.nodeRow(node.node_name)).toBeVisible();
+      }
+
+      await expect(operationsNodesPage.elements.rows).toHaveCount(failingNodes.length);
+    });
+
+    await pmmTest.step('Verify All shows every node again', async () => {
+      await operationsNodesPage.builders.filter('All').click();
+      await expect(memberRow).toBeVisible();
+      await expect(emptyRow).toBeVisible();
+    });
+  },
+);
+
 pmmTest.describe('Remove a node entry', () => {
   pmmTest.afterEach(async ({ operationsApi, operationsSpareTarget }) => {
     expect(
