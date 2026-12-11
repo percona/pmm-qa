@@ -1,5 +1,7 @@
 import BasePage from '@pages/base.page';
+import { Locator } from '@playwright/test';
 import { tableDataRows } from '@helpers/tableLocators';
+import apiEndpoints from '@helpers/apiEndpoints';
 
 export default class OperationsAutomationsPage extends BasePage {
   readonly url = 'pmm-ui/operations/automations';
@@ -34,17 +36,12 @@ export default class OperationsAutomationsPage extends BasePage {
       step: string,
       state: 'Failed' | 'Pending' | 'Running' | 'Succeeded',
     ) => this.builders.stepCell(replicaSetName, `${step}: ${state}`),
-    latestFullScanButton: (name: 'Expand') =>
-      this.elements.latestFullScan.getByRole('button', { exact: true, name }),
-    latestFullScanCell: (text: string) =>
-      this.elements.latestFullScan.getByRole('cell', { exact: true, name: text }),
     latestFullScanFailingNode: (nodeName: string) =>
       this.elements.latestFullScan.getByRole('link', { exact: true, name: nodeName }),
     scannedNode: (nodeName: string) =>
-      this.page.getByRole('row').filter({
-        has: this.page.getByRole('cell', { exact: true, name: nodeName }),
-        hasNot: this.page.getByRole('table'),
-      }),
+      this.elements.scanDetail
+        .getByRole('row')
+        .filter({ has: this.page.getByRole('cell', { exact: true, name: nodeName }) }),
     scannedNodeAnswered: (nodeName: string, answered: 'no' | 'yes') =>
       this.builders.scannedNode(nodeName).getByRole('cell', { exact: true, name: answered }),
     scannedNodeService: (nodeName: string, serviceName: string) =>
@@ -78,23 +75,26 @@ export default class OperationsAutomationsPage extends BasePage {
       })
       .filter({ hasNot: this.page.getByRole('cell', { exact: true, name: 'Running' }) })
       .first(),
-    latestFullScanEntities: this.page.getByRole('columnheader', { exact: true, name: 'Agent name' }),
-    latestFullScanGroup: this.page.getByTestId('om-run-group'),
-    newestScanInGroup: this.page
-      .getByTestId('om-run-group')
-      .getByRole('button', { name: / answered$/ })
-      .first(),
-    scanning: this.page.getByRole('button', { exact: true, name: 'Scanning…' }),
+    scanDetail: this.page.getByRole('table').filter({
+      has: this.page.getByRole('columnheader', { exact: true, name: 'Agent name' }),
+      hasNot: this.page.getByRole('table'),
+    }),
     title: this.page.getByRole('heading', { exact: true, level: 1, name: 'Automations' }),
   };
   inputs = {};
   messages = {};
 
-  // Scans in a row with the same outcome share one history row, which lists them newest first, folded.
-  expandLatestFullScan = async () => {
-    await this.builders.latestFullScanButton('Expand').click();
-    await this.elements.latestFullScanGroup.or(this.elements.latestFullScanEntities).waitFor();
+  startScan = async (button: Locator) => {
+    const [response] = await Promise.all([
+      this.page.waitForResponse((scanResponse) =>
+        scanResponse.url().endsWith(`${apiEndpoints.operations.scans}:trigger`),
+      ),
+      button.click(),
+    ]);
 
-    if (await this.elements.latestFullScanGroup.isVisible()) await this.elements.newestScanInGroup.click();
+    return {
+      scanId: ((await response.json()) as { run_id?: string }).run_id ?? '',
+      status: response.status(),
+    };
   };
 }
