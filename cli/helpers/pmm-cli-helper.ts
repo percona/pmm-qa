@@ -73,6 +73,27 @@ export async function exporterLocalHttpStatus(containerName: string, agentId: st
 }
 
 /**
+ * Move pmm-agent's local API from one port to another, restart pmm-agent under systemd and wait until it is connected again
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   from            current listen port
+ * @param   to              new listen port
+ */
+export async function setPmmAgentListenPort(containerName: string, from: number, to: number) {
+  const configFile = '/usr/local/percona/pmm/config/pmm-agent.yaml';
+  await (await exec(`docker exec ${containerName} sed -i 's/listen-port: ${from}/listen-port: ${to}/' ${configFile}`)).assertSuccess();
+  await (await exec(`docker exec ${containerName} grep -q 'listen-port: ${to}' ${configFile}`)).assertSuccess();
+  await (await exec(`docker exec ${containerName} systemctl restart pmm-agent`)).assertSuccess();
+
+  await expect(async () => {
+    const status = await exec(`docker exec ${containerName} pmm-admin status --pmm-agent-listen-port=${to}`);
+    await status.assertSuccess();
+    // A disconnected agent still exits 0 and prints "Connected : false".
+    expect(status.stdout).toMatch(/Connected\s+:\s+true/);
+  }).toPass({ intervals: [2_000], timeout: 60_000 });
+}
+
+/**
  * Run every step even when an earlier one fails, then rethrow the first failure, so one failed cleanup does not skip the rest
  *
  * @param   steps   cleanup steps
