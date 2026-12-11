@@ -5,6 +5,7 @@ import * as mongo from '@helpers/mongo';
 import * as pmmApi from '@helpers/pmm-api-helper';
 import * as pmmCli from '@helpers/pmm-cli-helper';
 import { clientCredentialsFlags, gssapi, mongoConnection } from '@helpers/constants';
+import { versionBelow } from '@helpers/versionGates';
 
 const containerName = 'rs101';
 const replIpPort = 'rs101:27017';
@@ -21,7 +22,7 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
   const mongodSysconfigBackup = '/tmp/mongod.sysconfig.rta.orig';
   const dropNewUser = `if (db.getSiblingDB("admin").getUser("${newUsername}")) db.getSiblingDB("admin").dropUser("${newUsername}");`;
 
-  let serviceAdded = false;
+  let setupStarted = false;
   let rtaAgentId: string;
   let mongodTlsEnabled = false;
   let pmmAgentListenPortChanged = false;
@@ -35,8 +36,8 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
     await result.outContains(containerName, 'PSMDB rs101 docker container should exist. please run pmm-framework with --database psmdb,SETUP_TYPE=pss');
     await requirePmmClient(containerName, '3.7.0');
 
+    setupStarted = true;
     await pmmAdmin.addMongoServiceAgents(containerName, `${clientCredentialsFlags} --query-source=none`, serviceName, replIpPort);
-    serviceAdded = true;
     const serviceId = await pmmAdmin.getServiceId(containerName, serviceName);
     const pmmAgentId = (await pmmAdmin.listAgents(containerName)).find((agent) => agent.agent_type === 'AGENT_TYPE_PMM_AGENT')?.agent_id;
     expect(pmmAgentId, `pmm-agent of ${containerName} not found`).toBeTruthy();
@@ -49,7 +50,7 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
   });
 
   test.afterAll(async ({}) => {
-    if (!serviceAdded) return;
+    if (!setupStarted) return;
 
     await pmmCli.runEach([
       async () => {
@@ -58,7 +59,11 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
       async () => {
         if (mongodTlsEnabled) await mongo.restoreMongodOptions(containerName, mongoUri, mongodSysconfigBackup);
       },
-      () => pmmAdmin.removeMongoService(containerName, serviceName),
+      async () => {
+        if ((await pmmAdmin.listServices(containerName)).some((service) => service.service_name === serviceName)) {
+          await pmmAdmin.removeMongoService(containerName, serviceName);
+        }
+      },
       () => mongo.runOnPrimary(containerName, mongoUri, dropNewUser),
     ]);
   });
@@ -67,7 +72,12 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
     const monitoringRoles = '[ { role: "explainRole", db: "admin" }, { role: "clusterMonitor", db: "admin" }, { role: "read", db: "local" } ]';
 
     await mongo.runOnPrimary(containerName, mongoUri, `${dropNewUser} db.getSiblingDB("admin").createUser({ user: "${newUsername}", pwd: "${newPassword}-wrong", roles: ${monitoringRoles} })`);
-    await cli.expectFailure(await cli.exec(change(`--username=${newUsername} --password=${newPassword}`)), 'Authentication failed');
+
+    await test.step('A wrong password is rejected', async (step) => {
+      // pmm-admin does not report PMM Server's version, and PMM Server is never older than the client.
+      step.skip(versionBelow(await pmmAdmin.getPmmAdminVersion(containerName), '3.9.0'), 'PMM Server checks the connection on change from 3.9.0');
+      await cli.expectFailure(await cli.exec(change(`--username=${newUsername} --password=${newPassword}`)), 'Authentication failed');
+    });
 
     await mongo.runOnPrimary(containerName, mongoUri, `db.getSiblingDB("admin").changeUserPassword("${newUsername}", "${newPassword}")`);
     await cli.execUntilPersisted(
