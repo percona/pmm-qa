@@ -4184,15 +4184,19 @@
       "duration_s": 3
     }
   ],
-  "investigations": [],
-  "claims": [
+  "investigations": [
     {
-      "by": "Investigator routine",
-      "at": "2026-12-11T20:15:44Z",
       "suites": [
         "CLI Integration"
-      ]
-    },
+      ],
+      "verdict": "product bug",
+      "summary": "CLI Generic: pmm-agent setup with ENCRYPTED_CLIENT_CONFIG=true fails with 'unable to RSA-unwrap AES key' on the package-installed pmm3-rc client, the known open PMM-15968 (fix version 3.13.0), still present in 3.12.0 RC.",
+      "link": "https://perconadev.atlassian.net/browse/PMM-15968",
+      "by": "Investigator routine",
+      "at": "2026-12-11T21:00:17Z"
+    }
+  ],
+  "claims": [
     {
       "by": "Investigator routine",
       "at": "2026-12-11T20:15:44Z",
