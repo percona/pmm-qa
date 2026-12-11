@@ -295532,6 +295532,16 @@
         "link": "https://perconadev.atlassian.net/browse/PMM-15962",
         "by": "Investigator routine",
         "at": "2026-12-11T03:54:54Z"
+      },
+      {
+        "suites": [
+          "CLI Integration Compatibility"
+        ],
+        "verdict": "product bug",
+        "summary": "CLI 3.11.0 · PSMDB Replica 6.x: after PMM-T2842's logical restore, rs102's mongodb_exporter returned an empty reply to every scrape (PMM-16118), and the test hit its 120 s timeout inside recoverExporter's 60 s wait before restarting pmm-agent; the 4 serial restore tests after it didn't run (first failure in 9 nightlies).",
+        "link": "https://perconadev.atlassian.net/browse/PMM-16118",
+        "by": "Investigator routine",
+        "at": "2026-12-11T03:55:11Z"
       }
     ],
     "claims": []
