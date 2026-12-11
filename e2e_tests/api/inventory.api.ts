@@ -2,6 +2,7 @@ import { APIRequestContext, APIResponse, expect } from '@playwright/test';
 import GrafanaHelper from '@helpers/grafana.helper';
 import {
   AgentStatus,
+  ConnectedPmmAgent,
   GetAgents,
   GetNode,
   GetService,
@@ -340,5 +341,29 @@ export default class InventoryApi {
         timeout: Timeouts.FIVE_MINUTES,
       })
       .toBe(true);
+  };
+
+  waitForPmmAgentsConnected = async (
+    nodeNames: string[],
+    timeout: Timeouts = Timeouts.TWO_MINUTES,
+  ): Promise<ConnectedPmmAgent[]> => {
+    let connected: ConnectedPmmAgent[] = [];
+
+    await expect(async () => {
+      const nodes = await this.getAllNodes();
+
+      connected = nodeNames.map((nodeName) => {
+        const node = nodes.find(({ node_name }) => node_name === nodeName);
+        const pmmAgent = node?.agents?.find(({ agent_type }) => agent_type === 'pmm-agent');
+
+        if (!node || !pmmAgent?.is_connected) {
+          throw new Error(`The pmm-agent of Node "${nodeName}" is not connected`);
+        }
+
+        return { nodeId: node.node_id, nodeName, pmmAgentId: pmmAgent.agent_id };
+      });
+    }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout });
+
+    return connected;
   };
 }
