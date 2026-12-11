@@ -4170,15 +4170,17 @@
       "link": "https://perconadev.atlassian.net/browse/PMM-15794",
       "by": "Investigator routine",
       "at": "2026-12-11T03:54:37Z"
-    }
-  ],
-  "claims": [
+    },
     {
-      "by": "Investigator routine",
-      "at": "2026-12-11T03:48:35Z",
       "suites": [
         "CLI Integration Compatibility"
-      ]
+      ],
+      "verdict": "product bug",
+      "summary": "CLI 3.11.0 · PostgreSQL 17: PMM-T2650 waited 60 s with postgresql_pgstatements_agent shown as Starting after pmm-admin update, the UpdateService-vs-status-report race in PMM-15962 (first failure in 9 nightlies).",
+      "link": "https://perconadev.atlassian.net/browse/PMM-15962",
+      "by": "Investigator routine",
+      "at": "2026-12-11T03:54:54Z"
     }
-  ]
+  ],
+  "claims": []
 }
