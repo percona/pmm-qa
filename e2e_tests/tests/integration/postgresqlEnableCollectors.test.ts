@@ -8,7 +8,6 @@ import {
   updatePostgresqlService,
 } from '@helpers/serviceCollectors.helper';
 import { Timeouts } from '@helpers/timeouts';
-import { minPmmVersionAnnotation } from '@helpers/versionGates';
 import { AgentStatus, ServiceType } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 
@@ -425,8 +424,7 @@ pmmTest(
 );
 
 pmmTest(
-  'Verify enabling WAL collection for a monitoring user without pg_monitor keeps other PostgreSQL metrics flowing @pgss-pmm-integration',
-  { annotation: { description: '3.12.0', type: minPmmVersionAnnotation } },
+  'PMM-T3005 - Verify enabling WAL collection for a monitoring user without pg_monitor keeps other PostgreSQL metrics flowing @pgss-pmm-integration',
   async ({ api, cliHelper, dockerHelper, postgresqlHelper }) => {
     const serviceName = 'pg-wal-no-monitor';
     const user = { password: 'pmm_wal_no_monitor', username: 'pmm_wal_no_monitor' };

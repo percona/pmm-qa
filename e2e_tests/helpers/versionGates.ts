@@ -1,6 +1,3 @@
-// A spec with no PMM-T id declares its minimum version in an annotation of this type instead.
-export const minPmmVersionAnnotation = 'min-pmm-version';
-
 // Specs keyed by their PMM-T id skip when the running server is below this version.
 export const minPmmVersion: Record<string, string> = {
   'PMM-T00001': '3.12.0',
@@ -55,6 +52,7 @@ export const minPmmVersion: Record<string, string> = {
   'PMM-T2999': '3.12.0',
   'PMM-T3002': '3.12.0',
   'PMM-T3003': '3.12.0',
+  'PMM-T3005': '3.12.0',
 };
 
 // Left menu items, by selectMenuItem path, that PMM-T2202 skips when the running server is below this version.
