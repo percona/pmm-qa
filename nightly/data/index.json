@@ -295512,6 +295512,22 @@
         "duration_s": null
       }
     ],
-    "investigations": []
+    "investigations": [],
+    "claims": [
+      {
+        "by": "Investigator routine",
+        "at": "2026-12-11T03:48:35Z",
+        "suites": [
+          "CLI Integration Compatibility"
+        ]
+      },
+      {
+        "by": "Investigator routine",
+        "at": "2026-12-11T03:48:35Z",
+        "suites": [
+          "HA, OpenShift & GSSAPI"
+        ]
+      }
+    ]
   }
 ]
