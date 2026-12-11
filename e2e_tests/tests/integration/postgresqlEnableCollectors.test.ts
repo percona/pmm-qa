@@ -27,13 +27,20 @@ pmmTest.beforeEach(async ({ dockerHelper, grafanaHelper }) => {
 
 // afterEach also runs for a test the versionGate fixture skips, which never reaches beforeEach,
 // so it empties the ids as it removes them instead of relying on beforeEach to reset them.
+// Each removal runs even when another fails; the roles go once their services are removed.
 pmmTest.afterEach(async ({ api, postgresqlHelper }) => {
-  try {
-    for (const nodeId of nodeIds.splice(0)) await api.inventoryApi.deleteNode(nodeId, true);
-    for (const serviceId of serviceIds.splice(0)) await api.managementApi.removeService(serviceId);
-  } finally {
-    for (const role of roles.splice(0)) postgresqlHelper.query(container, `DROP ROLE IF EXISTS ${role}`);
-  }
+  const removals = await Promise.allSettled([
+    ...nodeIds.splice(0).map((nodeId) => api.inventoryApi.deleteNode(nodeId, true)),
+    ...serviceIds.splice(0).map((serviceId) => api.managementApi.removeService(serviceId)),
+  ]);
+  const drops = await Promise.allSettled(
+    roles.splice(0).map(async (role) => postgresqlHelper.query(container, `DROP ROLE IF EXISTS ${role}`)),
+  );
+  const errors = [...removals, ...drops].flatMap((result) =>
+    result.status === 'rejected' ? [result.reason] : [],
+  );
+
+  expect(errors, 'Cleaning up after the test failed').toEqual([]);
 });
 
 pmmTest(
