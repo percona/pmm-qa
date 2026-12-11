@@ -189,10 +189,12 @@ export const exporterLocalHttpStatus = async (
   container: string,
   { service_id }: GetService,
   exporterType: string,
+  agentPassword?: string,
 ) =>
   dockerHelper.getHttpStatus(
     container,
     `http://127.0.0.1:${(await api.inventoryApi.getServiceExporter(service_id, exporterType)).listen_port}/metrics`,
+    agentPassword === undefined ? undefined : `pmm:${agentPassword}`,
   );
 
 export const registerEndpointService = async (

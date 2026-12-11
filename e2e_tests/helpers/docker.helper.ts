@@ -133,9 +133,11 @@ export default class DockerHelper {
   };
 
   // 000 when nothing answers on the address, as for an exporter listening only on its own host's 127.0.0.1.
-  getHttpStatus = (container: string, url: string) =>
+  getHttpStatus = (container: string, url: string, basicAuth?: string) =>
     this.cliHelper
-      .execSilent(`docker exec ${container} curl -s -o /dev/null --max-time 5 -w '%{http_code}' ${url}`)
+      .execSilent(
+        `docker exec ${container} curl -s -o /dev/null --max-time 5 -w '%{http_code}'${basicAuth === undefined ? '' : ` -u ${CliHelper.shellQuote(basicAuth)}`} ${url}`,
+      )
       .stdout.trim();
 
   // Read from /proc, as not every database image has ps; processes that exit meanwhile are skipped.
