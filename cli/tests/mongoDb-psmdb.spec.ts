@@ -587,8 +587,14 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics', { tag: ['@psmdb', '@
       await test.step('two backups to a storage that cannot be written count 2', async () => {
         await pbm.breakStorage(pbmHost);
         for (let i = 0; i < 2; i++) {
-          const backup = await pbm.pbm(pbmHost, 'backup');
-          expect(backup.code, 'pbm backup to a missing bucket should fail').not.toEqual(0);
+          await expect(async () => {
+            const backup = await pbm.pbm(pbmHost, 'backup');
+            const text = `${backup.stdout}${backup.stderr.text}`;
+
+            // A backup refused because another operation still holds PBM's lock also exits non-zero, but leaves no record to count.
+            expect(text, `pbm backup did not start a backup: ${text}`).toContain('Starting backup');
+            expect(backup.code, 'pbm backup to a missing bucket should fail').not.toEqual(0);
+          }).toPass({ intervals: [3_000], timeout: 120_000 });
         }
         await expectFailures('logical', 2);
       });
