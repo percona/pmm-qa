@@ -55,8 +55,11 @@ sets up; without them it fails on the missing backup-tools Deployment. It is kep
 [pom-workspace](https://github.com/Percona-Lab/pom-workspace) harness, through its `./om e2e`. They read the
 clusters, members and nodes from the JSON `OM_E2E_ENV` names, which `./om e2e env` writes with this suite's `.env`,
 and skip when it is unset. The fault node tests also skip until `./om start faults` runs some. The install tests start
-MongoDB installs on the install fault nodes and on one empty install target; each install fails or is aborted and rolls
-back, and `afterEach` aborts any install a failed test left running.
+MongoDB installs on the install fault nodes and on one empty install target; the fault installs fail and one is aborted,
+each rolling back, and `afterEach` aborts any install a failed test left running. Operations has no uninstall yet, so
+after the successful install `afterEach` removes the replica set's services from PMM, removes MongoDB from the target
+with `docker exec` the way an install's rollback does, and rescans the target until Operations finds it empty again; it
+needs the Docker host that runs the stack's nodes.
 
 PMM-T1482 (`@ia`) needs the `webhookd` container on the `pmm-qa` network beside PMM Server.
 It sits behind the `webhookd` compose profile, so a plain `docker compose up -d` skips it;

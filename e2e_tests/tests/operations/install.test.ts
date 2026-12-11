@@ -59,15 +59,19 @@ for (const [fault, expected] of Object.entries(operationsInstallFaults)) {
 
 pmmTest(
   'PMM-TXXXX - Verify aborting an install rolls back what it installed and frees the node @operations',
-  async ({ operationsAutomationsPage, operationsEnv, operationsInstallPage, operationsNodesPage, page }) => {
+  async ({
+    operationsAutomationsPage,
+    operationsEnv,
+    operationsInstallPage,
+    operationsInstallTarget,
+    operationsNodesPage,
+    page,
+  }) => {
     const replicaSetName = `${replicaSetPrefix}-abort`;
-    const target = operationsEnv.install_targets.find((installTarget) => installTarget.empty);
-    const nodeName = target?.node_name ?? '';
 
     expect(operationsEnv.capabilities.abort_install, 'the stack can abort an install').toBe(true);
-    expect(target?.pmm_node_id ?? '', 'the stack has an empty install target registered in PMM').not.toBe('');
 
-    await operationsInstallPage.open(target?.pmm_node_id ?? '');
+    await operationsInstallPage.open(operationsInstallTarget.nodeId);
     await operationsInstallPage.install(replicaSetName);
 
     await pmmTest.step('Abort the install while it installs packages', async () => {
@@ -91,8 +95,75 @@ pmmTest(
 
     await pmmTest.step('Verify the node is free to install on again', async () => {
       await page.goto(operationsNodesPage.url);
-      await expect(operationsNodesPage.builders.nodeText(nodeName, 'No database')).toBeVisible();
-      await expect(operationsNodesPage.builders.installButton(nodeName)).toBeEnabled();
+      await expect(
+        operationsNodesPage.builders.nodeText(operationsInstallTarget.nodeName, 'No database'),
+      ).toBeVisible();
+      await expect(
+        operationsNodesPage.builders.installButton(operationsInstallTarget.nodeName),
+      ).toBeEnabled();
     });
   },
 );
+
+pmmTest.describe('Install on an empty node', () => {
+  const replicaSetName = `${replicaSetPrefix}-empty-node`;
+
+  pmmTest.afterEach(async ({ api, operationsApi, operationsHelper, operationsInstallTarget }) => {
+    await operationsApi.abortInstalls(replicaSetName);
+    await api.inventoryApi.removeServicesOfReplicationSet(replicaSetName);
+    operationsHelper.removeInstall(operationsInstallTarget.container);
+
+    const host = await operationsApi.forgetHostServices(operationsInstallTarget.nodeId);
+
+    expect(host.unregistered_mongods ?? [], 'no mongod is left running on the install target').toHaveLength(
+      0,
+    );
+    expect(host.automation_eligible, 'the install target can take an install again').toBe(true);
+    expect(
+      await operationsApi.unconfirmedInstalls(replicaSetName),
+      'the finished install still reads as finished once its service is gone',
+    ).toHaveLength(0);
+  });
+
+  pmmTest(
+    'PMM-TXXXX - Verify an install on an empty node succeeds and Fleet shows its replica set healthy @operations',
+    async ({
+      operationsAutomationsPage,
+      operationsFleetPage,
+      operationsInstallPage,
+      operationsInstallTarget,
+      page,
+    }) => {
+      const replicaSetType = operationsFleetPage.clusterTypeLabels.replicaset;
+
+      await operationsInstallPage.open(operationsInstallTarget.nodeId);
+      await operationsInstallPage.install(replicaSetName);
+
+      await pmmTest.step('Verify the install succeeds', async () => {
+        await expect(
+          operationsAutomationsPage.builders.installStatus(replicaSetName, 'Succeeded'),
+        ).toBeVisible({
+          timeout: Timeouts.TEN_MINUTES,
+        });
+        await expect(operationsAutomationsPage.builders.installedSummary(replicaSetName)).toBeVisible();
+      });
+
+      await pmmTest.step(
+        'Verify Fleet shows the new replica set healthy and its primary monitored',
+        async () => {
+          await page.goto(operationsFleetPage.url);
+          await operationsFleetPage.buttons.expandAll.click();
+          await expect(
+            operationsFleetPage.builders.clusterCell(replicaSetName, replicaSetType, 'Healthy'),
+          ).toBeVisible();
+          await expect(
+            operationsFleetPage.builders.clusterCell(replicaSetName, replicaSetType, '1/1'),
+          ).toBeVisible();
+          await expect(
+            operationsFleetPage.builders.memberCell(`${operationsInstallTarget.nodeName}-mongod`, 'PRIMARY'),
+          ).toBeVisible();
+        },
+      );
+    },
+  );
+});

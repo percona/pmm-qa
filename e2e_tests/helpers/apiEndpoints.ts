@@ -80,6 +80,9 @@ const apiEndpoints = {
   },
   operations: {
     bootstrapRuns: '/v1/om/inventory/bootstrap-runs',
+    hosts: '/v1/om/inventory/hosts',
+    scans: '/v1/om/inventory/runs',
+    services: '/v1/om/inventory/services',
   },
   platform: {
     connect: '/v1/platform:connect',
