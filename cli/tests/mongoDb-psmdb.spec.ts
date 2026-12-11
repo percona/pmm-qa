@@ -589,8 +589,7 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics', { tag: ['@psmdb', '@
       await test.step('two backups to a storage that cannot be written count 2', async () => {
         await pbm.breakStorage(pbmHost);
         for (let i = 0; i < 2; i++) {
-          const backup = await pbm.pbm(pbmHost, 'backup');
-          expect(backup.code, 'pbm backup to a missing bucket should fail').not.toEqual(0);
+          await pbm.startOperation(pbmHost, 'backup');
         }
         await expectFailures('logical', 2);
       });
