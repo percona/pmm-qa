@@ -75,7 +75,7 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
     await mongo.runOnPrimary(containerName, mongoUri, `${dropNewUser} db.getSiblingDB("admin").createUser({ user: "${newUsername}", pwd: "${newPassword}-wrong", roles: ${monitoringRoles} })`);
 
     await test.step('A wrong password is rejected', async (step) => {
-      // pmm-admin does not report PMM Server's version, and PMM Server is never older than the client.
+      // The client version stands in for PMM Server's, which is never older than its client.
       step.skip(versionBelow(await pmmAdmin.getPmmAdminVersion(containerName), '3.9.0'), 'PMM Server checks the connection on change from 3.9.0');
       await cli.expectFailure(await cli.exec(change(`--username=${newUsername} --password=${newPassword}`)), 'Authentication failed');
     });
