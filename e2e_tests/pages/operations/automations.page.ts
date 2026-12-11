@@ -43,6 +43,7 @@ export default class OperationsAutomationsPage extends BasePage {
     confirmAbort: this.page
       .getByRole('dialog', { name: 'Abort this deployment?' })
       .getByRole('button', { exact: true, name: 'Abort' }),
+    installMongoDb: this.page.getByRole('link', { exact: true, name: 'Install MongoDB' }),
     scansTab: this.page.getByRole('tab', { exact: true, name: 'Scans' }),
   };
   elements = {

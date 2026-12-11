@@ -40,11 +40,28 @@ export default class OperationsApi {
   };
 
   // PMM Extensions keeps a removed service until it next syncs PMM's inventory (every minute on the harness stack).
-  forgetHostServices = async (nodeId: string) => {
-    let host = await this.getHost(nodeId);
+  // Each call PMM keeps for an admin, sent as the signed-in user against ids nothing has.
+  adminOnlyCallStatuses = async () => {
+    const { bootstrapRuns, config, hosts, scans, services } = apiEndpoints.operations;
+    const calls = {
+      'abort an install': () => this.request.post(`${bootstrapRuns}/absent:cancel`),
+      'change the settings': () => this.request.put(config, { data: {} }),
+      'forget a node': () => this.request.delete(`${hosts}/absent`),
+      'forget a service': () => this.request.delete(`${services}/absent`),
+      'install MongoDB': () => this.request.post(`${hosts}:bootstrap`, { data: {} }),
+      'scan nodes': () => this.request.post(`${scans}:trigger`, { data: { node_ids: [] } }),
+    };
+
+    return Object.fromEntries(
+      await Promise.all(Object.entries(calls).map(async ([call, send]) => [call, (await send()).status()])),
+    ) as Record<keyof typeof calls, number>;
+  };
+
+  forgetServices = async (nodeIds: string[]) => {
+    let hosts = await Promise.all(nodeIds.map(async (nodeId) => await this.getHost(nodeId)));
 
     await expect(async () => {
-      for (const service of host.services ?? []) {
+      for (const service of hosts.flatMap((host) => host.services ?? [])) {
         const response = await this.request.delete(
           `${apiEndpoints.operations.services}/${service.service_id}`,
         );
@@ -52,11 +69,14 @@ export default class OperationsApi {
         expect(response.status(), await response.text()).toEqual(200);
       }
 
-      host = await this.rescanHost(nodeId);
-      expect(host.services ?? [], `services the scan of ${nodeId} still finds`).toHaveLength(0);
+      hosts = await this.rescanHosts(nodeIds);
+      expect(
+        hosts.flatMap((host) => host.services ?? []),
+        `services the scan of ${nodeIds.join(', ')} still finds`,
+      ).toHaveLength(0);
     }).toPass({ intervals: [Timeouts.THIRTY_SECONDS], timeout: Timeouts.FIVE_MINUTES });
 
-    return host;
+    return hosts;
   };
 
   getHost = async (nodeId: string) => {
@@ -79,15 +99,15 @@ export default class OperationsApi {
     return runs.filter((run) => run.replica_set_name.startsWith(replicaSetPrefix));
   };
 
-  rescanHost = async (nodeId: string) => {
+  rescanHosts = async (nodeIds: string[]) => {
     let scanId = '';
 
     await expect(async () => {
       const response = await this.request.post(`${apiEndpoints.operations.scans}:trigger`, {
-        data: { node_ids: [nodeId] },
+        data: { node_ids: nodeIds },
       });
 
-      expect(response.status(), `a scan already holds ${nodeId}: ${await response.text()}`).toEqual(200);
+      expect(response.status(), `a scan already holds a node: ${await response.text()}`).toEqual(200);
       scanId = ((await response.json()) as { run_id: string }).run_id;
     }).toPass({ intervals: [Timeouts.FIFTEEN_SECONDS], timeout: Timeouts.TEN_MINUTES });
 
@@ -100,6 +120,15 @@ export default class OperationsApi {
         `scan ${scanId}`,
       ).not.toEqual('RUN_STATUS_RUNNING');
     }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.FIVE_MINUTES });
+
+    return await Promise.all(nodeIds.map(async (nodeId) => await this.getHost(nodeId)));
+  };
+
+  // A removed host comes back with the next full scan while PMM still has its node.
+  restoreHost = async (nodeId: string) => {
+    const response = await this.request.get(`${apiEndpoints.operations.hosts}/${nodeId}`);
+
+    if (response.status() === 404) await this.rescanHosts([]);
 
     return await this.getHost(nodeId);
   };

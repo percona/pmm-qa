@@ -78,7 +78,12 @@ import OperationsFleetPage from '@pages/operations/fleet.page';
 import OperationsInstallPage from '@pages/operations/install.page';
 import OperationsNodesPage from '@pages/operations/nodes.page';
 import OperationsSettingsPage from '@pages/operations/settings.page';
-import { OperationsEnv, OperationsFaultNode } from '@interfaces/operations';
+import {
+  OperationsEnv,
+  OperationsFaultNode,
+  OperationsInstallNode,
+  OperationsInstallShape,
+} from '@interfaces/operations';
 import { readFileSync } from 'node:fs';
 
 const pmmTest = base.extend<{
@@ -145,7 +150,11 @@ const pmmTest = base.extend<{
   operationsFleetPage: OperationsFleetPage;
   operationsHelper: OperationsHelper;
   operationsInstallPage: OperationsInstallPage;
-  operationsInstallTarget: { container: string; nodeId: string; nodeName: string };
+  operationsInstallShape: OperationsInstallShape;
+  operationsInstallTarget: OperationsInstallNode;
+  operationsInstallTargets: OperationsInstallNode[];
+  operationsMixedOsTargets: OperationsInstallNode[];
+  operationsSpareTarget: OperationsInstallNode;
   operationsNodesPage: OperationsNodesPage;
   operationsSettingsPage: OperationsSettingsPage;
   realTimeAnalyticsPage: RealTimeAnalyticsPage;
@@ -319,20 +328,70 @@ const pmmTest = base.extend<{
   operationsFleetPage: async ({ page }, use) => await use(new OperationsFleetPage(page)),
   operationsHelper: async ({ cliHelper }, use) => await use(new OperationsHelper(cliHelper)),
   operationsInstallPage: async ({ page }, use) => await use(new OperationsInstallPage(page)),
-  operationsInstallTarget: async ({ operationsEnv }, use, testInfo) => {
-    const target = operationsEnv.install_targets.find(
-      (installTarget) => installTarget.empty && installTarget.pmm_node_id,
+  operationsInstallShape: [{ members: 1, port: 27_017 }, { option: true }],
+  operationsInstallTarget: async ({ operationsInstallTargets }, use) =>
+    await use(operationsInstallTargets[0]),
+  operationsInstallTargets: async (
+    { operationsEnv, operationsInstallShape: { members, os } },
+    use,
+    testInfo,
+  ) => {
+    const targets = operationsEnv.install_targets
+      .filter((target) => target.empty && target.pmm_node_id && (!os || target.os === os))
+      .slice(0, members);
+
+    testInfo.skip(
+      targets.length < members,
+      `Needs ${members} empty ${os ?? 'any'} install targets registered in PMM`,
+    );
+    await use(
+      targets.map((target) => ({
+        container: target.service,
+        nodeId: String(target.pmm_node_id),
+        nodeName: target.node_name,
+      })),
+    );
+  },
+  // The first empty target of each OS, then the next ones, three in all.
+  operationsMixedOsTargets: async ({ operationsEnv }, use, testInfo) => {
+    const empty = operationsEnv.install_targets.filter((target) => target.empty && target.pmm_node_id);
+    const firstOfEachOs = empty.filter(
+      (target, index) => empty.findIndex(({ os }) => os === target.os) === index,
+    );
+    const targets = [...firstOfEachOs, ...empty.filter((target) => !firstOfEachOs.includes(target))].slice(
+      0,
+      3,
     );
 
-    testInfo.skip(!target, 'Needs an empty install target registered in PMM');
-    await use({
-      container: String(target?.service),
-      nodeId: String(target?.pmm_node_id),
-      nodeName: String(target?.node_name),
-    });
+    testInfo.skip(
+      firstOfEachOs.length < 2 || targets.length < 3,
+      'Needs three empty install targets of two operating systems registered in PMM',
+    );
+    await use(
+      targets.map((target) => ({
+        container: target.service,
+        nodeId: String(target.pmm_node_id),
+        nodeName: target.node_name,
+      })),
+    );
   },
   operationsNodesPage: async ({ page }, use) => await use(new OperationsNodesPage(page)),
   operationsSettingsPage: async ({ page }, use) => await use(new OperationsSettingsPage(page)),
+  // The last empty install target, which the install tests take only when the stack has few.
+  operationsSpareTarget: async ({ operationsEnv }, use, testInfo) => {
+    const targets = operationsEnv.install_targets
+      .filter(({ empty, pmm_node_id }) => empty && pmm_node_id)
+      .slice(-1);
+
+    testInfo.skip(targets.length === 0, 'Needs an empty install target registered in PMM');
+    await use(
+      targets.map((target) => ({
+        container: target.service,
+        nodeId: String(target.pmm_node_id),
+        nodeName: target.node_name,
+      }))[0],
+    );
+  },
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
   pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),
   pluginsPage: async ({ page }, use) => await use(new PluginsPage(page)),
