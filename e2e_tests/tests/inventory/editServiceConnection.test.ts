@@ -5,7 +5,6 @@ import { AgentStatus, GetService } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 
 for (const {
-  agentPasswordEnforced,
   createUser,
   dropUser,
   exporterType,
@@ -96,8 +95,7 @@ for (const {
             `http://pmm:${agentPassword}@127.0.0.1:${listen_port}/metrics`,
           );
 
-        // The exporter picks up the new agent password only once pmm-agent has restarted it. One without
-        // basic auth answers 200 before the restart too, so the next request can still find its port closed.
+        // The exporter picks up the new agent password only once pmm-agent has restarted it.
         await expect
           .poll(() => metricsStatus(testUser.agentPassword), {
             message: 'exporter accepts the new agent password',
@@ -109,7 +107,7 @@ for (const {
             message: 'exporter rejects another agent password',
             timeout: Timeouts.ONE_MINUTE,
           })
-          .toEqual(agentPasswordEnforced ? '401' : '200');
+          .toEqual('401');
 
         await editServicePage.open(service.service_id);
         await editServicePage.verifyConnection(connection);
