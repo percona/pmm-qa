@@ -202,16 +202,17 @@ Tests use class-based page objects in `e2e_tests/pages/`:
 
 ### Test titles and Zephyr keys
 
-Every test title starts with the real key of the Zephyr case it automates.
+A test that automates a Zephyr case starts its title with that case's key; a test with no case has no key.
 No reporter posts Playwright results to Zephyr yet, so the key is for traceability only.
 
 | Test covers | Title |
 | --- | --- |
 | One case | `PMM-T2087 - Verify description @tag` |
 | Several cases | `PMM-T948 + PMM-T947 - Verify A, Verify B @tag` |
+| No case | `Verify description @tag` |
 
 - Keep both separators exactly: the keys end at ` - ` and are joined by ` + `, so they can be parsed back out of the title.
-- Use the key of the case being automated. A test with no case gets one created in Zephyr first; a key is never invented.
+- Use the key of the case being automated. A key is never invented: a test with no case gets no key, not a placeholder.
 - When an existing test already covers a case's steps, add the key to that test's title with ` + ` instead of writing a second test.
 
 ### Test tags

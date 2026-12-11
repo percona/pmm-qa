@@ -1,12 +1,19 @@
 import Api from '@api/api';
 import CliHelper from '@helpers/cli.helper';
+import Credentials from '@helpers/credentials.helper';
 import DockerHelper from '@helpers/docker.helper';
 
 export const postgresExporter = 'postgres_exporter';
 
-// pmm-framework creates the pmm user in every PostgreSQL setup.
-export const addPostgresqlCommand = (container: string, serviceName: string, flags = '') =>
-  `docker exec ${container} pmm-admin add postgresql --username=pmm --password=pmm --query-source=pgstatements ${flags} ${serviceName} 127.0.0.1:5432`;
+const { pdpgsql } = new Credentials();
+
+export const addPostgresqlCommand = (
+  container: string,
+  serviceName: string,
+  flags = '',
+  { password, username } = pdpgsql,
+) =>
+  `docker exec ${container} pmm-admin add postgresql --username=${username} --password=${password} --query-source=pgstatements ${flags} ${serviceName} 127.0.0.1:5432`;
 
 export const updatePostgresqlCommand = (container: string, args: string) =>
   `docker exec ${container} pmm-admin update postgresql ${args}`;
@@ -17,9 +24,10 @@ export const addPostgresqlService = (
   container: string,
   serviceName: string,
   flags = '',
+  user = pdpgsql,
 ) =>
   cliHelper.getPmmAdminField(
-    cliHelper.execute(addPostgresqlCommand(container, serviceName, flags)).assertSuccess().stdout,
+    cliHelper.execute(addPostgresqlCommand(container, serviceName, flags, user)).assertSuccess().stdout,
     'Service ID',
   );
 
