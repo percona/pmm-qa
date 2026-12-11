@@ -1,9 +1,9 @@
 {
   "version": "3.12.0",
   "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-  "updated": "2026-12-10T12:56:26Z",
-  "run": "https://claude.ai/code/session_01N2LqFBzzeuhpjv32cG3wjZ",
-  "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796907185271349?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+  "updated": "2026-12-11T17:07:07Z",
+  "run": "https://claude.ai/code/session_01N2LqFDjBx8nUEJi4sWbfpi",
+  "trigger": "https://pmm.cd.percona.com/job/pmm3-release-candidate/108/",
   "steps": [
     {
       "n": "1",
@@ -70,9 +70,9 @@
       "phase": "RC",
       "name": "RC cut",
       "owner": "Build",
-      "state": "pending",
-      "at": "",
-      "link": "",
+      "state": "done",
+      "at": "2026-12-11T17:04:02Z",
+      "link": "https://pmm.cd.percona.com/job/pmm3-release-candidate/108/",
       "note": ""
     },
     {
@@ -80,9 +80,9 @@
       "phase": "RC",
       "name": "Trivy scan of the RC images",
       "owner": "bot",
-      "state": "pending",
-      "at": "",
-      "link": "",
+      "state": "done",
+      "at": "2026-12-11T17:03:59Z",
+      "link": "https://pmm.cd.percona.com/job/pmm3-image-scanning/224/",
       "note": ""
     },
     {
@@ -90,9 +90,9 @@
       "phase": "RC",
       "name": "RC tests and upgrades",
       "owner": "bot",
-      "state": "pending",
-      "at": "",
-      "link": "",
+      "state": "running",
+      "at": "2026-12-11T17:04:08Z",
+      "link": "https://pmm.cd.percona.com/job/pmm3-nightly-orchestrator/136/",
       "note": ""
     },
     {
@@ -120,70 +120,70 @@
       "phase": "RC",
       "name": "Release notes PR merged",
       "owner": "Tech writer",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
       "link": "",
-      "note": ""
+      "note": "Waits on Tech writer."
     },
     {
       "n": "27-QA",
       "phase": "Sign-off",
       "name": "Sign-off: QA",
       "owner": "QA",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
       "link": "",
-      "note": ""
+      "note": "Waits on QA."
     },
     {
       "n": "27-DEV",
       "phase": "Sign-off",
       "name": "Sign-off: DEV",
       "owner": "DEV",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
       "link": "",
-      "note": ""
+      "note": "Waits on DEV."
     },
     {
       "n": "27-SEC",
       "phase": "Sign-off",
       "name": "Sign-off: SEC",
       "owner": "SEC",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
       "link": "",
-      "note": ""
+      "note": "Waits on SEC."
     },
     {
       "n": "27-DOCS",
       "phase": "Sign-off",
       "name": "Sign-off: DOCS",
       "owner": "DOCS",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
       "link": "",
-      "note": ""
+      "note": "Waits on DOCS."
     },
     {
       "n": "27-RC",
       "phase": "Sign-off",
       "name": "Sign-off: RC",
       "owner": "RC",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
       "link": "",
-      "note": ""
+      "note": "Waits on RC."
     },
     {
       "n": "27-PM",
       "phase": "Sign-off",
       "name": "Sign-off: PM",
       "owner": "PM",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
       "link": "",
-      "note": ""
+      "note": "Waits on PM."
     },
     {
       "n": "29",
