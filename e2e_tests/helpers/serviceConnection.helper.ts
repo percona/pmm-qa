@@ -11,8 +11,6 @@ export const testDatabase = 'pmm_connection_test';
 interface DatabaseConnection extends FrameworkService {
   createUser: (container: string, credentials: Credentials) => string;
   dropUser: (container: string, credentials: Credentials) => string;
-  // PMM-15898: valkey_exporter serves its metrics without basic auth, so the agent password guards nothing.
-  agentPasswordEnforced: boolean;
   hasDatabase?: boolean;
   original: (credentials: Credentials) => { agentPassword?: string; password: string; username: string };
 }
@@ -26,7 +24,6 @@ const valkeyCli = (container: string, { valkey }: Credentials, command: string) 
 export const serviceConnections: DatabaseConnection[] = [
   {
     ...frameworkServices.pdpgsql,
-    agentPasswordEnforced: true,
     createUser: (container) =>
       psql(
         container,
@@ -44,7 +41,6 @@ export const serviceConnections: DatabaseConnection[] = [
   },
   {
     ...frameworkServices.ps,
-    agentPasswordEnforced: true,
     createUser: (container, credentials) =>
       mysql(
         container,
@@ -57,7 +53,6 @@ export const serviceConnections: DatabaseConnection[] = [
   },
   {
     ...frameworkServices.psmdb,
-    agentPasswordEnforced: true,
     createUser: (container, credentials) =>
       mongo(
         container,
@@ -70,7 +65,6 @@ export const serviceConnections: DatabaseConnection[] = [
   },
   {
     ...frameworkServices.valkey,
-    agentPasswordEnforced: false,
     createUser: (container, credentials) =>
       valkeyCli(
         container,
@@ -83,7 +77,6 @@ export const serviceConnections: DatabaseConnection[] = [
   },
   {
     ...frameworkServices.proxysql,
-    agentPasswordEnforced: true,
     createUser: (container, credentials) =>
       proxysqlAdmin(container, credentials, `variable_value = variable_value || '${proxysqlTestUser}'`),
     dropUser: (container, credentials) =>

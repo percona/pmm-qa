@@ -101,6 +101,15 @@ export default class MongoDBHelper {
     }
   };
 
+  /** Runs mongo shell code (no single quotes) as root on one member alone and returns what it prints. */
+  evalAsRoot = (container: string, js: string) =>
+    new CliHelper()
+      .execute(
+        `docker exec ${container} mongo "mongodb://root:root@127.0.0.1:27017/admin" --quiet --eval '${js}'`,
+      )
+      .assertSuccess()
+      .stdout.trim();
+
   getCollection = (dbName: string, collectionName: string) =>
     this.client.db(dbName).collection(collectionName);
 
@@ -141,6 +150,14 @@ export default class MongoDBHelper {
     ((await this.client.db('admin').command({ replSetGetStatus: 1 })).members as { stateStr: string }[]).map(
       ({ stateStr }) => stateStr,
     );
+
+  /** Whether the member is the writable primary; false also when the shell fails, so it can be polled. */
+  isWritablePrimary = (container: string) =>
+    new CliHelper()
+      .execSilent(
+        `docker exec ${container} mongo "mongodb://root:root@127.0.0.1:27017/admin" --quiet --eval "db.hello().isWritablePrimary"`,
+      )
+      .stdout.trim() === 'true';
 
   /**
    * Undoes delayReplicaSetMember: every priority 0 data-bearing member gets back the priority 1, no delay

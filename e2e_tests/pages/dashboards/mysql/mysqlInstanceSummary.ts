@@ -73,4 +73,5 @@ export default class MysqlInstanceSummary implements DashboardInterface {
     'Disk I/O and Swap Activity',
     'Network Traffic',
   ];
+  serviceSummaryReport = { heading: '# Percona Toolkit MySQL Summary Report' };
 }

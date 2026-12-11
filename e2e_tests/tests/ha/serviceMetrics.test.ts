@@ -32,6 +32,7 @@ const sourceCount = (metric: string, groupBy: string) => `count(count by (${grou
 pmmTest.beforeEach(async ({ api, grafanaHelper, haClusterHelper }) => {
   await grafanaHelper.authorize();
   await haClusterHelper.ensureServing(api.haApi);
+  await haClusterHelper.ensurePgDbMonitored(api);
 });
 
 pmmTest(

@@ -590,20 +590,27 @@ test.describe('PSMDB pmm-admin inventory change agent for mongodb_exporter and Q
   });
 
   test('PMM-T2435 - Verify Change agent skip connection check for mongodb-exporter and qan-mongodb-profiler-agent', async ({}) => {
+    test.setTimeout(5 * 60_000);
+
     for (const command of mongo.changeMongoAgents(containerName, exporterId, profilerId, '--password=invalid_skip_check_password --skip-connection-check')) {
       const output = await cli.exec(command);
       await output.assertSuccess();
       await output.outContains('agent configuration updated.');
     }
 
-    // The agents restart in a loop with the invalid password, so the restore is often reverted (PMM-15835).
-    // Passwords are not readable through the API: check the agents reconnect instead.
+    // The agents restart in a loop with the invalid password, so the restore is often reverted (PMM-15835), and PMM Server
+    // can keep a stale Starting status for agents that run. Passwords are not readable through the API, and the profiler
+    // reports Running with a wrong one, so re-send the username: PMM Server then checks the connection with the stored password.
     await cli.execUntilPersisted(
       mongo.changeMongoAgents(containerName, exporterId, profilerId, `--username=${newUsername} --password=${newPassword}`),
       ['- updated password'],
       async () => {
-        await pmmAdmin.expectAgentsRunning(containerName, [exporterId, profilerId], true, 30_000);
+        await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, profilerId], 30_000);
         await mongo.expectMongoUp(containerName, serviceName, agentPassword, 30_000);
+
+        for (const command of mongo.changeMongoAgents(containerName, exporterId, profilerId, `--username=${newUsername}`)) {
+          await (await cli.exec(command)).assertSuccess();
+        }
       },
       180_000,
     );
