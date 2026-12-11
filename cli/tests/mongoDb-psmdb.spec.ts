@@ -524,6 +524,8 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics', { tag: ['@psmdb', '@
       const installed = (await cli.exec(`docker exec ${packageHost} rpm -q --qf "%{VERSION}-%{RELEASE}" percona-backup-mongodb`)).stdout.trim();
       const original = installed.split('-')[0];
       const target = original === '2.9.0' ? '2.9.1' : '2.9.0';
+      // A PMM Client package install runs `percona-release enable-only pmm3-client`, which removes the PBM repository.
+      await (await cli.exec(`docker exec ${packageHost} percona-release enable pbm release`)).assertSuccess();
       const install = async (version: string, action: 'downgrade' | 'install') => {
         await (await cli.exec(`docker exec ${packageHost} dnf ${action} -y percona-backup-mongodb-${version}-${installed.split('-').slice(1).join('-')}`)).assertSuccess();
         await pbm.setAgents([member], 'stop');
