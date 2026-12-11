@@ -1,0 +1,167 @@
+name: PMM perf server - up
+
+on:
+  workflow_dispatch:
+    inputs:
+      perf_run_id:
+        description: 'Batch id -- must match the client VMs of this run'
+        required: true
+      docker_image:
+        description: 'PMM Server image'
+        default: 'percona/pmm-server:3.9.1'
+      ram_gb:
+        description: 'PMM Server memory'
+        type: choice
+        options: ['8', '32']
+        default: '8'
+      cpu_class:
+        description: 'dedicated = reproducible timings; shared = cheaper, noisy'
+        type: choice
+        options: ['dedicated', 'shared']
+        default: 'dedicated'
+      expires_days:
+        description: 'Days before the reaper may delete it'
+        default: '3'
+      region:
+        default: 'us-east'
+
+permissions:
+  contents: read
+
+env:
+  LINODE_CLI_TOKEN: ${{ secrets.LINODE_TOKEN }}
+  # The client VMs register with this same password, so it must be one the operator already has.
+  PMM_PASSWORD: ${{ secrets.PMM_PERF_SERVER_PASSWORD }}
+  SS_LABEL: pmm-server-perf
+  SS_PATH: performance/stackscripts/pmm_server.sh
+  RUN: ${{ inputs.perf_run_id }}
+  DOCKER_IMAGE: ${{ inputs.docker_image }}
+  RAM_GB: ${{ inputs.ram_gb }}
+  CPU_CLASS: ${{ inputs.cpu_class }}
+  EXPIRES_DAYS: ${{ inputs.expires_days }}
+  REGION: ${{ inputs.region }}
+  FW_LABEL: pmm-perf-${{ inputs.perf_run_id }}
+
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check inputs
+        run: |
+          set -euo pipefail
+          [ -n "$PMM_PASSWORD" ] || { echo "repository secret PMM_PERF_SERVER_PASSWORD is not set" >&2; exit 1; }
+          # The firewall label is pmm-perf-<id> and Linode caps firewall labels at 32 characters.
+          [[ "$RUN" =~ ^[A-Za-z0-9_.-]{1,23}$ ]] || { echo "perf_run_id must be 1-23 of [A-Za-z0-9_.-], got: $RUN" >&2; exit 1; }
+          [[ "$EXPIRES_DAYS" =~ ^[1-9][0-9]*$ ]] || { echo "expires_days must be a positive integer, got: $EXPIRES_DAYS" >&2; exit 1; }
+
+      - uses: actions/checkout@v4
+
+      - name: Install linode-cli
+        run: pipx install linode-cli
+
+      - name: Upsert the StackScript
+        id: ss
+        run: |
+          set -euo pipefail
+          SS_ID=$(linode-cli stackscripts list --label "$SS_LABEL" --is_public false --json | jq -r '.[0].id // empty')
+          if [ -z "$SS_ID" ]; then
+            SS_ID=$(linode-cli stackscripts create --json --label "$SS_LABEL" \
+                      --images linode/ubuntu24.04 --is_public false \
+                      --script "$(cat "$SS_PATH")" | jq -r '.[0].id')
+          else
+            linode-cli stackscripts update "$SS_ID" --images linode/ubuntu24.04 \
+              --script "$(cat "$SS_PATH")" >/dev/null
+          fi
+          echo "id=$SS_ID" >>"$GITHUB_OUTPUT"
+
+      - name: Create the Linode
+        id: create
+        run: |
+          set -euo pipefail
+          case "$CPU_CLASS:$RAM_GB" in
+            dedicated:8)  PLAN=g6-dedicated-4  ;;   # 8GB  / 4 vCPU
+            dedicated:32) PLAN=g6-dedicated-16 ;;   # 32GB / 16 vCPU
+            shared:8)     PLAN=g6-standard-4   ;;   # 8GB  / 4 vCPU
+            shared:32)    PLAN=g6-standard-8   ;;   # 32GB / 8 vCPU
+            *) echo "unsupported $CPU_CLASS/$RAM_GB" >&2; exit 1 ;;
+          esac
+          EXPIRES=$(( $(date +%s) + EXPIRES_DAYS * 86400 ))
+          echo "plan=$PLAN expires=$(date -u -d "@$EXPIRES" +%FT%TZ)"
+
+          linode-cli linodes create --json \
+            --type "$PLAN" \
+            --region "$REGION" \
+            --image linode/ubuntu24.04 \
+            --label "pmm-perf-server-$RUN" \
+            --stackscript_id '${{ steps.ss.outputs.id }}' \
+            --stackscript_data "$(jq -nc --arg h "pmm-perf-$RUN" --arg p "$PMM_PASSWORD" \
+                                   --arg d "$DOCKER_IMAGE" \
+                                   '{hostname:$h, password:$p, docker:$d}')" \
+            --root_pass "$(openssl rand -base64 32)" \
+            --tags pmm-qa-perf \
+            --tags "pmm-qa-perf-run:$RUN" \
+            --tags "expires-$EXPIRES" >create.json
+
+          echo "linode_id=$(jq -r '.[0].id' create.json)" >>"$GITHUB_OUTPUT"
+          {
+            echo "PMM_IP=$(jq -r '.[0].ipv4[0]' create.json)"
+            echo "EXPIRES=$EXPIRES"
+          } >>"$GITHUB_ENV"
+
+      - name: Lock the instance down
+        run: |
+          linode-cli firewalls create \
+            --label "$FW_LABEL" \
+            --rules.inbound_policy DROP --rules.outbound_policy ACCEPT \
+            --rules.inbound '[{"protocol":"TCP","ports":"443","addresses":{"ipv4":["0.0.0.0/0"]},"action":"ACCEPT","label":"pmm-https"}]' \
+            --devices.linodes '${{ steps.create.outputs.linode_id }}'
+
+      - name: Wait for PMM
+        run: |
+          set -euo pipefail
+          for _ in $(seq 60); do
+            [ "$(curl -sk -m 10 -o /dev/null -w '%{http_code}' "https://${PMM_IP}/v1/server/readyz" || true)" = 200 ] \
+              && { echo ready; exit 0; }
+            sleep 15
+          done
+          echo "PMM did not become ready in 15 minutes" >&2; exit 1
+
+      - name: Report
+        run: |
+          set -euo pipefail
+          # readyz answers before the StackScript's password change lands, so retry the login.
+          for _ in $(seq 20); do
+            code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' -u "admin:${PMM_PASSWORD}" \
+                     "https://${PMM_IP}/v1/server/version" || true)
+            [ "$code" = 200 ] && break
+            sleep 15
+          done
+          [ "$code" = 200 ] || { echo "login failed ($code)" >&2; exit 1; }
+          {
+            echo "### PMM perf server up"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| URL | https://${PMM_IP} |"
+            echo "| Batch | \`${RUN}\` |"
+            echo "| Size | ${RAM_GB}GB / ${CPU_CLASS} |"
+            echo "| Expires | $(date -u -d "@$EXPIRES" +%FT%TZ) |"
+            echo ""
+            echo "The admin password is the \`PMM_PERF_SERVER_PASSWORD\` repository secret."
+            echo ""
+            echo "Point clients at it:"
+            echo "\`\`\`"
+            echo "PERF_RUN_ID=${RUN} ./performance/linode_stackScript_load_pmm3.sh ${PMM_IP} <client_version> <n> <mode> <dbtype>"
+            echo "\`\`\`"
+            echo "Tear the whole batch down when finished:"
+            echo "\`\`\`"
+            echo "PMM_PERF_TAG=pmm-qa-perf-run:${RUN} ./performance/teardown_perf_linodes.sh"
+            echo "\`\`\`"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      # The server must outlive this job -- only a half-built box gets cleaned up.
+      - name: Destroy on failure
+        if: (failure() || cancelled()) && steps.create.outputs.linode_id != ''
+        run: |
+          linode-cli linodes delete '${{ steps.create.outputs.linode_id }}' || true
+          ID=$(linode-cli firewalls list --label "$FW_LABEL" --json | jq -r '.[0].id // empty')
+          if [ -n "$ID" ]; then linode-cli firewalls delete "$ID" || true; fi
