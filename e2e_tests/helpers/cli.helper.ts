@@ -122,7 +122,7 @@ export default class CliHelper {
   getPmmAdminField = (output: string, field: string): string => {
     const value = output
       .split('\n')
-      .find((line) => line.startsWith(field))
+      .find((line) => line.trimStart().startsWith(field))
       ?.split(':')[1]
       ?.trim();
 

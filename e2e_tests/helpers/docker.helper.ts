@@ -196,6 +196,22 @@ export default class DockerHelper {
       .execute(`docker run --detach --quiet --name ${name} --network ${network} ${dockerArgs}`)
       .assertSuccess();
 
+  // A PMM Client container registered as node NAME. The shell reads the admin password from the
+  // environment, so it stays out of the logged command.
+  startPmmClient = async (name: string, image: string) => {
+    this.cliHelper.removeContainer(name);
+    this.startContainer(
+      name,
+      `-e PMM_AGENT_SETUP=1 -e PMM_AGENT_SETUP_FORCE=1 -e PMM_AGENT_SETUP_NODE_NAME=${name} -e PMM_AGENT_SERVER_ADDRESS=pmm-server:8443 -e PMM_AGENT_SERVER_USERNAME=admin -e PMM_AGENT_SERVER_PASSWORD="\${ADMIN_PASSWORD:-admin}" -e PMM_AGENT_SERVER_INSECURE_TLS=1 -e PMM_AGENT_CONFIG_FILE=config/pmm-agent.yaml ${image}`,
+    );
+    await expect
+      .poll(() => this.cliHelper.execSilent(`docker exec ${name} pmm-admin status`).stdout, {
+        message: `pmm-agent in ${name} connects to PMM Server`,
+        timeout: Timeouts.TWO_MINUTES,
+      })
+      .toMatch(/^\s*Connected\s*: true$/m);
+  };
+
   supervisorctl = (action: 'restart' | 'start' | 'stop', program = 'pmm-managed', container = 'pmm-server') =>
     this.cliHelper.execute(`docker exec ${container} supervisorctl ${action} ${program}`).assertSuccess();
 
