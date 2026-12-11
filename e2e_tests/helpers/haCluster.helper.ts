@@ -121,8 +121,7 @@ export default class HaClusterHelper {
 
   /**
    * A pg-db sidecar adds its services once, and an attempt made while PMM's own pg-db switches primaries fails for
-   * good (PMM-15794). Running its prerun script again adds them through the pmm-agent already connected: a restarted
-   * pod switches the primary again, and a restarted sidecar loops on setup --force, which PMM refuses for an HA Node.
+   * good (PMM-15794). Running its prerun script again adds them through the pmm-agent already connected.
    */
   ensurePgDbMonitored = async (api: Api): Promise<void> => {
     const podNames = this.k8sHelper.getPodNames(pgDbPodSelector);
@@ -164,7 +163,8 @@ export default class HaClusterHelper {
       return silent;
     };
 
-    let silent = new Map<string, (string | undefined)[]>();
+    let silent: Map<string, (string | undefined)[]> | undefined;
+    let lastError: unknown;
 
     await expect(async () => {
       silent = await silentServices();
@@ -172,8 +172,11 @@ export default class HaClusterHelper {
       expect([...silent.keys()]).toEqual([]);
     })
       .toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.TWO_MINUTES })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        lastError = error;
+      });
 
+    if (!silent) throw new Error(`Could not read the pg-db services from PMM: ${String(lastError)}`);
     if (silent.size === 0) return;
 
     console.log(
