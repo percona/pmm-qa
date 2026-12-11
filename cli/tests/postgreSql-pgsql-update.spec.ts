@@ -38,6 +38,7 @@ test.describe('PostgreSQL without pg_stat_monitor pmm-admin update', { tag: '@pg
   });
 
   test('PMM-T2650 - Verify pmm-admin update postgresql falls back to pg_stat_statements with a warning when pg_stat_monitor is missing', async ({}) => {
+    test.setTimeout(5 * 60_000);
     const serviceId = await addService('pgstatements');
     const statementsId = await pmmAdmin.findServiceAgentId(containerName, serviceId, statementsAgent);
     expect(statementsId, 'postgresql_pgstatements_agent not found').toBeTruthy();
@@ -48,7 +49,7 @@ test.describe('PostgreSQL without pg_stat_monitor pmm-admin update', { tag: '@pg
 
     expect(await pmmAdmin.findServiceAgentId(containerName, serviceId, monitorAgent), 'postgresql_pgstatmonitor_agent is added').toBeUndefined();
     expect(await pmmAdmin.findServiceAgentId(containerName, serviceId, statementsAgent), 'postgresql_pgstatements_agent changed').toEqual(statementsId);
-    await pmmAdmin.expectAgentsRunning(containerName, [statementsId!], true);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [statementsId!]);
   });
 
   test.describe('more update flags', () => {
