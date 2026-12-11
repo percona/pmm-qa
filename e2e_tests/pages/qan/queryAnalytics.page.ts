@@ -30,11 +30,16 @@ export default class QueryAnalyticsPage extends BasePage {
     feedbackLink: this.page.getByRole('link', { name: 'Provide feedback' }),
     iframe: this.page.locator('//*[@id="grafana-iframe"]'),
     pageTitle: this.page.getByRole('heading', { name: 'Query Analytics' }),
+    rtaAvailability: this.page.getByText(
+      'Available for MongoDB with PMM Client 3.7.0 or later, and MySQL and PostgreSQL with PMM Client 3.12.0 or later. More databases are coming.',
+      { exact: true },
+    ),
     spinner: this.grafanaIframe().locator('//*[@data-testid="Spinner"]'),
   };
   inputs = {};
   messages = {
     copySuccess: this.grafanaIframe().getByText('Successfully copied Query Analytics link to clipboard'),
+    rtaSessionStarted: this.alertWithText('Real-Time Query Analysis started successfully'),
   };
 
   copyLink = async () => {
