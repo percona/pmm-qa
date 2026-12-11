@@ -5,6 +5,10 @@ import apiEndpoints from '@helpers/apiEndpoints';
 export default class OperationsNodesPage extends BasePage {
   readonly url = 'pmm-ui/operations/nodes';
   builders = {
+    failingFilter: (count: number) =>
+      this.page.getByRole('button', { exact: true, name: `${count} failing` }),
+    filter: (name: 'All' | 'Monitored' | 'Not monitored') =>
+      this.page.getByRole('button', { exact: true, name }),
     installButton: (nodeName: string) =>
       this.builders.nodeRow(nodeName).getByRole('button', { exact: true, name: 'Install MongoDB' }),
     moreActionsButton: (nodeName: string) =>
@@ -31,6 +35,7 @@ export default class OperationsNodesPage extends BasePage {
     scanAll: this.page.getByRole('button', { name: /^(Scan all|Scanning…)$/ }),
   };
   elements = {
+    rows: this.page.locator(tableDataRows),
     title: this.page.getByRole('heading', { exact: true, level: 1, name: 'Nodes' }),
   };
   inputs = {};
