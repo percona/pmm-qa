@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, requirePmmClient, test } from '@helpers/test';
 import * as cli from '@helpers/cli-helper';
 import * as pmmAdmin from '@helpers/pmm-admin';
@@ -158,17 +159,25 @@ test.describe('PSMDB pmm-admin inventory change agent for the RTA MongoDB agent'
 
   test('PMM-T2317 - Verify RTA Change agent skip connection check', async ({}) => {
     test.setTimeout(5 * 60_000);
+    const rtaStatus = async () => {
+      const line = (await cli.exec(`docker exec ${containerName} pmm-admin status`)).getStdOutLines().find((item) => item.includes(rtaAgentId));
+      expect(line, `pmm-agent does not report ${rtaAgentId}`).toBeTruthy();
 
-    // The agent pings MongoDB once when it starts and stops when that fails.
+      return line!;
+    };
+    // The agent pings MongoDB once when it starts and ends when that fails, and Done clears its status.
+    const active = /\b(Starting|Running|Stopping|Waiting)\b/;
+
     await cli.execUntilPersisted(
       [change('--password=invalid_skip_check_password --skip-connection-check')],
       ['agent configuration updated.'],
       async () => {
         await expect(async () => {
-          const status = (await cli.exec(`docker exec ${containerName} pmm-admin status`)).getStdOutLines().find((line) => line.includes(rtaAgentId));
-          expect(status, `pmm-agent does not report ${rtaAgentId}`).toBeTruthy();
-          expect(status, 'The RTA agent still runs with the invalid password').not.toContain('Running');
+          expect(await rtaStatus(), 'The RTA agent did not end on the invalid password').not.toMatch(active);
         }).toPass({ intervals: [2_000], timeout: 30_000 });
+        // A restart with a working password only passes through no status on its way to Running.
+        await sleep(5_000);
+        expect(await rtaStatus(), 'The RTA agent started again, so its password still works').not.toMatch(active);
       },
       90_000,
     );
