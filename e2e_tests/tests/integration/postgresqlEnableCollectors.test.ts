@@ -8,31 +8,44 @@ import {
   updatePostgresqlService,
 } from '@helpers/serviceCollectors.helper';
 import { Timeouts } from '@helpers/timeouts';
+import { minPmmVersionAnnotation } from '@helpers/versionGates';
 import { AgentStatus, ServiceType } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 
 const offByDefault = '--enable-collectors=long_running_transactions,wal';
 let container: string;
-let nodeIds: string[];
-let serviceIds: string[];
+const nodeIds: string[] = [];
+const roles: string[] = [];
+const serviceIds: string[] = [];
 
 pmmTest.describe.configure({ mode: 'default' });
 
 pmmTest.beforeEach(async ({ dockerHelper, grafanaHelper }) => {
   container = dockerHelper.getContainerName('^pgsql_pgss_pmm_');
-  nodeIds = [];
-  serviceIds = [];
   await grafanaHelper.authorize();
 });
 
-pmmTest.afterEach(async ({ api }) => {
-  for (const nodeId of nodeIds) await api.inventoryApi.deleteNode(nodeId, true);
-  for (const serviceId of serviceIds) await api.managementApi.removeService(serviceId);
+// afterEach also runs for a test the versionGate fixture skips, which never reaches beforeEach,
+// so it empties the ids as it removes them instead of relying on beforeEach to reset them.
+// Each removal runs even when another fails; the roles go once their services are removed.
+pmmTest.afterEach(async ({ api, postgresqlHelper }) => {
+  const removals = await Promise.allSettled([
+    ...nodeIds.splice(0).map((nodeId) => api.inventoryApi.deleteNode(nodeId, true)),
+    ...serviceIds.splice(0).map((serviceId) => api.managementApi.removeService(serviceId)),
+  ]);
+  const drops = await Promise.allSettled(
+    roles.splice(0).map(async (role) => postgresqlHelper.query(container, `DROP ROLE IF EXISTS ${role}`)),
+  );
+  const errors = [...removals, ...drops].flatMap((result) =>
+    result.status === 'rejected' ? [result.reason] : [],
+  );
+
+  expect(errors, 'Cleaning up after the test failed').toEqual([]);
 });
 
 pmmTest(
   'PMM-T2994 - Verify PostgreSQL collectors that are off by default collect metrics when enabled on a new service @pgss-pmm-integration',
-  async ({ api, cliHelper, dockerHelper, page, servicesPage }) => {
+  async ({ api, cliHelper, dockerHelper, page, postgresqlHelper, servicesPage }) => {
     const enabledName = 'pg-collectors-on-t2994';
     const defaultName = 'pg-collectors-default-t2994';
     const enabledId = addPostgresqlService(cliHelper, container, enabledName, offByDefault);
@@ -70,6 +83,21 @@ pmmTest(
         `{__name__=~"pg_long_running_transactions|pg_wal_segments",service_name="${defaultName}",service_id="${defaultId}"}`,
         'now-5m',
       );
+    });
+
+    await pmmTest.step('The WAL metrics equal the WAL segment files PostgreSQL lists', async () => {
+      await expect(async () => {
+        const [{ segments, size }] = postgresqlHelper.queryRows<{ segments: number; size: number }>(
+          container,
+          "SELECT count(*) AS segments, sum(size) AS size FROM pg_ls_waldir() WHERE name ~ '^[0-9A-F]{24}$'",
+        );
+
+        expect(segments).toBeGreaterThan(0);
+        expect([
+          await api.prometheusApi.instantQueryValue(`pg_wal_segments{service_id="${enabledId}"}`),
+          await api.prometheusApi.instantQueryValue(`pg_wal_size_bytes{service_id="${enabledId}"}`),
+        ]).toEqual([segments, size]);
+      }).toPass({ timeout: Timeouts.TWO_MINUTES });
     });
 
     await expect
@@ -383,10 +411,81 @@ pmmTest(
           timeout: Timeouts.ONE_MINUTE,
         })
         .toEqual({ flags: [], status: AgentStatus.running });
+      await api.grafanaApi.waitForMetricAbsent(
+        `pg_wal_segments{service_id="${serviceId}"}`,
+        'now-1m',
+        Timeouts.TWO_MINUTES,
+      );
       await page.goto(servicesPage.url);
       await expect(servicesPage.builders.statusByServiceName(serviceName)).toHaveText('Up', {
         timeout: Timeouts.TWO_MINUTES,
       });
+    });
+  },
+);
+
+pmmTest(
+  'Verify enabling WAL collection for a monitoring user without pg_monitor keeps other PostgreSQL metrics flowing @pgss-pmm-integration',
+  { annotation: { description: '3.12.0', type: minPmmVersionAnnotation } },
+  async ({ api, cliHelper, dockerHelper, postgresqlHelper }) => {
+    const serviceName = 'pg-wal-no-monitor';
+    const user = { password: 'pmm_wal_no_monitor', username: 'pmm_wal_no_monitor' };
+
+    postgresqlHelper.query(container, `CREATE ROLE ${user.username} LOGIN PASSWORD '${user.password}'`);
+    roles.push(user.username);
+
+    const serviceId = addPostgresqlService(
+      cliHelper,
+      container,
+      serviceName,
+      '--enable-collectors=wal',
+      user,
+    );
+
+    serviceIds.push(serviceId);
+
+    await pmmTest.step('Only the WAL collector fails, the other collectors keep collecting', async () => {
+      await expect
+        .poll(() => exporterCollectors(api, dockerHelper, container, serviceId), {
+          message: 'the exporter runs with the WAL collector option',
+          timeout: Timeouts.ONE_MINUTE,
+        })
+        .toEqual({ flags: ['--collector.wal'], status: AgentStatus.running });
+      await expect(async () => {
+        const collectors = await api.prometheusApi.instantQuery(
+          `pg_scrape_collector_success{service_id="${serviceId}"}`,
+        );
+
+        expect(collectors.map(({ metric }) => metric.collector)).toEqual(
+          expect.arrayContaining(['database', 'locks', 'stat_database', 'wal']),
+        );
+        expect(
+          collectors.filter(({ value }) => value[1] !== '1').map(({ metric }) => metric.collector),
+        ).toEqual(['wal']);
+      }).toPass({ timeout: Timeouts.TWO_MINUTES });
+      await expect
+        .poll(() => api.prometheusApi.instantQueryValue(`min(pg_up{service_id="${serviceId}"})`), {
+          message: 'PostgreSQL is reported up',
+          timeout: Timeouts.ONE_MINUTE,
+        })
+        .toEqual(1);
+      await api.grafanaApi.waitForMetric(
+        `pg_stat_database_xact_commit{service_id="${serviceId}"}`,
+        Timeouts.ONE_MINUTE,
+      );
+      await api.grafanaApi.waitForMetricAbsent(`pg_wal_segments{service_id="${serviceId}"}`, 'now-5m');
+    });
+
+    await pmmTest.step('Granting pg_monitor turns WAL collection on with no change in PMM', async () => {
+      postgresqlHelper.query(container, `GRANT pg_monitor TO ${user.username}`);
+      await api.prometheusApi.waitForNewValue(
+        `pg_scrape_collector_success{service_id="${serviceId}",collector="wal"}`,
+        1,
+      );
+      await api.grafanaApi.waitForMetric(
+        `pg_wal_segments{service_name="${serviceName}",service_id="${serviceId}"}`,
+        Timeouts.ONE_MINUTE,
+      );
     });
   },
 );
