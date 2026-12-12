@@ -26,7 +26,8 @@ fetch_client_tarball() {
   fi
   temp=$(mktemp "$file.XXXXXX") || die "Could not create a temp file in $dir."
   # Abort a stall, not a slow host: downloads.percona.com can run at ~250 KB/s.
-  if curl -fsSL --connect-timeout 30 --speed-limit 51200 --speed-time 120 --retry 3 \
+  # --retry alone skips a connection closed mid-body (exit 18), which S3 does.
+  if curl -fsSL --connect-timeout 30 --speed-limit 51200 --speed-time 120 --retry 3 --retry-all-errors \
     "${since[@]}" -o "$temp" "$url" && [[ -s $temp ]]; then
     must mv -f "$temp" "$file"
   fi
