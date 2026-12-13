@@ -4,7 +4,6 @@ import { Timeouts } from '@helpers/timeouts';
 
 interface BootstrapRun {
   cancel_requested?: boolean;
-  hosts?: { finalize_steps?: { name: string; status: string }[] }[];
   replica_set_name: string;
   run_id: string;
   status: string;
@@ -18,8 +17,6 @@ interface InventorySetting {
 
 interface InventoryHost {
   automation_eligible: boolean;
-  services?: { service_id: string }[];
-  unregistered_mongods?: { port?: number }[];
 }
 
 // PMM Extensions refuses Basic auth, so this client rides the page's login session.
@@ -45,7 +42,6 @@ export default class OperationsApi {
     }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TEN_MINUTES });
   };
 
-  // PMM Extensions keeps a removed service until it next syncs PMM's inventory (every minute on the harness stack).
   // Each call PMM keeps for an admin, sent as the signed-in user against ids nothing has.
   adminOnlyCallStatuses = async () => {
     const { bootstrapRuns, config, hosts, scans, services } = apiEndpoints.operations;
@@ -61,28 +57,6 @@ export default class OperationsApi {
     return Object.fromEntries(
       await Promise.all(Object.entries(calls).map(async ([call, send]) => [call, (await send()).status()])),
     ) as Record<keyof typeof calls, number>;
-  };
-
-  forgetServices = async (nodeIds: string[]) => {
-    let hosts = await Promise.all(nodeIds.map(async (nodeId) => await this.getHost(nodeId)));
-
-    await expect(async () => {
-      for (const service of hosts.flatMap((host) => host.services ?? [])) {
-        const response = await this.request.delete(
-          `${apiEndpoints.operations.services}/${service.service_id}`,
-        );
-
-        expect(response.status(), await response.text()).toEqual(200);
-      }
-
-      hosts = await this.rescanHosts(nodeIds);
-      expect(
-        hosts.flatMap((host) => host.services ?? []),
-        `services the scan of ${nodeIds.join(', ')} still finds`,
-      ).toHaveLength(0);
-    }).toPass({ intervals: [Timeouts.THIRTY_SECONDS], timeout: Timeouts.FIVE_MINUTES });
-
-    return hosts;
   };
 
   getHost = async (nodeId: string) => {
@@ -154,15 +128,6 @@ export default class OperationsApi {
 
   runningInstalls = async (replicaSetPrefix: string) =>
     (await this.installs(replicaSetPrefix)).filter((run) => run.status === 'running');
-
-  unconfirmedInstalls = async (replicaSetPrefix: string) =>
-    (await this.installs(replicaSetPrefix)).filter((run) =>
-      run.hosts?.some((host) =>
-        host.finalize_steps?.some(
-          (step) => step.name === 'confirm_monitoring' && ['pending', 'running'].includes(step.status),
-        ),
-      ),
-    );
 
   waitForScan = async (scanId: string) => {
     await expect(async () => {
