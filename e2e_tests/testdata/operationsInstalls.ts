@@ -1,4 +1,4 @@
-import { OperationsInstallFormRefusal, OperationsInstallShape } from '@interfaces/operations';
+import { OperationsInstallFormRefusal } from '@interfaces/operations';
 
 // In the order the form shows them: a password refused for its length also leaves its confirmation unmatched.
 export const operationsInstallFormRefusals: OperationsInstallFormRefusal[] = [
@@ -25,8 +25,3 @@ export const operationsInstallFormRefusals: OperationsInstallFormRefusal[] = [
     value: 'another-password',
   },
 ];
-
-export const operationsInstallShapes: Record<string, OperationsInstallShape> = {
-  'one member': { members: 1, port: 27_017 },
-  'three Rocky Linux members on a custom port': { members: 3, os: 'rocky', port: 27_019 },
-};

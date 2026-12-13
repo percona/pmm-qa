@@ -10,7 +10,6 @@ import AccessControlHelper from '@helpers/accessControl.helper';
 import AccessRolesPage from '@pages/accessRoles.page';
 import ArgoCdHelper from '@helpers/argocd.helper';
 import ClickHouseHelper from '@helpers/clickhouse.helper';
-import OperationsHelper from '@helpers/operations.helper';
 import Credentials from '@helpers/credentials.helper';
 import ExternalPostgresHelper from '@helpers/externalPostgres.helper';
 import GrafanaDatabaseHelper from '@helpers/grafanaDatabase.helper';
@@ -148,7 +147,6 @@ const pmmTest = base.extend<{
   operationsEnv: OperationsEnv;
   operationsFaultNodes: OperationsFaultNode[];
   operationsFleetPage: OperationsFleetPage;
-  operationsHelper: OperationsHelper;
   operationsInstallPage: OperationsInstallPage;
   operationsInstallShape: OperationsInstallShape;
   operationsInstallTarget: OperationsInstallNode;
@@ -326,7 +324,6 @@ const pmmTest = base.extend<{
     await use(operationsEnv.fault_nodes);
   },
   operationsFleetPage: async ({ page }, use) => await use(new OperationsFleetPage(page)),
-  operationsHelper: async ({ cliHelper }, use) => await use(new OperationsHelper(cliHelper)),
   operationsInstallPage: async ({ page }, use) => await use(new OperationsInstallPage(page)),
   operationsInstallShape: [{ members: 1, port: 27_017 }, { option: true }],
   operationsInstallTarget: async ({ operationsInstallTargets }, use) =>
