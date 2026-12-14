@@ -27,10 +27,17 @@ export default class OperationsFleetPage extends BasePage {
         .locator(':scope > div'),
     serviceDetails: (serviceName: string) =>
       this.page.getByRole('dialog', { exact: true, name: serviceName }),
+    serviceOpenFailedScan: (serviceName: string) =>
+      this.builders
+        .serviceDetails(serviceName)
+        .getByRole('link', { exact: true, name: 'Open the scan that failed' }),
+    serviceScanFailure: (serviceName: string, text: string) =>
+      this.builders.serviceDetails(serviceName).getByTestId('scan-failure').getByText(text, { exact: true }),
   };
   buttons = {
     closeServiceDetails: this.page.getByRole('button', { exact: true, name: 'Close service details' }),
     expandAll: this.page.getByRole('button', { exact: true, name: 'Expand all' }),
+    failingFilter: this.page.getByRole('button', { name: /^\d+ failing a scan$/ }),
     refresh: this.page.getByRole('button', { exact: true, name: 'Refresh' }),
     servicesTab: this.page.getByRole('tab', { exact: true, name: 'Services' }),
   };

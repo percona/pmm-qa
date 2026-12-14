@@ -114,5 +114,22 @@ pmmTest(
         await expect(operationsNodesPage.builders.nodeRow(member.node_name)).toHaveCount(0);
       },
     );
+
+    await pmmTest.step(
+      'Expand the node to read its scan error, then open the scan that failed, which the node did not answer',
+      async () => {
+        await operationsNodesPage.builders.expandButton(followed.node_name).click();
+        await expect(
+          operationsNodesPage.builders.scanFailure(
+            `Scans failing: ${expectedFault(followed.fault).scanError}`,
+          ),
+        ).toBeVisible();
+        await expect(operationsNodesPage.elements.scanError).not.toBeEmpty();
+        await operationsNodesPage.buttons.openFailedScan.click();
+        await expect(
+          operationsAutomationsPage.builders.scannedNodeAnswered(followed.node_name, 'no'),
+        ).toBeVisible();
+      },
+    );
   },
 );

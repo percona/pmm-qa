@@ -165,5 +165,72 @@ pmmTest(
         await expect(operationsInstallPage.buttons.review).toBeEnabled();
       });
     }
+
+    await pmmTest.step(
+      'Review the form, which lists what was entered, and go back to it unchanged',
+      async () => {
+        const { administrator, cluster, password, replicaSet } = operationsInstallPage.reviewSettings;
+
+        await operationsInstallPage.buttons.review.click();
+
+        for (const [setting, value] of [
+          [replicaSet, accepted.replicaSetName],
+          [cluster, accepted.replicaSetName],
+          [administrator, accepted.adminUsername],
+          [password, operationsInstallPage.passwordEntered],
+        ]) {
+          await expect(operationsInstallPage.builders.reviewValue(setting, value)).toBeVisible();
+        }
+
+        await operationsInstallPage.buttons.back.click();
+        await expect(operationsInstallPage.inputs.replicaSetName).toHaveValue(accepted.replicaSetName);
+      },
+    );
+  },
+);
+
+pmmTest(
+  'PMM-TXXXX - Verify the install wizard holds Configure on nodes it cannot install, saying why, and sends an empty selection back to Nodes @operations',
+  async ({
+    operationsFaultNodes,
+    operationsInstallPage,
+    operationsNodesPage,
+    operationsSpareTarget,
+    page,
+  }) => {
+    const blocked = operationsFaultNodes.find(({ fault }) => fault === 'mongod-present');
+    const blockedNodeId = String(blocked?.pmm_node_id ?? '');
+
+    expect(blockedNodeId, 'the mongod-present fault node runs, registered in PMM').not.toBe('');
+
+    await pmmTest.step(
+      'Verify a node that is not a target and a second node cannot be configured',
+      async () => {
+        await page.goto(
+          `${operationsInstallPage.url}?nodes=${blockedNodeId},${operationsSpareTarget.nodeId}`,
+        );
+        await expect(
+          operationsInstallPage.builders.nodeReadiness(String(blocked?.node_name), 'Not a target'),
+        ).toBeVisible();
+        await expect(
+          operationsInstallPage.builders.nodeReadiness(operationsSpareTarget.nodeName, 'Ready'),
+        ).toBeVisible();
+        await expect(operationsInstallPage.buttons.configure).toBeDisabled();
+
+        for (const blocker of [
+          operationsInstallPage.selectionBlockers.nodeCount(2),
+          operationsInstallPage.selectionBlockers.oneNodeBlocked,
+        ]) {
+          await expect(operationsInstallPage.builders.selectionBlocker(blocker)).toBeVisible();
+        }
+      },
+    );
+
+    await pmmTest.step('Verify an empty selection sends the reader back to Nodes', async () => {
+      await page.goto(operationsInstallPage.url);
+      await expect(operationsInstallPage.elements.noNodesSelected).toBeVisible();
+      await operationsInstallPage.buttons.backToNodes.click();
+      await expect(operationsNodesPage.elements.title).toBeVisible();
+    });
   },
 );

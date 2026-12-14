@@ -29,6 +29,7 @@ export default class OperationsNodesPage extends BasePage {
       ),
     scanButton: (nodeName: string) =>
       this.builders.nodeRow(nodeName).getByRole('button', { exact: true, name: 'Scan' }),
+    scanFailure: (text: string) => this.elements.scanFailure.getByText(text, { exact: true }),
     selectRow: (nodeName: string) =>
       this.builders.nodeRow(nodeName).getByRole('checkbox', { exact: true, name: 'Toggle select row' }),
     serviceDetail: (serviceName: string, port: number) => this.page.getByText(`${serviceName}:${port}`),
@@ -37,6 +38,7 @@ export default class OperationsNodesPage extends BasePage {
   };
   buttons = {
     confirmRemoval: this.page.getByRole('dialog').getByRole('button', { exact: true, name: 'Remove entry' }),
+    openFailedScan: this.page.getByRole('link', { exact: true, name: 'Open the scan that failed' }),
     removeDuplicateEntry: this.page.getByRole('menuitem', { exact: true, name: 'Remove duplicate entry' }),
     scanAll: this.page.getByRole('button', { name: /^(Scan all|Scanning…)$/ }),
     scanSelected: this.page.getByRole('button', { exact: true, name: 'Scan selected' }),
@@ -46,6 +48,8 @@ export default class OperationsNodesPage extends BasePage {
       exact: true,
     }),
     rows: this.page.locator(tableDataRows),
+    scanError: this.page.getByTestId('scan-error'),
+    scanFailure: this.page.getByTestId('scan-failure'),
     title: this.page.getByRole('heading', { exact: true, level: 1, name: 'Nodes' }),
   };
   inputs = {};
