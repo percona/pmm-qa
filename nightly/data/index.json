@@ -308176,6 +308176,16 @@
         "link": "https://perconadev.atlassian.net/browse/PMM-15968",
         "by": "Investigator routine",
         "at": "2026-12-14T18:40:13Z"
+      },
+      {
+        "suites": [
+          "Nightly Compatibility"
+        ],
+        "verdict": "unstable",
+        "summary": "Compat client 3.8.0: the AWS server setup lost download.docker.com to TCP resets during dnf list, so the client version lookup came back empty and dnf install pmm-client- failed 3/3; the repo serves the same metadata now and the re-run passed that setup stage.",
+        "link": "https://pmm.cd.percona.com/job/pmm3-ui-tests-nightly-gha/1729/",
+        "by": "Investigator routine",
+        "at": "2026-12-14T18:40:41Z"
       }
     ],
     "claims": []
