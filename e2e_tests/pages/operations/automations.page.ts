@@ -5,6 +5,7 @@ import apiEndpoints from '@helpers/apiEndpoints';
 
 export default class OperationsAutomationsPage extends BasePage {
   readonly url = 'pmm-ui/operations/automations';
+  readonly adminRoleRequired = 'Admin role required';
   builders = {
     abortButton: (replicaSetName: string) =>
       this.builders.installPanel(replicaSetName).getByRole('button', { exact: true, name: 'Abort' }),

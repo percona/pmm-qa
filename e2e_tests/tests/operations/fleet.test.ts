@@ -63,38 +63,15 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TXXXX - Verify Fleet Services lists every replica set member up with its member state @operations',
-  async ({ operationsEnv, operationsFleetPage, page }) => {
-    const members = replicaSetMembers(operationsEnv);
-
-    expect(members, 'the stack has replica set members').not.toHaveLength(0);
-    expect(
-      members.map((member) => member.pmm_service_name),
-      'every replica set member is a PMM service',
-    ).not.toContain(null);
-
-    await page.goto(operationsFleetPage.url);
-    await operationsFleetPage.buttons.servicesTab.click();
-
-    for (const member of members) {
-      const serviceName = String(member.pmm_service_name);
-
-      await pmmTest.step(`Verify ${serviceName}`, async () => {
-        await expect(operationsFleetPage.builders.memberCell(serviceName, 'Up')).toBeVisible();
-        await expect(
-          operationsFleetPage.builders.memberCell(serviceName, member.role.toUpperCase()),
-        ).toBeVisible();
-      });
-    }
-  },
-);
-
-pmmTest(
-  "PMM-TXXXX - Verify a replica set member's details on Fleet Services say where it runs and what it is @operations",
+  "PMM-TXXXX - Verify Fleet Services lists every replica set member up, and a member's details say where it runs and what it is @operations",
   async ({ operationsEnv, operationsFleetPage, page }) => {
     const replicaSets = operationsEnv.clusters.filter((cluster) => cluster.kind === 'replicaset');
 
     expect(replicaSets, 'the stack has replica sets').not.toHaveLength(0);
+    expect(
+      replicaSetMembers(operationsEnv).map((member) => member.pmm_service_name),
+      'every replica set member is a PMM service',
+    ).not.toContain(null);
 
     await page.goto(operationsFleetPage.url);
     await operationsFleetPage.buttons.servicesTab.click();
@@ -105,6 +82,7 @@ pmmTest(
         const memberState = member.role.toUpperCase();
 
         await pmmTest.step(`Verify ${serviceName}`, async () => {
+          await expect(operationsFleetPage.builders.memberCell(serviceName, 'Up')).toBeVisible();
           await operationsFleetPage.builders.memberCell(serviceName, memberState).click();
 
           for (const [label, value] of Object.entries({
@@ -166,15 +144,15 @@ pmmTest(
     await pmmTest.step(
       'Open a failing database, whose details say why and link to the scan that failed',
       async () => {
-        const [{ fault, node_name: serviceName }] = failing;
+        const [{ fault, node_name: nodeName }] = failing;
         const scanError = String(expectedFault(fault).scanError);
 
-        await operationsFleetPage.builders.memberText(serviceName, scanError).click();
-        await expect(
-          operationsFleetPage.builders.serviceScanFailure(serviceName, `Scans failing: ${scanError}`),
-        ).toBeVisible();
-        await operationsFleetPage.builders.serviceOpenFailedScan(serviceName).click();
-        await expect(operationsAutomationsPage.elements.expandedScan).toBeVisible();
+        await operationsFleetPage.builders.memberText(nodeName, scanError).click();
+        await expect(operationsFleetPage.builders.serviceScanFailure(nodeName, scanError)).toBeVisible();
+        await operationsFleetPage.builders.serviceOpenFailedScan(nodeName).click();
+        await expect(operationsAutomationsPage.builders.scannedNodeUnansweredServices(nodeName)).toHaveCount(
+          1,
+        );
       },
     );
   },

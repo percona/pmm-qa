@@ -1,6 +1,7 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { expectedFault } from '@testdata/operationsFaults';
+import { replicaSetMembers } from '@helpers/operationsEnv';
 import { Timeouts } from '@helpers/timeouts';
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
@@ -19,7 +20,9 @@ pmmTest(
 
     for (const target of targets) {
       await pmmTest.step(`Verify ${target.node_name}`, async () => {
-        await expect(operationsNodesPage.builders.nodeText(target.node_name, 'No database')).toBeVisible();
+        await expect(
+          operationsNodesPage.builders.nodeText(target.node_name, operationsNodesPage.noDatabase),
+        ).toBeVisible();
         await expect(operationsNodesPage.builders.installButton(target.node_name)).toBeEnabled();
       });
     }
@@ -49,7 +52,7 @@ pmmTest(
       const expected = expectedFault(node.fault);
       const texts =
         expected.scanFails === 'node'
-          ? [expected.automation, `Scans failing: ${expected.scanError}`]
+          ? [expected.automation, operationsNodesPage.scansFailing(String(expected.scanError))]
           : [expected.automation];
 
       await pmmTest.step(`Verify ${node.node_name}`, async () => {
@@ -75,7 +78,7 @@ pmmTest(
     operationsSpareTarget,
     page,
   }) => {
-    const [member, otherMember] = operationsEnv.clusters.flatMap((cluster) => cluster.members);
+    const [member, otherMember] = replicaSetMembers(operationsEnv);
 
     expect(member, 'the stack has a replica set member').toBeDefined();
     expect(member.pmm_node_id, 'PMM monitors the member').not.toBeNull();
@@ -164,9 +167,10 @@ pmmTest(
   "PMM-TXXXX - Verify a node's details on Nodes list the services PMM monitors on it, or say there are none @operations",
   async ({ operationsEnv, operationsNodesPage, operationsSpareTarget, page }) => {
     const [cluster] = operationsEnv.clusters.filter((candidate) => candidate.kind === 'replicaset');
-    const [member] = cluster.members;
 
-    expect(member, 'the stack has a replica set member').toBeDefined();
+    expect(cluster?.members ?? [], 'the stack has a replica set with members').not.toHaveLength(0);
+
+    const [member] = cluster.members;
 
     await page.goto(operationsNodesPage.url);
 
@@ -200,7 +204,7 @@ pmmTest(
     operationsSpareTarget,
     page,
   }) => {
-    const [member] = operationsEnv.clusters.flatMap((cluster) => cluster.members);
+    const [member] = replicaSetMembers(operationsEnv);
     const failingNodes = operationsFaultNodes.filter(
       (node) => expectedFault(node.fault).scanFails === 'node',
     );
@@ -265,7 +269,9 @@ pmmTest.describe('Remove a node entry', () => {
       await pmmTest.step('Verify Scan all brings the node back with no database', async () => {
         await expect(async () => {
           await operationsNodesPage.buttons.scanAll.click();
-          await expect(operationsNodesPage.builders.nodeText(nodeName, 'No database')).toBeVisible({
+          await expect(
+            operationsNodesPage.builders.nodeText(nodeName, operationsNodesPage.noDatabase),
+          ).toBeVisible({
             timeout: Timeouts.TWO_MINUTES,
           });
         }).toPass({ intervals: [Timeouts.FIFTEEN_SECONDS], timeout: Timeouts.TEN_MINUTES });

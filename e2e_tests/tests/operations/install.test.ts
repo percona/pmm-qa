@@ -48,7 +48,9 @@ for (const [fault, expected] of Object.entries(operationsInstallFaults)) {
 
       await pmmTest.step('Verify the node is free to install on again', async () => {
         await page.goto(operationsNodesPage.url);
-        await expect(operationsNodesPage.builders.nodeText(nodeName, 'No database')).toBeVisible();
+        await expect(
+          operationsNodesPage.builders.nodeText(nodeName, operationsNodesPage.noDatabase),
+        ).toBeVisible();
         await expect(
           operationsNodesPage.builders.nodeText(nodeName, expectedFault(fault).automation),
         ).toBeVisible();
@@ -97,7 +99,10 @@ pmmTest(
     await pmmTest.step('Verify the node is free to install on again', async () => {
       await page.goto(operationsNodesPage.url);
       await expect(
-        operationsNodesPage.builders.nodeText(operationsInstallTarget.nodeName, 'No database'),
+        operationsNodesPage.builders.nodeText(
+          operationsInstallTarget.nodeName,
+          operationsNodesPage.noDatabase,
+        ),
       ).toBeVisible();
       await expect(
         operationsNodesPage.builders.installButton(operationsInstallTarget.nodeName),
@@ -116,7 +121,7 @@ pmmTest(
 
     await pmmTest.step('Verify the install is refused, naming each node', async () => {
       await expect(operationsInstallPage.elements.startError).toContainText(
-        'the selected nodes do not all run the same operating system',
+        operationsInstallPage.mixedOsRefusal,
       );
 
       for (const { nodeName } of operationsMixedOsTargets) {
@@ -169,7 +174,12 @@ pmmTest(
     await pmmTest.step(
       'Review the form, which lists what was entered, and go back to it unchanged',
       async () => {
-        const { administrator, cluster, password, replicaSet } = operationsInstallPage.reviewSettings;
+        const {
+          administrator,
+          cluster,
+          password: passwordRow,
+          replicaSet,
+        } = operationsInstallPage.reviewSettings;
 
         await operationsInstallPage.buttons.review.click();
 
@@ -177,7 +187,7 @@ pmmTest(
           [replicaSet, accepted.replicaSetName],
           [cluster, accepted.replicaSetName],
           [administrator, accepted.adminUsername],
-          [password, operationsInstallPage.passwordEntered],
+          [passwordRow, operationsInstallPage.passwordEntered],
         ]) {
           await expect(operationsInstallPage.builders.reviewValue(setting, value)).toBeVisible();
         }
@@ -206,9 +216,7 @@ pmmTest(
     await pmmTest.step(
       'Verify a node that is not a target and a second node cannot be configured',
       async () => {
-        await page.goto(
-          `${operationsInstallPage.url}?nodes=${blockedNodeId},${operationsSpareTarget.nodeId}`,
-        );
+        await page.goto(operationsInstallPage.selectionUrl(blockedNodeId, operationsSpareTarget.nodeId));
         await expect(
           operationsInstallPage.builders.nodeReadiness(String(blocked?.node_name), 'Not a target'),
         ).toBeVisible();

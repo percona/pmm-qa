@@ -2,6 +2,7 @@ import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
 import { expectedFault } from '@testdata/operationsFaults';
+import { replicaSetMembers } from '@helpers/operationsEnv';
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorizeSession();
@@ -84,7 +85,7 @@ pmmTest(
       (node) => expectedFault(node.fault).scanFails === 'node',
     );
     const [followed] = failingNodes;
-    const [member] = operationsEnv.clusters.flatMap((cluster) => cluster.members);
+    const [member] = replicaSetMembers(operationsEnv);
 
     expect(followed, 'the stack has a fault node whose scan fails').toBeDefined();
     expect(member, 'the stack has a replica set member').toBeDefined();
@@ -108,7 +109,7 @@ pmmTest(
         await expect(
           operationsNodesPage.builders.nodeText(
             followed.node_name,
-            `Scans failing: ${expectedFault(followed.fault).scanError}`,
+            operationsNodesPage.scansFailing(String(expectedFault(followed.fault).scanError)),
           ),
         ).toBeVisible();
         await expect(operationsNodesPage.builders.nodeRow(member.node_name)).toHaveCount(0);
@@ -120,9 +121,7 @@ pmmTest(
       async () => {
         await operationsNodesPage.builders.expandButton(followed.node_name).click();
         await expect(
-          operationsNodesPage.builders.scanFailure(
-            `Scans failing: ${expectedFault(followed.fault).scanError}`,
-          ),
+          operationsNodesPage.builders.scanFailure(String(expectedFault(followed.fault).scanError)),
         ).toBeVisible();
         await expect(operationsNodesPage.elements.scanError).not.toBeEmpty();
         await operationsNodesPage.buttons.openFailedScan.click();

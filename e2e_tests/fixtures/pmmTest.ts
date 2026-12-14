@@ -303,7 +303,8 @@ const pmmTest = base.extend<{
     await mySqlDbHelper.close();
   },
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
-  operationsApi: async ({ page }, use) => await use(new OperationsApi(page.request)),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- so a test or hook calling it skips without an Operations stack
+  operationsApi: async ({ operationsEnv, page }, use) => await use(new OperationsApi(page.request)),
   operationsAutomationsPage: async ({ page }, use) => await use(new OperationsAutomationsPage(page)),
   operationsEnv: async ({}, use, testInfo) => {
     const envPath = process.env.OM_E2E_ENV ?? '';

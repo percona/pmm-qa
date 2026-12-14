@@ -31,8 +31,11 @@ export default class OperationsFleetPage extends BasePage {
       this.builders
         .serviceDetails(serviceName)
         .getByRole('link', { exact: true, name: 'Open the scan that failed' }),
-    serviceScanFailure: (serviceName: string, text: string) =>
-      this.builders.serviceDetails(serviceName).getByTestId('scan-failure').getByText(text, { exact: true }),
+    serviceScanFailure: (serviceName: string, reason: string) =>
+      this.builders
+        .serviceDetails(serviceName)
+        .getByTestId('scan-failure')
+        .getByText(`Scans failing: ${reason}`, { exact: true }),
   };
   buttons = {
     closeServiceDetails: this.page.getByRole('button', { exact: true, name: 'Close service details' }),

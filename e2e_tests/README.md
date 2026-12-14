@@ -52,14 +52,15 @@ sets up; without them it fails on the missing backup-tools Deployment. It is kep
 `@pmm-ha` because a restore takes the cluster down for about ten minutes.
 
 `@operations` tests run against the Operations for MongoDB stack of the
-[pom-workspace](https://github.com/Percona-Lab/pom-workspace) harness, through its `./om e2e`. They read the
-clusters, members and nodes from the JSON `OM_E2E_ENV` names, which `./om e2e env` writes with this suite's `.env`,
-and skip when it is unset. The fault node tests also skip until `./om start faults` runs some. The install tests start
-MongoDB installs on the install fault nodes and on one empty install target; the fault installs fail and the other is
-aborted, each rolling back, and `afterEach` aborts any install a failed test left running. The role tests create a
-Viewer and an Editor user, sign in as each, and delete them again. The Settings test changes one scan setting and
-resets it, the switch test turns Operations off and on again in PMM's settings, and the node removal test
-removes one empty target's entry until a scan brings it back; each `afterEach` puts its change back through the API.
+[pom-workspace](https://github.com/Percona-Lab/pom-workspace) harness, through its `./om e2e`. They read the clusters,
+members and nodes from the JSON `OM_E2E_ENV` names, which `./om e2e env` writes with this suite's `.env`, and skip
+when it is unset. The fault node tests also skip until `./om start faults` runs the fault nodes, and need all of them.
+The install tests start MongoDB installs on the install fault nodes and on one empty install target; the fault
+installs fail and the other is aborted, each rolling back, and `afterEach` aborts any install a failed test left
+running. The role tests create a Viewer and an Editor user, sign in as each, and delete them again. The Settings test
+changes one scan setting and resets it, the switch test turns Operations off and on again in PMM's settings, and the
+node removal test removes one empty target's entry until a scan brings it back; each `afterEach` puts its change back
+through the API.
 
 PMM-T1482 (`@ia`) needs the `webhookd` container on the `pmm-qa` network beside PMM Server.
 It sits behind the `webhookd` compose profile, so a plain `docker compose up -d` skips it;
