@@ -193,7 +193,6 @@ export const openSleepingConnections = (
 export const queryRootNumber = (container: string, password: string, sql: string) =>
   Number(execRootSql(container, password, sql).getStdOutLines().at(-1));
 
-// pmm-framework labels each MySQL container with its engine and setup type.
 export const singleNodePsContainer = () =>
   cliHelper
     .execSilent("docker ps --filter label=pmm-qa.ps.setup-type=single --format '{{.Names}}'")

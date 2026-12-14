@@ -50,23 +50,31 @@ data(services).pmmTest(
 
 pmmTest.describe('MySQL Instance Summary with 1,300 connections', () => {
   const schema = 'pmm15447';
+  let originalMaxConnections: number | undefined;
 
   pmmTest.afterEach(async ({ credentials }) => {
     const container = singleNodePsContainer();
     const { password } = credentials.perconaServer;
 
-    await expect(() => {
-      killSchemaConnections(container, password, schema);
-      expect(
-        queryRootNumber(
-          container,
-          password,
-          `SELECT COUNT(*) FROM performance_schema.processlist WHERE DB = '${schema}'`,
-        ),
-        `No connection may stay in ${schema}`,
-      ).toBe(0);
-    }).toPass({ timeout: Timeouts.THIRTY_SECONDS });
-    execRootSql(container, password, `DROP DATABASE IF EXISTS ${schema}; SET GLOBAL max_connections = 1000`);
+    try {
+      await expect(() => {
+        killSchemaConnections(container, password, schema);
+        expect(
+          queryRootNumber(
+            container,
+            password,
+            `SELECT COUNT(*) FROM performance_schema.processlist WHERE DB = '${schema}'`,
+          ),
+          `No connection may stay in ${schema}`,
+        ).toBe(0);
+      }).toPass({ timeout: Timeouts.THIRTY_SECONDS });
+      execRootSql(container, password, `DROP DATABASE IF EXISTS ${schema}`);
+    } finally {
+      if (originalMaxConnections !== undefined) {
+        execRootSql(container, password, `SET GLOBAL max_connections = ${originalMaxConnections}`);
+        originalMaxConnections = undefined;
+      }
+    }
   });
 
   pmmTest(
@@ -79,6 +87,7 @@ pmmTest.describe('MySQL Instance Summary with 1,300 connections', () => {
       const { timeSeries } = dashboard.panels();
 
       await pmmTest.step('Open 1,300 sleeping connections under a connection limit of 2,000', async () => {
+        originalMaxConnections = queryRootNumber(container, password, 'SELECT @@GLOBAL.max_connections');
         execRootSql(container, password, 'SET GLOBAL max_connections = 2000');
         openSleepingConnections(container, password, { connections: 1_300, schema, seconds: 180 });
         await expect(() => {

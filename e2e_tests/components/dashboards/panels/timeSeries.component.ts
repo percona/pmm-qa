@@ -63,7 +63,6 @@ export default class TimeSeriesPanel extends PanelComponent {
     await this.verifyData(this.elements.timeSeriesPanelValues(panelName), panelName);
   };
 
-  // Ticks rounded to whole thousands repeat ("1 K", "1 K") and stop being evenly spaced.
   verifyYAxisLabelsEvenlySpaced = async (panelName: string, above: number) => {
     await expect(async () => {
       const labels = await this.getYAxisLabels(panelName);
