@@ -314,7 +314,7 @@ pmmTest(
       });
     });
 
-    expect(await api.serverApi.getLog('qan-api2.log')).not.toContain('integer divide by zero');
+    expect(await api.serverApi.getLogFile('qan-api2.log')).not.toContain('integer divide by zero');
   },
 );
 
@@ -357,6 +357,6 @@ pmmTest(
     const reversedFilters = await api.qanApi.getFilters(undefined, reversedMinute);
 
     expect(reversedFilters.status, reversedFilters.text).toBe(400);
-    expect(await api.serverApi.getLog('qan-api2.log')).not.toContain('integer divide by zero');
+    expect(await api.serverApi.getLogFile('qan-api2.log')).not.toContain('integer divide by zero');
   },
 );
