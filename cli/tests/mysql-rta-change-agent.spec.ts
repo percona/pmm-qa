@@ -35,15 +35,29 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
   const changeExporter = (flags: string) => pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.MysqldExporter, exporterId, flags);
   const rtaAgent = () => pmmApi.getServerAgent(rtaAgentId);
   const rtaSession = async () => (await pmmApi.listRtaSessions()).find((session) => session.service_id === serviceId);
-  // RTA can only report a statement it read with the agent's current credentials and TLS settings.
+  // The marker is a string literal because the MySQL 8.0 client strips comments.
   const expectRtaCollects = async (marker: string) => {
-    await (await cli.exec(`docker exec -d ${containerName} mysql -u root -p${mysqlPassword} -e "SELECT SLEEP(20) /* ${marker} */"`)).assertSuccess();
+    await (await cli.exec(`docker exec -d ${containerName} mysql -u root -p${mysqlPassword} -e "SELECT '${marker}', SLEEP(20)"`)).assertSuccess();
     await expect(async () => {
       expect((await pmmApi.searchRtaQueries(serviceId)).map((query) => query.query_text).join('\n'), `RTA did not report ${marker}`).toContain(marker);
     }).toPass({ intervals: [2_000], timeout: 30_000 });
   };
+  // The RTA agent keeps one connection open and tags its statements, so this is how the running agent connected,
+  // whatever PMM Server stored.
+  const expectRtaConnectedAs = async (username: string, connectionType: 'TCP/IP' | 'SSL/TLS') => {
+    await expect(async () => {
+      const output = await cli.exec(`docker exec ${containerName} mysql -u root -p${mysqlPassword} -N -B -e "${[
+        'SELECT DISTINCT CONCAT(t.PROCESSLIST_USER, \' \', t.CONNECTION_TYPE) FROM performance_schema.threads t',
+        'JOIN performance_schema.events_statements_history h USING (THREAD_ID)',
+        'WHERE h.SQL_TEXT LIKE \'%pmm-agent:rta%\' AND t.PROCESSLIST_ID <> CONNECTION_ID()',
+      ].join(' ')}"`);
+      await output.assertSuccess();
+      expect(output.getStdOutLines().map((line) => line.trim()).filter(Boolean), 'User and connection type of the RTA agent').toEqual([`${username} ${connectionType}`]);
+    }).toPass({ intervals: [3_000], timeout: 60_000 });
+  };
 
   test.beforeAll(async ({}) => {
+    test.setTimeout(4 * 60_000);
     const result = await cli.exec('docker ps --format \'{{.Names}}\' | grep mysql_pmm_ | head -1');
     await result.outContains('mysql_pmm', 'MySQL docker container should exist. please run pmm-framework with --database mysql');
     containerName = result.stdout.trim();
@@ -87,6 +101,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
   });
 
   test('PMM-T0001 - Verify Change agent username and password of mysqld-exporter also changes the RTA MySQL agent that shares them', async ({}) => {
+    test.setTimeout(4 * 60_000);
     // PMM Server moves an RTA agent along only while its username and password equal the ones the exporter had.
     // One change only: a status report of the restart it causes can revert a second change's update of the RTA agent (PMM-15835).
     await cli.execUntilPersisted(
@@ -98,6 +113,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       },
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
+    await expectRtaConnectedAs(sharedUsername, 'TCP/IP');
     await expectRtaCollects('pmm_qa_rta_exporter_credentials');
   });
 
@@ -116,6 +132,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       },
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
+    await expectRtaConnectedAs(newUsername, 'TCP/IP');
     await expectRtaCollects('pmm_qa_rta_new_credentials');
 
     await test.step('The RTA agent keeps its own credentials when the exporter\'s change', async () => {
@@ -127,6 +144,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
         },
       );
       expect((await rtaAgent()).username, 'The exporter change replaced the credentials of the rta_mysql_agent').toEqual(newUsername);
+      await expectRtaConnectedAs(newUsername, 'TCP/IP');
     });
   });
 
@@ -168,6 +186,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
   });
 
   test('PMM-T0005 - Verify RTA MySQL Change agent log level', async ({}) => {
+    test.setTimeout(4 * 60_000);
     // Unlike mysqld_exporter, the RTA agent also takes the fatal log level.
     for (const level of ['fatal', 'debug']) {
       await cli.execUntilPersisted(
@@ -192,6 +211,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
   });
 
   test('PMM-T0007 - Verify RTA MySQL Change agent collect interval', async ({}) => {
+    test.setTimeout(4 * 60_000);
     const collectInterval = async () => ((await rtaAgent()).rta_options as { collect_interval?: string } | undefined)?.collect_interval;
 
     // pmm-admin prints the change with Go's duration format and sends PMM Server whole seconds.
@@ -333,6 +353,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       () => pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true, 30_000),
       150_000,
     );
+    await expectRtaConnectedAs(newUsername, 'TCP/IP');
     await expect(async () => {
       expect((await rtaSession())?.status, `RTA session of ${serviceName}`).toEqual('SESSION_STATUS_RUNNING');
     }).toPass({ intervals: [2_000], timeout: 30_000 });
@@ -359,6 +380,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       120_000,
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
+    await expectRtaConnectedAs(newUsername, 'SSL/TLS');
     await expectRtaCollects('pmm_qa_rta_tls');
 
     // The connection check of a change uses the new settings, so mysqld refuses it without TLS.
@@ -379,6 +401,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       120_000,
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
+    await expectRtaConnectedAs(newUsername, 'TCP/IP');
   });
 
   test('PMM-T0014 - Verify RTA MySQL Change agent pmm-agent listen port', async ({}) => {

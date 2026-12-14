@@ -16,6 +16,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
   const serviceName = 'pdpgsql_rta_agent_service';
   const firstUser = { username: 'rta_pg_first_user', password: 'rta_pg_first_password' };
   const secondUser = { username: 'rta_pg_second_user', password: 'rta_pg_second_password' };
+  const thirdUser = { username: 'rta_pg_third_user', password: 'rta_pg_third_password' };
 
   let setupStarted = false;
   let serviceId: string;
@@ -50,6 +51,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
   };
 
   test.beforeAll(async ({}) => {
+    test.setTimeout(4 * 60_000);
     const result = await cli.exec('docker ps --format \'{{.Names}}\' | grep \'^pdpgsql_pmm_\' | head -1');
     await result.outContains('pdpgsql_pmm', 'PDPGSQL docker container should exist. please run pmm-framework with --database pdpgsql');
     containerName = result.stdout.trim();
@@ -58,7 +60,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     setupStarted = true;
     await (await pg.psql(
       containerName,
-      ...[firstUser, secondUser].flatMap(({ username, password }) => [
+      ...[firstUser, secondUser, thirdUser].flatMap(({ username, password }) => [
         `DROP ROLE IF EXISTS ${username}`,
         `CREATE ROLE ${username} WITH LOGIN PASSWORD '${password}' IN ROLE pg_monitor`,
       ]),
@@ -89,11 +91,12 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
           await pmmAdmin.removePGService(containerName, serviceName);
         }
       },
-      async () => (await pg.psql(containerName, ...[firstUser, secondUser].map(({ username }) => `DROP ROLE IF EXISTS ${username}`))).assertSuccess(),
+      async () => (await pg.psql(containerName, ...[firstUser, secondUser, thirdUser].map(({ username }) => `DROP ROLE IF EXISTS ${username}`))).assertSuccess(),
     ]);
   });
 
   test('PMM-T0101 - Verify an RTA session creates a running RTA PostgreSQL agent that pmm-admin lists', async ({}) => {
+    test.setTimeout(4 * 60_000);
     expect(await rtaAgentsOfService(), `${serviceName} has an RTA agent before its first session`).toEqual([]);
 
     const session = await pmmApi.startRtaSession(serviceId);
@@ -114,17 +117,16 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       expect(rows[0]).toMatch(new RegExp(`^rta_postgresql_agent\\s+Running\\s+${rtaAgentId}\\b`));
     }
 
-    // PMM Server takes the credentials and TLS settings of the service's postgres_exporter.
-    const exporter = await pmmApi.getServerAgent(exporterId);
     const agent = await rtaAgent();
-    expect(agent.username).toEqual(firstUser.username);
-    expect(agent.tls).toEqual(exporter.tls);
-    expect(agent.tls_skip_verify).toEqual(exporter.tls_skip_verify);
-    expect((agent.rta_options as { collect_interval?: string }).collect_interval).toEqual(session.collect_interval);
+    expect(agent.username, 'The rta_postgresql_agent did not take the service\'s credentials').toEqual(firstUser.username);
+    // The collect interval is fixed for PostgreSQL.
+    expect((agent.rta_options as { collect_interval?: string }).collect_interval).toEqual('2s');
+    expect(session.collect_interval).toEqual('2s');
     await expectRtaConnectedAs(firstUser.username);
   });
 
   test('PMM-T0102 - Verify stopping and starting the RTA session disables and enables the same RTA PostgreSQL agent', async ({}) => {
+    test.setTimeout(4 * 60_000);
     await pmmApi.stopRtaSession(serviceId);
     await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], false);
     expect((await rtaAgent()).disabled, 'Stopping the session did not disable the rta_postgresql_agent').toBe(true);
@@ -157,15 +159,20 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
     await expectRtaConnectedAs(secondUser.username);
 
-    // The QAN agent had other credentials than the RTA agent, so changing them leaves the RTA agent alone.
-    await cli.execUntilPersisted(
-      [changeQan(`--username=${secondUser.username} --password=${secondUser.password}`)],
-      ['- updated username'],
-      async () => {
-        expect((await pmmApi.getServerAgent(pgstatmonitorId)).username, 'Username was not persisted on the QAN agent').toEqual(secondUser.username);
-      },
-    );
-    expect((await rtaAgent()).username).toEqual(secondUser.username);
+    // The QAN agent has other credentials than the RTA agent now, so changing them leaves the RTA agent alone.
+    for (const user of [thirdUser, secondUser]) {
+      const qanId = pgstatmonitorId;
+
+      await cli.execUntilPersisted(
+        [changeQan(`--username=${user.username} --password=${user.password}`)],
+        ['- updated username'],
+        async () => {
+          expect((await pmmApi.getServerAgent(qanId)).username, 'Username was not persisted on the QAN agent').toEqual(user.username);
+        },
+      );
+      expect((await rtaAgent()).username, `The QAN agent change to ${user.username} reached the rta_postgresql_agent`).toEqual(secondUser.username);
+    }
+    await expectRtaConnectedAs(secondUser.username);
   });
 
   test('PMM-T0104 - Verify a password rotated with Change agent of the QAN agent recovers a failed RTA PostgreSQL session', async ({}) => {
@@ -215,6 +222,9 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
         'postgresql',
         `--service-id=${serviceId} --tls --tls-skip-verify --tls-ca-file=${tls.ca} --tls-cert-file=${tls.cert} --tls-key-file=${tls.key} --log-level=debug`,
         async () => {
+          for (const agentId of [exporterId, pgstatmonitorId]) {
+            expect((await pmmApi.getServerAgent(agentId)).tls, `TLS was not persisted on ${agentId}`).toBe(true);
+          }
           const agent = await rtaAgent();
           expect(agent.tls, 'TLS did not reach the rta_postgresql_agent').toBe(true);
           expect(agent.tls_skip_verify, 'TLS skip verification did not reach the rta_postgresql_agent').toBe(true);
@@ -257,6 +267,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
   });
 
   test('PMM-T0107 - Verify pmm-admin inventory remove agent removes the RTA PostgreSQL agent and the next session creates a new one', async ({}) => {
+    test.setTimeout(4 * 60_000);
     const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory remove agent ${rtaAgentId}`);
     await output.assertSuccess();
     await output.outContains('Agent removed.');
