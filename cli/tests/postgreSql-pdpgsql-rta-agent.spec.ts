@@ -234,6 +234,13 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       );
       await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId], 120_000);
       await expectRtaConnectedAs(secondUser.username);
+
+      // Without skip verification the agents connect with sslmode=verify-ca, so the CA file has to verify the server.
+      await pmmAdmin.updateServiceUntilPersisted(containerName, 'postgresql', `--service-id=${serviceId} --tls-skip-verify=false`, async () => {
+        expect((await rtaAgent()).tls_skip_verify, 'TLS skip verification is still on for the rta_postgresql_agent').toBe(false);
+      });
+      await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId], 120_000);
+      await expectRtaConnectedAs(secondUser.username);
     } finally {
       await pmmCli.runEach([
         () => pg.restoreHba(containerName),
@@ -244,6 +251,48 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     }
 
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
+  });
+
+  test('PMM-TNEW1 - Verify pmm-admin update postgresql changes the credentials of the RTA PostgreSQL agent', async ({}) => {
+    test.setTimeout(5 * 60_000);
+    await pmmAdmin.updateServiceUntilPersisted(
+      containerName,
+      'postgresql',
+      `--service-id=${serviceId} --username=${thirdUser.username} --password=${thirdUser.password}`,
+      async () => {
+        for (const agentId of [exporterId, pgstatmonitorId]) {
+          expect((await pmmApi.getServerAgent(agentId)).username, `Username was not persisted on ${agentId}`).toEqual(thirdUser.username);
+        }
+        expect((await rtaAgent()).username, 'Username did not reach the rta_postgresql_agent').toEqual(thirdUser.username);
+      },
+    );
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId]);
+    await expectRtaConnectedAs(thirdUser.username);
+  });
+
+  test('PMM-TNEW2 - Verify Change agent of postgres-exporter with skip connection check passes a refused password to the RTA PostgreSQL agent until a valid one is set', async ({}) => {
+    test.setTimeout(5 * 60_000);
+    await cli.execUntilPersisted(
+      [changeExporter('--password=rta_pg_refused_password --skip-connection-check')],
+      ['- updated password'],
+      async () => {
+        await expect(async () => {
+          const session = await rtaSession();
+          expect(session?.status, `RTA session of ${serviceName}`).toEqual('SESSION_STATUS_ERROR');
+          expect(session?.status_message).toContain(`password authentication failed for user "${thirdUser.username}"`);
+        }).toPass({ intervals: [2_000], timeout: 60_000 });
+      },
+      120_000,
+    );
+
+    // The RTA agent still has the exporter's previous password, so the valid one reaches it too.
+    await cli.execUntilPersisted(
+      [changeExporter(`--password=${thirdUser.password}`)],
+      ['- updated password'],
+      () => expectRtaConnectedAs(thirdUser.username),
+      150_000,
+    );
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
   });
 
   test('PMM-T3027 - Verify pmm-admin inventory change agent has no command for the RTA PostgreSQL agent and refuses its ID for other agent types', async ({}) => {
@@ -283,7 +332,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     }).toPass({ intervals: [2_000], timeout: 30_000 });
     expect(rtaAgentId, 'The new session brought back the removed agent').not.toEqual(removedAgentId);
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
-    expect((await rtaAgent()).username, 'The new agent did not take the current credentials').toEqual(secondUser.username);
-    await expectRtaConnectedAs(secondUser.username);
+    expect((await rtaAgent()).username, 'The new agent did not take the current credentials').toEqual(thirdUser.username);
+    await expectRtaConnectedAs(thirdUser.username);
   });
 });
