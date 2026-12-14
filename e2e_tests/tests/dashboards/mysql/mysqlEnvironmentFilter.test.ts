@@ -371,6 +371,7 @@ pmmTest.describe('PXC/Galera, HAProxy and ProxySQL dashboards Environment filter
         }),
       );
       await dashboard.verifyEnvironmentFilterPosition('Cluster');
+      await dashboard.loadAllPanels();
 
       await pmmTest.step('Select pxc-dev: the latency legend lists only the three PXC nodes', async () => {
         await dashboard.selectVariableValue('Environment', 'pxc-dev');
