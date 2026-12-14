@@ -13,6 +13,8 @@ import { AgentStatus, ServiceType } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 
 const offByDefault = '--enable-collectors=long_running_transactions,wal';
+// PMM Server turns off postgres_exporter's database collector for every service, whatever the service's own options.
+const collectorFlags = (...flags: string[]) => [...flags, '--no-collector.database'].sort();
 let container: string;
 const nodeIds: string[] = [];
 const roles: string[] = [];
@@ -106,15 +108,15 @@ pmmTest(
         timeout: Timeouts.ONE_MINUTE,
       })
       .toEqual({
-        flags: ['--collector.long_running_transactions', '--collector.wal'],
+        flags: collectorFlags('--collector.long_running_transactions', '--collector.wal'),
         status: AgentStatus.running,
       });
     await expect
       .poll(() => exporterCollectors(api, dockerHelper, container, defaultId), {
-        message: `the exporter of ${defaultName} runs with no collector option`,
+        message: `the exporter of ${defaultName} runs with no collector option of its own`,
         timeout: Timeouts.ONE_MINUTE,
       })
-      .toEqual({ flags: [], status: AgentStatus.running });
+      .toEqual({ flags: collectorFlags(), status: AgentStatus.running });
   },
 );
 
@@ -131,7 +133,7 @@ pmmTest(
         timeout: Timeouts.ONE_MINUTE,
       })
       .toEqual({
-        flags: ['--collector.long_running_transactions', '--collector.wal'],
+        flags: collectorFlags('--collector.long_running_transactions', '--collector.wal'),
         status: AgentStatus.running,
       });
 
@@ -152,7 +154,10 @@ pmmTest(
           message: 'the exporter runs with the new collectors only',
           timeout: Timeouts.ONE_MINUTE,
         })
-        .toEqual({ flags: ['--collector.postmaster', '--collector.stat_io'], status: AgentStatus.running });
+        .toEqual({
+          flags: collectorFlags('--collector.postmaster', '--collector.stat_io'),
+          status: AgentStatus.running,
+        });
     });
 
     await pmmTest.step('Disable a collector on the Edit service page', async () => {
@@ -167,7 +172,7 @@ pmmTest(
           timeout: Timeouts.ONE_MINUTE,
         })
         .toEqual({
-          flags: ['--collector.postmaster', '--collector.stat_io', '--no-collector.locks'],
+          flags: collectorFlags('--collector.postmaster', '--collector.stat_io', '--no-collector.locks'),
           status: AgentStatus.running,
         });
       expect(updatePostgresqlService(cliHelper, container, serviceName)).toEqual(
@@ -184,7 +189,7 @@ pmmTest(
           message: 'the exporter runs with no collector turned on and locks still off',
           timeout: Timeouts.ONE_MINUTE,
         })
-        .toEqual({ flags: ['--no-collector.locks'], status: AgentStatus.running });
+        .toEqual({ flags: collectorFlags('--no-collector.locks'), status: AgentStatus.running });
     });
   },
 );
@@ -261,7 +266,7 @@ pmmTest(
         timeout: Timeouts.ONE_MINUTE,
       })
       .toEqual({
-        flags: ['--collector.long_running_transactions', '--collector.wal'],
+        flags: collectorFlags('--collector.long_running_transactions', '--collector.wal'),
         status: AgentStatus.running,
       });
   },
@@ -363,7 +368,7 @@ pmmTest(
           message: 'the exporter runs with the WAL collector option only',
           timeout: Timeouts.ONE_MINUTE,
         })
-        .toEqual({ flags: ['--collector.wal'], status: AgentStatus.running });
+        .toEqual({ flags: collectorFlags('--collector.wal'), status: AgentStatus.running });
       await api.grafanaApi.waitForMetric(
         `pg_locks_count{service_name="${serviceName}",service_id="${serviceId}"}`,
         Timeouts.TWO_MINUTES,
@@ -388,7 +393,7 @@ pmmTest(
           message: 'the restarted exporter runs with the WAL collector option',
           timeout: Timeouts.ONE_MINUTE,
         })
-        .toEqual({ flags: ['--collector.wal'], status: AgentStatus.running });
+        .toEqual({ flags: collectorFlags('--collector.wal'), status: AgentStatus.running });
       await api.prometheusApi.waitForNewSample(`pg_wal_segments{service_id="${serviceId}"}`);
     });
 
@@ -410,7 +415,7 @@ pmmTest(
           message: 'the exporter runs with no option for the WAL collector',
           timeout: Timeouts.ONE_MINUTE,
         })
-        .toEqual({ flags: [], status: AgentStatus.running });
+        .toEqual({ flags: collectorFlags(), status: AgentStatus.running });
       await api.grafanaApi.waitForMetricAbsent(
         `pg_wal_segments{service_id="${serviceId}"}`,
         'now-1m',
@@ -450,14 +455,14 @@ pmmTest(
           message: 'the exporter runs with the WAL collector option',
           timeout: Timeouts.ONE_MINUTE,
         })
-        .toEqual({ flags: ['--collector.wal'], status: AgentStatus.running });
+        .toEqual({ flags: collectorFlags('--collector.wal'), status: AgentStatus.running });
       await expect(async () => {
         const collectors = await api.prometheusApi.instantQuery(
           `pg_scrape_collector_success{service_id="${serviceId}"}`,
         );
 
         expect(collectors.map(({ metric }) => metric.collector)).toEqual(
-          expect.arrayContaining(['database', 'locks', 'stat_database', 'wal']),
+          expect.arrayContaining(['locks', 'stat_database', 'wal']),
         );
         expect(
           collectors.filter(({ value }) => value[1] !== '1').map(({ metric }) => metric.collector),
