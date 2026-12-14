@@ -149,7 +149,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TNEW3 - Verify an External service is scraped over the scheme selected on the Add service page @fb-instances',
+  'PMM-T3041 - Verify an External service is scraped over the scheme selected on the Add service page @fb-instances',
   async ({ addInstancePage, agentsPage, api, page }) => {
     await page.goto(addInstancePage.url);
     await addInstancePage.builders.instanceType('external').click({ timeout: Timeouts.THIRTY_SECONDS });

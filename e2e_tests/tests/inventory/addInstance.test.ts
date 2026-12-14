@@ -26,7 +26,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TNEW1 - Verify old Add service links open the Add service page in PMM UI @fb-instances',
+  'PMM-T3039 - Verify old Add service links open the Add service page in PMM UI @fb-instances',
   async ({ addInstancePage, page }) => {
     // The server sends a top-level /graph/ link to the PMM UI, whose router redirects it.
     for (const { link, path, title } of [
@@ -56,7 +56,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TNEW2 - Verify an unknown or disabled service type opens the service type selection @fb-instances',
+  'PMM-T3040 - Verify an unknown or disabled service type opens the service type selection @fb-instances',
   async ({ addInstancePage, api, page }) => {
     await api.settingsApi.changeSettings({ enable_azurediscover: false });
 

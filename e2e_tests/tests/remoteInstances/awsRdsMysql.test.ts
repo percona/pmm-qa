@@ -106,7 +106,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TNEW4 - Verify the AWS RDS MySQL form offers only the options the RDS API takes @instances',
+  'PMM-T3042 - Verify the AWS RDS MySQL form offers only the options the RDS API takes @instances',
   async ({ addInstancePage, page }) => {
     await page.goto(addInstancePage.url);
     await addInstancePage.openDiscoveredRdsInstance(awsCredentials, rdsMysql80.serviceName);
