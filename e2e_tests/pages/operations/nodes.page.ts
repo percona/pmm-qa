@@ -3,6 +3,8 @@ import { tableDataRows } from '@helpers/tableLocators';
 
 export default class OperationsNodesPage extends BasePage {
   readonly url = 'pmm-ui/operations/nodes';
+  readonly adminRoleRequired = 'Admin role required';
+  readonly noDatabase = 'No database';
   builders = {
     expandButton: (nodeName: string) =>
       this.builders.nodeRow(nodeName).getByRole('button', { exact: true, name: 'Expand' }),
@@ -29,7 +31,8 @@ export default class OperationsNodesPage extends BasePage {
       ),
     scanButton: (nodeName: string) =>
       this.builders.nodeRow(nodeName).getByRole('button', { exact: true, name: 'Scan' }),
-    scanFailure: (text: string) => this.elements.scanFailure.getByText(text, { exact: true }),
+    scanFailure: (reason: string) =>
+      this.elements.scanFailure.getByText(this.scansFailing(reason), { exact: true }),
     selectRow: (nodeName: string) =>
       this.builders.nodeRow(nodeName).getByRole('checkbox', { exact: true, name: 'Toggle select row' }),
     serviceDetail: (serviceName: string, port: number) => this.page.getByText(`${serviceName}:${port}`),
@@ -54,6 +57,8 @@ export default class OperationsNodesPage extends BasePage {
   };
   inputs = {};
   messages = {};
+
+  readonly scansFailing = (reason: string) => `Scans failing: ${reason}`;
 
   removeEntry = async (nodeName: string) => {
     await this.builders.moreActionsButton(nodeName).click();

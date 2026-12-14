@@ -50,29 +50,10 @@ export interface OperationsFaultNode extends OperationsNode {
   fault: string;
 }
 
-export interface OperationsFaultExpectation {
-  automation: 'Needs attention' | 'Not a target' | 'Ready';
-  scanError?: string;
-  scanFails?: 'node' | 'service';
-  serviceStatus?: 'Down' | 'Up';
-}
-
-export interface OperationsInstallFaultExpectation {
-  diskWarnings: number;
-  error: string;
-  failsAt: string;
-}
-
 export interface OperationsInstallNode {
   container: string;
   nodeId: string;
   nodeName: string;
-}
-
-export interface OperationsInstallFormRefusal {
-  error: string;
-  input: 'adminPassword' | 'adminPasswordConfirmation' | 'adminUsername' | 'replicaSetName';
-  value: string;
 }
 
 export interface OperationsInstallShape {

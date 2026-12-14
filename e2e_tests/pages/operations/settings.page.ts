@@ -13,6 +13,7 @@ export default class OperationsSettingsPage extends BasePage {
     General: ['Automatic node scans', 'Scan every', 'Period', 'Connect to MongoDB'],
     Scanning: ['Repository check URL', 'Repository timeout (seconds)', 'MongoDB connect timeout (seconds)'],
   };
+  readonly readOnlyText = "You don't have permission to change the configuration.";
   builders = {
     defaultValue: (value: string) => this.page.getByText(`Default: ${value}`, { exact: true }),
     field: (label: string) => this.page.getByLabel(label, { exact: true }),

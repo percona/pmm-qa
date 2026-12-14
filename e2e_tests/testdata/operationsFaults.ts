@@ -1,4 +1,15 @@
-import { OperationsFaultExpectation, OperationsInstallFaultExpectation } from '@interfaces/operations';
+interface OperationsFaultExpectation {
+  automation: 'Needs attention' | 'Not a target' | 'Ready';
+  scanError?: string;
+  scanFails?: 'node' | 'service';
+  serviceStatus?: 'Down' | 'Up';
+}
+
+interface OperationsInstallFaultExpectation {
+  diskWarnings: number;
+  error: string;
+  failsAt: string;
+}
 
 // What each fault node of the pom-workspace harness shows once a scan has run, keyed by its fault.
 export const operationsFaults: Record<string, OperationsFaultExpectation> = {

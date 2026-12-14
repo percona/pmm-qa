@@ -1,4 +1,8 @@
-import { OperationsInstallFormRefusal } from '@interfaces/operations';
+interface OperationsInstallFormRefusal {
+  error: string;
+  input: 'adminPassword' | 'adminPasswordConfirmation' | 'adminUsername' | 'replicaSetName';
+  value: string;
+}
 
 // In the order the form shows them: a password refused for its length also leaves its confirmation unmatched.
 export const operationsInstallFormRefusals: OperationsInstallFormRefusal[] = [

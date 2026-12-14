@@ -1,8 +1,6 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 
-const adminRoleRequired = 'Admin role required';
-
 for (const role of ['Viewer', 'Editor'] as const) {
   pmmTest.describe(`Operations as ${role}`, () => {
     const user = { password: `${role}-pw-12345`, username: `operations-${role.toLowerCase()}` };
@@ -50,7 +48,7 @@ for (const role of ['Viewer', 'Editor'] as const) {
               operationsNodesPage.builders.installButton(operationsInstallTarget.nodeName),
             ]) {
               await expect(action).toBeDisabled();
-              await expect(action).toHaveAccessibleDescription(adminRoleRequired);
+              await expect(action).toHaveAccessibleDescription(operationsNodesPage.adminRoleRequired);
             }
 
             await expect(
@@ -63,7 +61,7 @@ for (const role of ['Viewer', 'Editor'] as const) {
           await page.goto(operationsAutomationsPage.url);
           await expect(operationsAutomationsPage.buttons.installMongoDb).toBeDisabled();
           await expect(operationsAutomationsPage.buttons.installMongoDb).toHaveAccessibleDescription(
-            adminRoleRequired,
+            operationsAutomationsPage.adminRoleRequired,
           );
         });
 
@@ -72,7 +70,7 @@ for (const role of ['Viewer', 'Editor'] as const) {
           await operationsSettingsPage.builders.tab('General').click();
           await expect(operationsSettingsPage.builders.field('Automatic node scans')).toBeDisabled();
           await expect(operationsSettingsPage.elements.readOnlyNotice).toHaveText(
-            "You don't have permission to change the configuration.",
+            operationsSettingsPage.readOnlyText,
           );
           await expect(operationsSettingsPage.buttons.save).toBeHidden();
         });
@@ -80,9 +78,9 @@ for (const role of ['Viewer', 'Editor'] as const) {
         await pmmTest.step(
           'Verify a direct link to the install page shows the read-only notice',
           async () => {
-            await page.goto(`${operationsInstallPage.url}?nodes=${operationsInstallTarget.nodeId}`);
+            await page.goto(operationsInstallPage.selectionUrl(operationsInstallTarget.nodeId));
             await expect(operationsInstallPage.elements.readOnlyNotice).toContainText(
-              "You don't have permission to install MongoDB.",
+              operationsInstallPage.readOnlyText,
             );
             await expect(operationsInstallPage.buttons.configure).toBeHidden();
           },
