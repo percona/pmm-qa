@@ -3,12 +3,13 @@ import pmmTest from '@fixtures/pmmTest';
 
 export default class OperationsInstallPage extends BasePage {
   readonly url = 'pmm-ui/operations/nodes/install';
+  readonly mixedOsRefusal = 'the selected nodes do not all run the same operating system';
   readonly passwordEntered = 'Entered';
+  readonly readOnlyText = "You don't have permission to install MongoDB.";
   readonly reviewSettings = {
     administrator: 'Administrator',
     cluster: 'Cluster',
     password: 'Administrator password',
-    port: 'Port',
     replicaSet: 'Replica set',
   };
   readonly selectionBlockers = {
@@ -71,6 +72,8 @@ export default class OperationsInstallPage extends BasePage {
   };
   messages = {};
 
+  readonly selectionUrl = (...nodeIds: string[]) => `${this.url}?nodes=${nodeIds.join(',')}`;
+
   install = async (replicaSetName: string, port?: number) =>
     await pmmTest.step(`Install the replica set ${replicaSetName}`, async () => {
       await this.startInstall(replicaSetName, port);
@@ -87,7 +90,7 @@ export default class OperationsInstallPage extends BasePage {
 
   open = async (...nodeIds: string[]) =>
     await pmmTest.step('Open the install wizard on its Configure step', async () => {
-      await this.page.goto(`${this.url}?nodes=${nodeIds.join(',')}`);
+      await this.page.goto(this.selectionUrl(...nodeIds));
       await this.buttons.configure.click();
     });
 

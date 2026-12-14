@@ -5,9 +5,14 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorizeSession();
 });
 
-pmmTest.afterEach(async ({ api }) => {
-  await api.settingsApi.updateSettings({ enable_om: true });
-  expect((await api.settingsApi.getSettings()).settings.om_enabled, 'Operations is on again').toBe(true);
+pmmTest.afterEach(async ({ api, operationsEnv }) => {
+  const enabled = operationsEnv.capabilities.operations_enabled ?? true;
+
+  await api.settingsApi.updateSettings({ enable_om: enabled });
+  expect(
+    (await api.settingsApi.getSettings()).settings.om_enabled,
+    'Operations is back as the stack had it',
+  ).toBe(enabled);
 });
 
 pmmTest(
