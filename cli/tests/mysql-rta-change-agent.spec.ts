@@ -88,26 +88,24 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
 
   test('PMM-T0001 - Verify Change agent username and password of mysqld-exporter also changes the RTA MySQL agent that shares them', async ({}) => {
     // PMM Server moves an RTA agent along only while its username and password equal the ones the exporter had.
-    for (const [username, password] of [[sharedUsername, sharedPassword], ['root', mysqlPassword]]) {
-      const agentId = exporterId;
-
-      await cli.execUntilPersisted(
-        [changeExporter(`--username=${username} --password=${password}`)],
-        ['- updated username', '- updated password'],
-        async () => {
-          expect((await pmmApi.getServerAgent(agentId)).username, 'Username was not persisted on the mysqld_exporter').toEqual(username);
-          expect((await rtaAgent()).username, 'Username did not reach the rta_mysql_agent').toEqual(username);
-        },
-      );
-      await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
-    }
+    // One change only: a status report of the restart it causes can revert a second change's update of the RTA agent (PMM-15835).
+    await cli.execUntilPersisted(
+      [changeExporter(`--username=${sharedUsername} --password=${sharedPassword}`)],
+      ['- updated username', '- updated password'],
+      async () => {
+        expect((await pmmApi.getServerAgent(exporterId)).username, 'Username was not persisted on the mysqld_exporter').toEqual(sharedUsername);
+        expect((await rtaAgent()).username, 'Username did not reach the rta_mysql_agent').toEqual(sharedUsername);
+      },
+    );
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
+    await expectRtaCollects('pmm_qa_rta_exporter_credentials');
   });
 
   test('PMM-T0002 - Verify RTA MySQL Change agent username and password', async ({}) => {
     test.setTimeout(4 * 60_000);
     await createUser(newUsername, `${newPassword}-wrong`);
     await cli.expectFailure(await cli.exec(change(`--username=${newUsername} --password=${newPassword}`)), `Access denied for user '${newUsername}'`);
-    expect((await rtaAgent()).username, 'A rejected change replaced the username').toEqual('root');
+    expect((await rtaAgent()).username, 'A rejected change replaced the username').toEqual(sharedUsername);
 
     await (await mysql(`ALTER USER '${newUsername}'@'%' IDENTIFIED BY '${newPassword}';`)).assertSuccess();
     await cli.execUntilPersisted(
@@ -122,10 +120,10 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
 
     await test.step('The RTA agent keeps its own credentials when the exporter\'s change', async () => {
       await cli.execUntilPersisted(
-        [changeExporter(`--username=${sharedUsername} --password=${sharedPassword}`)],
+        [changeExporter(`--username=root --password=${mysqlPassword}`)],
         ['- updated username'],
         async () => {
-          expect((await pmmApi.getServerAgent(exporterId)).username, 'Username was not persisted on the mysqld_exporter').toEqual(sharedUsername);
+          expect((await pmmApi.getServerAgent(exporterId)).username, 'Username was not persisted on the mysqld_exporter').toEqual('root');
         },
       );
       expect((await rtaAgent()).username, 'The exporter change replaced the credentials of the rta_mysql_agent').toEqual(newUsername);

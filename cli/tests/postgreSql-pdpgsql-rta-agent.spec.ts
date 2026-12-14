@@ -183,14 +183,22 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       expect(session?.status_message).toContain('password authentication failed for user');
     }).toPass({ intervals: [2_000], timeout: 60_000 });
 
+    // The RTA agent shares the QAN agent's credentials since PMM-T0103, so the QAN change reaches it.
     await cli.execUntilPersisted(
-      [changeQan(`--password=${rotatedPassword}`), changeExporter(`--password=${rotatedPassword}`)],
+      [changeQan(`--password=${rotatedPassword}`)],
       ['- updated password'],
       () => expectRtaConnectedAs(secondUser.username),
       120_000,
     );
-    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId]);
     secondUser.password = rotatedPassword;
+
+    await cli.execUntilPersisted(
+      [changeExporter(`--password=${rotatedPassword}`)],
+      ['- updated password'],
+      () => pmmAdmin.expectAgentsRunning(containerName, [exporterId], true, 30_000),
+      120_000,
+    );
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId]);
   });
 
   test('PMM-T0105 - Verify pmm-admin update postgresql gives the RTA PostgreSQL agent TLS and log level', async ({}) => {
