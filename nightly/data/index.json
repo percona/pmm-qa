@@ -303954,15 +303954,18 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
-    "claims": [
+    "investigations": [
       {
-        "by": "Investigator routine",
-        "at": "2026-12-14T03:23:24Z",
         "suites": [
           "Upgrade"
-        ]
+        ],
+        "verdict": "product bug",
+        "summary": "PMM-T2357 (RTA elapsed-time filters) failed 3/3 in the 3.7.1 and 3.9.0 Docker upgrade lanes: its quarantine expired 2026-12-10, and PMM-15708 (a cleared bound stays in the URL on busy services) is still unfixed, because percona/pmm#6423 hasn't merged.",
+        "link": "https://perconadev.atlassian.net/browse/PMM-15708",
+        "by": "Investigator routine",
+        "at": "2026-12-14T03:25:46Z"
       }
-    ]
+    ],
+    "claims": []
   }
 ]
