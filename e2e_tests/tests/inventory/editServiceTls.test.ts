@@ -199,7 +199,6 @@ for (const settings of serviceTlsSettings) {
                 ? 'Enable TLS without verification'
                 : 'Verify the server certificate against the CA',
               async () => {
-                await editServicePage.open(service.service_id);
                 await editServicePage.verifyTlsChange(
                   service.service_id,
                   { tls: true, tlsSkipVerify },

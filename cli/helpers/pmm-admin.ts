@@ -116,6 +116,23 @@ export async function mysqlAgentIds(containerName: string, serviceId: string) {
 }
 
 /**
+ * IDs of a PostgreSQL service's postgres_exporter and QAN pg_stat_statements and pg_stat_monitor agents from "pmm-admin list --json", empty when absent
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   serviceId       ID of the PostgreSQL service
+ */
+export async function pgAgentIds(containerName: string, serviceId: string) {
+  const agents = (await listAgents(containerName)).filter((agent) => agent.service_id === serviceId);
+  const agentOfType = (type: string) => agents.find((agent) => agent.agent_type === type)?.agent_id ?? '';
+
+  return {
+    exporterId: agentOfType('AGENT_TYPE_POSTGRES_EXPORTER'),
+    pgstatementsId: agentOfType('AGENT_TYPE_QAN_POSTGRESQL_PGSTATEMENTS_AGENT'),
+    pgstatmonitorId: agentOfType('AGENT_TYPE_QAN_POSTGRESQL_PGSTATMONITOR_AGENT'),
+  };
+}
+
+/**
  * Listen port of an agent from "pmm-admin list --json" in a client container
  *
  * @param   containerName   docker container running pmm-agent

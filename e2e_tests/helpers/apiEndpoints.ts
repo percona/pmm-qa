@@ -3,6 +3,11 @@ const apiEndpoints = {
     roles: '/v1/accesscontrol/roles',
     rolesAssign: '/v1/accesscontrol/roles:assign',
   },
+  actions: {
+    action: '/v1/actions',
+    startNodeAction: '/v1/actions:startNodeAction',
+    startServiceAction: '/v1/actions:startServiceAction',
+  },
   advisors: {
     batchChange: '/v1/advisors/checks:batchChange',
     checks: '/v1/advisors/checks',

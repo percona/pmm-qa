@@ -256,7 +256,7 @@ pmmTest(
     const editorId = await grafanaHelper.createUser(editor.username, editor.password);
 
     userIds.push(editorId);
-    await grafanaHelper.promoteToEditor(editorId);
+    await grafanaHelper.setRole(editorId, 'Editor');
 
     await pmmTest.step('Admin sets an override of 95 on pmm-server', async () => {
       await page.goto(nodesPage.url);

@@ -1,8 +1,8 @@
-import AdmZip from 'adm-zip';
 import { APIRequestContext, expect } from '@playwright/test';
 import GrafanaHelper from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
 import apiEndpoints from '@helpers/apiEndpoints';
+import { readZipFile } from '@helpers/archive.helper';
 
 export interface PmmVersion {
   major: number;
@@ -32,19 +32,15 @@ export default class ServerApi {
     return ((await response.json()) as ServerVersionResponse).distribution_method;
   };
 
-  /** One log file from the PMM Server logs archive, the same one the Help menu downloads. */
-  getLog = async (fileName: string): Promise<string> => {
+  // The last 50,000 lines of a file in the server's logs.zip.
+  getLogFile = async (fileName: string): Promise<string> => {
     const response = await this.request.get(apiEndpoints.server.logs, {
       headers: GrafanaHelper.getAuthHeader(),
     });
 
-    expect(response.status(), `Download of ${apiEndpoints.server.logs}`).toEqual(200);
+    expect(response.status(), response.statusText()).toEqual(200);
 
-    const entry = new AdmZip(await response.body()).getEntry(fileName);
-
-    if (!entry) throw new Error(`${fileName} is not in ${apiEndpoints.server.logs}`);
-
-    return entry.getData().toString('utf8');
+    return readZipFile(await response.body(), fileName);
   };
 
   getPmmVersion = async (): Promise<PmmVersion> => {

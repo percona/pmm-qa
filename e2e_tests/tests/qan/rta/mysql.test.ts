@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import pmmTest from '@fixtures/pmmTest';
 import { Timeouts } from '@helpers/timeouts';
 import { expect } from '@playwright/test';
@@ -472,7 +471,7 @@ pmmTest(
 
 pmmTest(
   'PMM-T2880 - Verify RTA CSV export of MySQL queries is named for MySQL and has its columns @mysql-rta',
-  async ({ mocks, page, queryAnalytics }, testInfo) => {
+  async ({ mocks, page, queryAnalytics }) => {
     await mocks.mockRealTimeAnalyticsQueries([
       { queryId: '401', queryText: 'SELECT c FROM sbtest1 WHERE id=13' },
     ]);
@@ -483,33 +482,22 @@ pmmTest(
     });
     await queryAnalytics.rta.buttons.pauseRealTimeAnalytics.click();
 
-    const downloadPromise = page.waitForEvent('download');
+    const { fileName, rows } = await queryAnalytics.rta.exportQueries();
 
-    await queryAnalytics.rta.buttons.export.click();
-
-    const download = await downloadPromise;
-    const csvPath = testInfo.outputPath(download.suggestedFilename());
-
-    expect(download.suggestedFilename()).toMatch(/^mysql_rta_export_\d{8}_\d{6}\.csv$/);
-
-    await download.saveAs(csvPath);
-
-    const csvContent = await readFile(csvPath, 'utf8');
-
-    for (const column of [
-      'command',
-      'state',
-      'program_name',
-      'rows_examined',
-      'rows_sent',
-      'full_scan',
-      'blocked_status',
-      'query_text_truncated',
-    ]) {
-      expect(csvContent).toContain(column);
-    }
-
-    expect(csvContent).toContain('sysbench');
-    expect(csvContent).toContain('sbtest@localhost');
+    expect(fileName).toMatch(/^mysql_rta_export_\d{8}_\d{6}\.csv$/);
+    expect(rows).toHaveLength(1);
+    expect(Object.keys(rows[0])).toEqual(
+      expect.arrayContaining([
+        'command',
+        'state',
+        'program_name',
+        'rows_examined',
+        'rows_sent',
+        'full_scan',
+        'blocked_status',
+        'query_text_truncated',
+      ]),
+    );
+    expect(Object.values(rows[0])).toEqual(expect.arrayContaining(['sysbench', 'sbtest@localhost']));
   },
 );
