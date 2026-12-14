@@ -263,6 +263,7 @@ export interface RtaSession {
   collect_interval?: string;
   status: string;
   service_type: string;
+  status_message?: string;
 }
 
 /**
@@ -289,4 +290,13 @@ export async function stopRtaSession(serviceId: string) {
  */
 export async function listRtaSessions(): Promise<RtaSession[]> {
   return (await pmmServerApi('GET', '/v1/realtimeanalytics/sessions') as { sessions?: RtaSession[] }).sessions ?? [];
+}
+
+/**
+ * Statements Real-Time Analytics collected last from a Service
+ *
+ * @param   serviceId   ID of the Service
+ */
+export async function searchRtaQueries(serviceId: string): Promise<{ service_id: string, query_text: string }[]> {
+  return (await pmmServerApi('POST', '/v1/realtimeanalytics/queries:search', { service_ids: [serviceId] }) as { queries?: { service_id: string, query_text: string }[] }).queries ?? [];
 }

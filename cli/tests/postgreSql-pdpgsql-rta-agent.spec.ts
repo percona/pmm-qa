@@ -7,25 +7,47 @@ import * as pg from '@helpers/postgresql';
 
 let containerName: string;
 
-// pmm-admin has no add or change agent command for the RTA PostgreSQL agent: PMM Server creates it when the service's RTA
-// session starts, and pmm-admin update postgresql is what changes its credentials and log level.
+// pmm-admin has no add or change agent command for the RTA PostgreSQL agent (a documented Technical Preview limitation):
+// PMM Server creates it when the service's RTA session starts, and changes of the service's other agents reach it.
 test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsql-rta-agent' }, () => {
   test.describe.configure({ mode: 'serial' });
   test.use({ pmmClientContainer: async ({}, use) => use(containerName) });
 
   const serviceName = 'pdpgsql_rta_agent_service';
-  const newUsername = 'new_rta_pg_username';
-  const newPassword = 'new_rta_pg_user_password';
+  const firstUser = { username: 'rta_pg_first_user', password: 'rta_pg_first_password' };
+  const secondUser = { username: 'rta_pg_second_user', password: 'rta_pg_second_password' };
 
   let setupStarted = false;
   let serviceId: string;
   let exporterId: string;
+  let pgstatmonitorId: string;
   let rtaAgentId: string;
 
   const rtaAgent = () => pmmApi.getServerAgent(rtaAgentId);
+  const rtaSession = async () => (await pmmApi.listRtaSessions()).find((session) => session.service_id === serviceId);
   const rtaAgentsOfService = async () => (await pmmAdmin.listAgents(containerName))
     .filter((agent) => agent.service_id === serviceId && agent.agent_type === 'AGENT_TYPE_RTA_POSTGRESQL_AGENT')
     .map((agent) => agent.agent_id);
+  const changeExporter = (flags: string) => pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.PostgresExporter, exporterId, flags);
+  const changeQan = (flags: string) => pmmAdmin.inventoryChangeAgent(
+    containerName,
+    pmmAdmin.ChangeAgentType.QanPostgresqlPgstatmonitorAgent,
+    pgstatmonitorId,
+    flags,
+  );
+  // Every RTA query starts with this CTE, so pg_stat_activity shows which user the RTA agent connected as.
+  const rtaBackendUsers = async () => {
+    const output = await pg.psql(containerName, 'SELECT DISTINCT usename FROM pg_stat_activity WHERE query LIKE \'WITH pmm_agent_rta AS%\'');
+    await output.assertSuccess();
+
+    return output.getStdOutLines().map((line) => line.trim()).filter(Boolean);
+  };
+  const expectRtaConnectedAs = async (username: string) => {
+    await expect(async () => {
+      expect(await rtaBackendUsers(), 'Users the RTA agent is connected as').toEqual([username]);
+      expect((await rtaSession())?.status, `RTA session of ${serviceName}`).toEqual('SESSION_STATUS_RUNNING');
+    }).toPass({ intervals: [2_000], timeout: 60_000 });
+  };
 
   test.beforeAll(async ({}) => {
     const result = await cli.exec('docker ps --format \'{{.Names}}\' | grep \'^pdpgsql_pmm_\' | head -1');
@@ -34,19 +56,23 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     await requirePmmClient(containerName, '3.12.0');
 
     setupStarted = true;
+    await (await pg.psql(
+      containerName,
+      ...[firstUser, secondUser].flatMap(({ username, password }) => [
+        `DROP ROLE IF EXISTS ${username}`,
+        `CREATE ROLE ${username} WITH LOGIN PASSWORD '${password}' IN ROLE pg_monitor`,
+      ]),
+    )).assertSuccess();
     await (await cli.exec(`docker exec ${containerName} pmm-admin remove postgresql ${serviceName} || true`)).assertSuccess();
-    const output = await cli.exec(`docker exec ${containerName} pmm-admin add postgresql --query-source=none --username=pmm --password=pmm ${serviceName} 127.0.0.1:5432`);
+    const output = await cli.exec(
+      `docker exec ${containerName} pmm-admin add postgresql --query-source=pgstatmonitor --username=${firstUser.username} --password=${firstUser.password} ${serviceName} 127.0.0.1:5432`,
+    );
     await output.assertSuccess();
     serviceId = output.stdout.match(/Service ID\s*:\s*(\S+)/)?.[1] ?? '';
     expect(serviceId, `Service ID not found in: ${output.stdout}`).toBeTruthy();
-    exporterId = (await pmmAdmin.pgAgentIds(containerName, serviceId)).exporterId;
+    ({ exporterId, pgstatmonitorId } = await pmmAdmin.pgAgentIds(containerName, serviceId));
     expect(exporterId, `postgres_exporter of ${serviceName} not found`).toBeTruthy();
-
-    await (await pg.psql(
-      containerName,
-      `DROP ROLE IF EXISTS ${newUsername}`,
-      `CREATE ROLE ${newUsername} WITH LOGIN PASSWORD '${newPassword}' IN ROLE pg_monitor`,
-    )).assertSuccess();
+    expect(pgstatmonitorId, `postgresql_pgstatmonitor_agent of ${serviceName} not found`).toBeTruthy();
   });
 
   // The other pdpgsql specs run on this container next.
@@ -57,12 +83,13 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       async () => {
         if (serviceId) await pmmApi.stopRtaSession(serviceId);
       },
+      () => pg.restoreHba(containerName),
       async () => {
         if ((await pmmAdmin.listServices(containerName)).some((service) => service.service_name === serviceName)) {
           await pmmAdmin.removePGService(containerName, serviceName);
         }
       },
-      async () => (await pg.psql(containerName, `DROP ROLE IF EXISTS ${newUsername}`)).assertSuccess(),
+      async () => (await pg.psql(containerName, ...[firstUser, secondUser].map(({ username }) => `DROP ROLE IF EXISTS ${username}`))).assertSuccess(),
     ]);
   });
 
@@ -76,68 +103,158 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       [rtaAgentId] = await rtaAgentsOfService();
       expect(rtaAgentId, `pmm-admin list shows no rta_postgresql_agent for ${serviceName}`).toBeTruthy();
     }).toPass({ intervals: [2_000], timeout: 30_000 });
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
 
-    const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory list agents --agent-type=rta-postgresql-agent`);
-    await output.assertSuccess();
-    expect(output.getStdOutLines().find((line) => line.includes(rtaAgentId)), 'Agent type filter does not list the agent').toMatch(/^rta_postgresql_agent\s+Running\b/);
+    for (const agentType of ['rta-postgresql-agent', 'rta_postgresql_agent', 'AGENT_TYPE_RTA_POSTGRESQL_AGENT']) {
+      const service = serviceId;
+      const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory list agents --service-id=${service} --agent-type=${agentType}`);
+      await output.assertSuccess();
+      const rows = output.getStdOutLines().filter((line) => line.includes(service));
+      expect(rows, `--agent-type=${agentType} lists the RTA agent alone`).toHaveLength(1);
+      expect(rows[0]).toMatch(new RegExp(`^rta_postgresql_agent\\s+Running\\s+${rtaAgentId}\\b`));
+    }
 
     // PMM Server takes the credentials and TLS settings of the service's postgres_exporter.
     const exporter = await pmmApi.getServerAgent(exporterId);
     const agent = await rtaAgent();
-    expect(agent.username).toEqual(exporter.username);
+    expect(agent.username).toEqual(firstUser.username);
     expect(agent.tls).toEqual(exporter.tls);
     expect(agent.tls_skip_verify).toEqual(exporter.tls_skip_verify);
     expect((agent.rta_options as { collect_interval?: string }).collect_interval).toEqual(session.collect_interval);
+    await expectRtaConnectedAs(firstUser.username);
   });
 
   test('PMM-T0102 - Verify stopping and starting the RTA session disables and enables the same RTA PostgreSQL agent', async ({}) => {
     await pmmApi.stopRtaSession(serviceId);
     await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], false);
     expect((await rtaAgent()).disabled, 'Stopping the session did not disable the rta_postgresql_agent').toBe(true);
-    expect((await pmmApi.listRtaSessions()).map((session) => session.service_id), 'A stopped session is still listed').not.toContain(serviceId);
+    expect(await rtaSession(), 'A stopped session is still listed').toBeUndefined();
 
     await pmmApi.startRtaSession(serviceId);
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
     expect(await rtaAgentsOfService(), 'Starting the session again created another RTA agent').toEqual([rtaAgentId]);
+    await expectRtaConnectedAs(firstUser.username);
   });
 
-  test('PMM-T0103 - Verify pmm-admin update postgresql changes the credentials and log level of the RTA PostgreSQL agent', async ({}) => {
-    test.setTimeout(5 * 60_000);
-    await pmmAdmin.updateServiceUntilPersisted(
-      containerName,
-      'postgresql',
-      `--service-id=${serviceId} --username=${newUsername} --password=${newPassword} --log-level=debug`,
+  test('PMM-T0103 - Verify Change agent username and password of postgres-exporter also changes the RTA PostgreSQL agent', async ({}) => {
+    test.setTimeout(4 * 60_000);
+    await cli.expectFailure(
+      await cli.exec(changeExporter(`--username=${secondUser.username} --password=${secondUser.password}-wrong`)),
+      'password authentication failed for user',
+    );
+    expect((await rtaAgent()).username, 'A rejected change replaced the username of the rta_postgresql_agent').toEqual(firstUser.username);
+
+    // PMM Server moves an RTA agent along only while its username and password equal the ones the exporter had.
+    await cli.execUntilPersisted(
+      [changeExporter(`--username=${secondUser.username} --password=${secondUser.password}`)],
+      ['- updated username', '- updated password'],
       async () => {
-        const agent = await rtaAgent();
-        expect(agent.username, 'Username did not reach the rta_postgresql_agent').toEqual(newUsername);
-        expect(agent.log_level, 'Log level did not reach the rta_postgresql_agent').toEqual('LOG_LEVEL_DEBUG');
+        expect((await pmmApi.getServerAgent(exporterId)).username, 'Username was not persisted on the postgres_exporter').toEqual(secondUser.username);
+        expect((await rtaAgent()).username, 'Username did not reach the rta_postgresql_agent').toEqual(secondUser.username);
       },
     );
+    expect((await pmmApi.getServerAgent(pgstatmonitorId)).username, 'The exporter change reached the QAN agent').toEqual(firstUser.username);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
+    await expectRtaConnectedAs(secondUser.username);
 
-    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
-    expect((await pmmApi.listRtaSessions()).find((session) => session.service_id === serviceId)?.status).toEqual('SESSION_STATUS_RUNNING');
+    // The QAN agent had other credentials than the RTA agent, so changing them leaves the RTA agent alone.
+    await cli.execUntilPersisted(
+      [changeQan(`--username=${secondUser.username} --password=${secondUser.password}`)],
+      ['- updated username'],
+      async () => {
+        expect((await pmmApi.getServerAgent(pgstatmonitorId)).username, 'Username was not persisted on the QAN agent').toEqual(secondUser.username);
+      },
+    );
+    expect((await rtaAgent()).username).toEqual(secondUser.username);
   });
 
-  test('PMM-T0104 - Verify pmm-admin inventory change agent refuses an RTA PostgreSQL agent ID for other agent types', async ({}) => {
-    await cli.expectFailure(
-      await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.RtaMysqlAgent, rtaAgentId, '--log-level=info')),
-      `Agent with ID ${rtaAgentId} has type rta-postgresql-agent, expected rta-mysql-agent.`,
+  test('PMM-T0104 - Verify a password rotated with Change agent of the QAN agent recovers a failed RTA PostgreSQL session', async ({}) => {
+    test.setTimeout(5 * 60_000);
+    const rotatedPassword = 'rta_pg_rotated_password';
+
+    // A session started again reconnects, so it fails on the password rotated in the database.
+    await pmmApi.stopRtaSession(serviceId);
+    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], false);
+    await (await pg.psql(containerName, `ALTER ROLE ${secondUser.username} PASSWORD '${rotatedPassword}'`)).assertSuccess();
+    await pmmApi.startRtaSession(serviceId);
+    await expect(async () => {
+      const session = await rtaSession();
+      expect(session?.status, `RTA session of ${serviceName}`).toEqual('SESSION_STATUS_ERROR');
+      expect(session?.status_message).toContain('password authentication failed for user');
+    }).toPass({ intervals: [2_000], timeout: 60_000 });
+
+    await cli.execUntilPersisted(
+      [changeQan(`--password=${rotatedPassword}`), changeExporter(`--password=${rotatedPassword}`)],
+      ['- updated password'],
+      () => expectRtaConnectedAs(secondUser.username),
+      120_000,
     );
-    await cli.expectFailure(
-      await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.PostgresExporter, rtaAgentId, '--log-level=info')),
-      `Agent with ID ${rtaAgentId} has type rta-postgresql-agent, expected postgres_exporter.`,
-    );
-    expect((await rtaAgent()).log_level, 'A rejected change replaced the log level').toEqual('LOG_LEVEL_DEBUG');
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId]);
+    secondUser.password = rotatedPassword;
   });
 
-  test('PMM-T0105 - Verify pmm-admin inventory remove agent removes the RTA PostgreSQL agent and the next session creates a new one', async ({}) => {
+  test('PMM-T0105 - Verify pmm-admin update postgresql gives the RTA PostgreSQL agent TLS and log level', async ({}) => {
+    test.setTimeout(10 * 60_000);
+
+    try {
+      const tls = await pg.enableServerTls(containerName);
+      await expect(async () => {
+        expect((await rtaSession())?.status, 'The RTA session kept running without TLS on a TLS-only server').toEqual('SESSION_STATUS_ERROR');
+      }).toPass({ intervals: [3_000], timeout: 120_000 });
+
+      await pmmAdmin.updateServiceUntilPersisted(
+        containerName,
+        'postgresql',
+        `--service-id=${serviceId} --tls --tls-skip-verify --tls-ca-file=${tls.ca} --tls-cert-file=${tls.cert} --tls-key-file=${tls.key} --log-level=debug`,
+        async () => {
+          const agent = await rtaAgent();
+          expect(agent.tls, 'TLS did not reach the rta_postgresql_agent').toBe(true);
+          expect(agent.tls_skip_verify, 'TLS skip verification did not reach the rta_postgresql_agent').toBe(true);
+          // Stored only: pmm-agent runs the RTA agent at its own log level.
+          expect(agent.log_level, 'Log level did not reach the rta_postgresql_agent').toEqual('LOG_LEVEL_DEBUG');
+        },
+      );
+      await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId], 120_000);
+      await expectRtaConnectedAs(secondUser.username);
+    } finally {
+      await pmmCli.runEach([
+        () => pg.restoreHba(containerName),
+        () => pmmAdmin.updateServiceUntilPersisted(containerName, 'postgresql', `--service-id=${serviceId} --tls=false --tls-skip-verify=false`, async () => {
+          expect((await rtaAgent()).tls, 'TLS is still on for the rta_postgresql_agent').toBe(false);
+        }),
+      ]);
+    }
+
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
+  });
+
+  test('PMM-T0106 - Verify pmm-admin inventory change agent has no command for the RTA PostgreSQL agent and refuses its ID for other agent types', async ({}) => {
+    const before = await rtaAgent();
+
+    const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory change agent rta-postgresql-agent ${rtaAgentId} --log-level=info`);
+    expect(output.code, 'Kong usage errors exit with 80').toEqual(80);
+    expect(output.stderr.text).toContain('pmm-admin: error: unexpected argument rta-postgresql-agent');
+
+    for (const { type, expected } of [
+      { type: pmmAdmin.ChangeAgentType.PostgresExporter, expected: 'postgres_exporter' },
+      { type: pmmAdmin.ChangeAgentType.RtaMysqlAgent, expected: 'rta-mysql-agent' },
+    ]) {
+      await cli.expectFailure(
+        await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, type, rtaAgentId, '--log-level=info')),
+        `Agent with ID ${rtaAgentId} has type rta-postgresql-agent, expected ${expected}.`,
+      );
+    }
+
+    expect(await rtaAgent(), 'A rejected change altered the rta_postgresql_agent').toEqual(before);
+  });
+
+  test('PMM-T0107 - Verify pmm-admin inventory remove agent removes the RTA PostgreSQL agent and the next session creates a new one', async ({}) => {
     const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory remove agent ${rtaAgentId}`);
     await output.assertSuccess();
     await output.outContains('Agent removed.');
 
     expect(await rtaAgentsOfService(), 'The removed agent is still listed').toEqual([]);
-    expect((await pmmApi.listRtaSessions()).map((session) => session.service_id), 'The session of the removed agent is still listed').not.toContain(serviceId);
+    expect(await rtaSession(), 'The session of the removed agent is still listed').toBeUndefined();
 
     const removedAgentId = rtaAgentId;
     await pmmApi.startRtaSession(serviceId);
@@ -146,7 +263,8 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       expect(rtaAgentId, 'The new session created no rta_postgresql_agent').toBeTruthy();
     }).toPass({ intervals: [2_000], timeout: 30_000 });
     expect(rtaAgentId, 'The new session brought back the removed agent').not.toEqual(removedAgentId);
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true);
-    expect((await rtaAgent()).username, 'The new agent did not take the updated credentials').toEqual(newUsername);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
+    expect((await rtaAgent()).username, 'The new agent did not take the current credentials').toEqual(secondUser.username);
+    await expectRtaConnectedAs(secondUser.username);
   });
 });

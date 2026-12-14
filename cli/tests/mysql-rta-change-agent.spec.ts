@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, requirePmmClient, test } from '@helpers/test';
 import * as cli from '@helpers/cli-helper';
 import * as pmmAdmin from '@helpers/pmm-admin';
@@ -15,8 +14,15 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
   const serviceName = 'mysql_rta_change_agent_service';
   const newUsername = 'new_rta_mysql_username';
   const newPassword = 'new_rta_mysql_user_password';
+  const sharedUsername = 'rta_mysql_shared_username';
+  const sharedPassword = 'rta_mysql_shared_user_password';
+  // The grants the RTA MySQL documentation asks for, so the tests also prove they are enough.
+  const rtaGrants = 'SELECT, PROCESS, REPLICATION CLIENT, RELOAD';
   const adminPassword = process.env.ADMIN_PASSWORD || 'admin';
   const mysql = (sql: string) => cli.exec(`docker exec ${containerName} mysql -u root -p${mysqlPassword} -e "${sql}"`);
+  const createUser = async (username: string, password: string) => (await mysql(
+    `DROP USER IF EXISTS '${username}'@'%'; CREATE USER '${username}'@'%' IDENTIFIED BY '${password}'; GRANT ${rtaGrants} ON *.* TO '${username}'@'%';`,
+  )).assertSuccess();
 
   let setupStarted = false;
   let serviceId: string;
@@ -26,7 +32,16 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
   let pmmAgentListenPortChanged = false;
 
   const change = (flags: string) => pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.RtaMysqlAgent, rtaAgentId, flags);
+  const changeExporter = (flags: string) => pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.MysqldExporter, exporterId, flags);
   const rtaAgent = () => pmmApi.getServerAgent(rtaAgentId);
+  const rtaSession = async () => (await pmmApi.listRtaSessions()).find((session) => session.service_id === serviceId);
+  // RTA can only report a statement it read with the agent's current credentials and TLS settings.
+  const expectRtaCollects = async (marker: string) => {
+    await (await cli.exec(`docker exec -d ${containerName} mysql -u root -p${mysqlPassword} -e "SELECT SLEEP(20) /* ${marker} */"`)).assertSuccess();
+    await expect(async () => {
+      expect((await pmmApi.searchRtaQueries(serviceId)).map((query) => query.query_text).join('\n'), `RTA did not report ${marker}`).toContain(marker);
+    }).toPass({ intervals: [2_000], timeout: 30_000 });
+  };
 
   test.beforeAll(async ({}) => {
     const result = await cli.exec('docker ps --format \'{{.Names}}\' | grep mysql_pmm_ | head -1');
@@ -46,7 +61,9 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await output.outContains('Real-Time Analytics MySQL agent added.');
     rtaAgentId = output.stdout.match(/^Agent ID\s*:\s*(\S+)/m)?.[1] ?? '';
     expect(rtaAgentId, `Agent ID not found in: ${output.stdout}`).toBeTruthy();
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
+
+    await createUser(sharedUsername, sharedPassword);
   });
 
   // The other @mysql specs run on this container next.
@@ -65,12 +82,30 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
           await pmmAdmin.removeMySQLService(containerName, serviceName);
         }
       },
-      async () => (await mysql(`DROP USER IF EXISTS '${newUsername}'@'%';`)).assertSuccess(),
+      async () => (await mysql(`DROP USER IF EXISTS '${newUsername}'@'%'; DROP USER IF EXISTS '${sharedUsername}'@'%';`)).assertSuccess(),
     ]);
   });
 
-  test('PMM-T0001 - Verify RTA MySQL Change agent username and password', async ({}) => {
-    await (await mysql(`DROP USER IF EXISTS '${newUsername}'@'%'; CREATE USER '${newUsername}'@'%' IDENTIFIED BY '${newPassword}-wrong'; GRANT ALL PRIVILEGES ON *.* TO '${newUsername}'@'%';`)).assertSuccess();
+  test('PMM-T0001 - Verify Change agent username and password of mysqld-exporter also changes the RTA MySQL agent that shares them', async ({}) => {
+    // PMM Server moves an RTA agent along only while its username and password equal the ones the exporter had.
+    for (const [username, password] of [[sharedUsername, sharedPassword], ['root', mysqlPassword]]) {
+      const agentId = exporterId;
+
+      await cli.execUntilPersisted(
+        [changeExporter(`--username=${username} --password=${password}`)],
+        ['- updated username', '- updated password'],
+        async () => {
+          expect((await pmmApi.getServerAgent(agentId)).username, 'Username was not persisted on the mysqld_exporter').toEqual(username);
+          expect((await rtaAgent()).username, 'Username did not reach the rta_mysql_agent').toEqual(username);
+        },
+      );
+      await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
+    }
+  });
+
+  test('PMM-T0002 - Verify RTA MySQL Change agent username and password', async ({}) => {
+    test.setTimeout(4 * 60_000);
+    await createUser(newUsername, `${newPassword}-wrong`);
     await cli.expectFailure(await cli.exec(change(`--username=${newUsername} --password=${newPassword}`)), `Access denied for user '${newUsername}'`);
     expect((await rtaAgent()).username, 'A rejected change replaced the username').toEqual('root');
 
@@ -82,11 +117,22 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
         expect((await rtaAgent()).username, 'Username was not persisted on the rta_mysql_agent').toEqual(newUsername);
       },
     );
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
+    await expectRtaCollects('pmm_qa_rta_new_credentials');
 
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true);
+    await test.step('The RTA agent keeps its own credentials when the exporter\'s change', async () => {
+      await cli.execUntilPersisted(
+        [changeExporter(`--username=${sharedUsername} --password=${sharedPassword}`)],
+        ['- updated username'],
+        async () => {
+          expect((await pmmApi.getServerAgent(exporterId)).username, 'Username was not persisted on the mysqld_exporter').toEqual(sharedUsername);
+        },
+      );
+      expect((await rtaAgent()).username, 'The exporter change replaced the credentials of the rta_mysql_agent').toEqual(newUsername);
+    });
   });
 
-  test('PMM-T0002 - Verify RTA MySQL Change agent output does not print the password', async ({}) => {
+  test('PMM-T0003 - Verify RTA MySQL Change agent output does not print the password', async ({}) => {
     for (const json of ['', ' --json']) {
       const output = await cli.exec(change(`--password=${newPassword}${json}`));
       await output.assertSuccess();
@@ -95,7 +141,8 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     }
   });
 
-  test('PMM-T0003 - Verify RTA MySQL Change agent custom labels are added, overwritten and removed', async ({}) => {
+  // Custom labels and the log level are only stored: the RTA agent runs inside pmm-agent and logs at its level.
+  test('PMM-T0004 - Verify RTA MySQL Change agent custom labels are added, overwritten and removed', async ({}) => {
     await cli.execUntilPersisted(
       [change('--custom-labels=env=qa_testing_rta,team=pmm_qa')],
       ['Custom labels : env=qa_testing_rta, team=pmm_qa', '- updated custom labels'],
@@ -122,7 +169,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     );
   });
 
-  test('PMM-T0004 - Verify RTA MySQL Change agent log level', async ({}) => {
+  test('PMM-T0005 - Verify RTA MySQL Change agent log level', async ({}) => {
     // Unlike mysqld_exporter, the RTA agent also takes the fatal log level.
     for (const level of ['fatal', 'debug']) {
       await cli.execUntilPersisted(
@@ -134,41 +181,50 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       );
     }
 
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
   });
 
-  test('PMM-T0005 - Verify RTA MySQL Change agent debug trace and json', async ({}) => {
+  test('PMM-T0006 - Verify RTA MySQL Change agent debug trace and json', async ({}) => {
     const output = await cli.exec(change('--debug --trace --json'));
     await output.assertSuccess();
 
-    const json = JSON.parse(output.stdout.slice(output.stdout.indexOf('{'))) as { rta_mysql_agent?: { agent_id?: string } };
+    // Debug and trace logs go to stderr, so stdout is the JSON result alone.
+    const json = JSON.parse(output.stdout) as { rta_mysql_agent?: { agent_id?: string } };
     expect(json.rta_mysql_agent?.agent_id, `--json output: ${output.stdout}`).toEqual(rtaAgentId);
   });
 
-  test('PMM-T0006 - Verify RTA MySQL Change agent collect interval', async ({}) => {
-    const collectInterval = '5s';
+  test('PMM-T0007 - Verify RTA MySQL Change agent collect interval', async ({}) => {
+    const collectInterval = async () => ((await rtaAgent()).rta_options as { collect_interval?: string } | undefined)?.collect_interval;
 
+    // pmm-admin prints the change with Go's duration format and sends PMM Server whole seconds.
     await cli.execUntilPersisted(
-      [change(`--collect-interval=${collectInterval}`)],
-      [`Collect interval : ${collectInterval}`, `- changed collect interval to ${collectInterval}`],
+      [change('--collect-interval=1m')],
+      ['Collect interval : 60s', '- changed collect interval to 1m0s'],
       async () => {
-        const rtaOptions = (await rtaAgent()).rta_options as { collect_interval?: string } | undefined;
-        expect(rtaOptions?.collect_interval, 'Collect interval was not persisted on the rta_mysql_agent').toEqual(collectInterval);
+        expect(await collectInterval(), 'Collect interval 1m was not persisted on the rta_mysql_agent').toEqual('60s');
       },
     );
 
+    await cli.execUntilPersisted(
+      [change('--collect-interval=5s')],
+      ['Collect interval : 5s', '- changed collect interval to 5s'],
+      async () => {
+        expect(await collectInterval(), 'Collect interval 5s was not persisted on the rta_mysql_agent').toEqual('5s');
+      },
+    );
     // The agent is the service's RTA session, so the session reports the interval too.
-    const session = (await pmmApi.listRtaSessions()).find((item) => item.service_id === serviceId);
-    expect(session?.collect_interval, `RTA session of ${serviceName}`).toEqual(collectInterval);
+    expect((await rtaSession())?.collect_interval, `RTA session of ${serviceName}`).toEqual('5s');
 
-    await cli.expectFailure(await cli.exec(change('--collect-interval=0s')), 'value must be greater than or equal to 1s');
+    for (const value of ['0s', '-1s']) {
+      await cli.expectFailure(await cli.exec(change(`--collect-interval=${value}`)), 'value must be greater than or equal to 1s');
+    }
     await cli.expectFailure(await cli.exec(change('--collect-interval=abc')), '--collect-interval: expected duration but got "abc"');
-    expect(((await rtaAgent()).rta_options as { collect_interval?: string }).collect_interval, 'A rejected interval replaced the stored one').toEqual(collectInterval);
+    expect(await collectInterval(), 'A rejected interval replaced the stored one').toEqual('5s');
 
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
   });
 
-  test('PMM-T0007 - Verify RTA MySQL Change agent leaves fields that are not passed unchanged', async ({}) => {
+  test('PMM-T0008 - Verify RTA MySQL Change agent leaves fields that are not passed unchanged', async ({}) => {
     const ignored = ['log_level', 'status'];
     const without = (agent: Record<string, unknown>) => Object.fromEntries(Object.entries(agent).filter(([key]) => !ignored.includes(key)));
     const before = without(await rtaAgent());
@@ -180,12 +236,18 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
         expect((await rtaAgent()).log_level).toEqual('LOG_LEVEL_ERROR');
       },
     );
-
     expect(without(await rtaAgent()), 'rta_mysql_agent fields changed').toEqual(before);
+
+    const output = await cli.exec(change(''));
+    await output.assertSuccess();
+    await output.outContains('Real-Time Analytics MySQL agent configuration updated.');
+    await output.outNotContains('Configuration changes applied:');
+    expect(without(await rtaAgent()), 'A change without flags changed rta_mysql_agent fields').toEqual(before);
   });
 
-  test('PMM-T0008 - Verify RTA MySQL Change agent rejects an unknown agent ID, the wrong agent type and an invalid log level', async ({}) => {
+  test('PMM-T0009 - Verify RTA MySQL Change agent rejects an unknown agent ID, the wrong agent type and invalid values', async ({}) => {
     const unknownId = '00000000-0000-0000-0000-000000000000';
+    const before = await rtaAgent();
 
     await cli.expectFailure(
       await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.RtaMysqlAgent, unknownId, '--log-level=info')),
@@ -195,28 +257,42 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.RtaMysqlAgent, exporterId, '--log-level=info')),
       `Agent with ID ${exporterId} has type mysqld_exporter, expected rta-mysql-agent.`,
     );
-    await cli.expectFailure(
-      await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.MysqldExporter, rtaAgentId, '--log-level=info')),
-      `Agent with ID ${rtaAgentId} has type rta-mysql-agent, expected mysqld_exporter.`,
-    );
+    for (const { type, expected } of [
+      { type: pmmAdmin.ChangeAgentType.MysqldExporter, expected: 'mysqld_exporter' },
+      { type: pmmAdmin.ChangeAgentType.RtaMongodbAgent, expected: 'rta-mongodb-agent' },
+    ]) {
+      await cli.expectFailure(
+        await cli.exec(pmmAdmin.inventoryChangeAgent(containerName, type, rtaAgentId, '--log-level=info')),
+        `Agent with ID ${rtaAgentId} has type rta-mysql-agent, expected ${expected}.`,
+      );
+    }
     await cli.expectFailure(await cli.exec(change('--log-level=foo')), '--log-level must be one of "debug","info","warn","error","fatal" but got "foo"');
+    await cli.expectFailure(await cli.exec(change('--tls --tls-ca-file=/nonexistent/ca.pem')), 'failed to read TLS CA file');
+
+    expect(await rtaAgent(), 'A rejected change altered the rta_mysql_agent').toEqual(before);
   });
 
-  test('PMM-T0009 - Verify RTA MySQL Change agent enable true false', async ({}) => {
+  test('PMM-T0010 - Verify RTA MySQL Change agent enable true false', async ({}) => {
     test.setTimeout(9 * 60_000);
     const agents = [{ type: pmmAdmin.ChangeAgentType.RtaMysqlAgent, id: rtaAgentId }];
 
     for (const flag of ['--enable=false', '--enable=true', '--enable=false', '--enable']) {
       const running = flag !== '--enable=false';
       await pmmAdmin.setEnabledUntilPersisted(containerName, agents, flag, running ? '- enabled agent' : '- disabled agent', running);
+
+      // An enabled RTA agent is its service's session, a disabled one is no session.
+      await expect(async () => {
+        expect((await rtaSession())?.status, `RTA session of ${serviceName} after ${flag}`).toEqual(running ? 'SESSION_STATUS_RUNNING' : undefined);
+      }).toPass({ intervals: [2_000], timeout: 30_000 });
     }
   });
 
-  test('PMM-T0010 - Verify RTA session start and stop reuse the RTA MySQL agent that pmm-admin added and changed', async ({}) => {
+  test('PMM-T0011 - Verify RTA session start and stop reuse the RTA MySQL agent that pmm-admin added and changed', async ({}) => {
     test.setTimeout(5 * 60_000);
     const rtaAgentsOfService = async () => (await pmmAdmin.listAgents(containerName))
       .filter((agent) => agent.service_id === serviceId && agent.agent_type === 'AGENT_TYPE_RTA_MYSQL_AGENT')
       .map((agent) => agent.agent_id);
+    const { username, log_level: logLevel } = await rtaAgent();
 
     await pmmApi.stopRtaSession(serviceId);
     await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], false);
@@ -224,35 +300,33 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
 
     const session = await pmmApi.startRtaSession(serviceId);
     expect(session.collect_interval, 'The session lost the collect interval set by change agent').toEqual('5s');
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
     expect(await rtaAgentsOfService(), 'Starting the session created another RTA agent').toEqual([rtaAgentId]);
-    expect((await rtaAgent()).username, 'Starting the session replaced the credentials set by change agent').toEqual(newUsername);
+    const agent = await rtaAgent();
+    expect(agent.username, 'Starting the session replaced the credentials set by change agent').toEqual(username);
+    expect(agent.log_level, 'Starting the session replaced the log level set by change agent').toEqual(logLevel);
   });
 
-  test('PMM-T0011 - Verify RTA MySQL Change agent skip connection check', async ({}) => {
+  test('PMM-T0012 - Verify RTA MySQL Change agent skip connection check', async ({}) => {
     test.setTimeout(5 * 60_000);
-    const rtaStatus = async () => {
-      const line = (await cli.exec(`docker exec ${containerName} pmm-admin status`)).getStdOutLines().find((item) => item.includes(rtaAgentId));
-      expect(line, `pmm-agent does not report ${rtaAgentId}`).toBeTruthy();
+    const invalidPassword = 'invalid_skip_check_password';
 
-      return line!;
-    };
-    const active = /\b(Starting|Running|Stopping)\b/;
+    await cli.expectFailure(await cli.exec(change(`--password=${invalidPassword}`)), `Access denied for user '${newUsername}'`);
 
-    await cli.expectFailure(await cli.exec(change('--password=invalid_skip_check_password')), `Access denied for user '${newUsername}'`);
-
+    // Unlike the MongoDB one, the RTA MySQL agent keeps its initialization error rather than ending Done.
     await cli.execUntilPersisted(
-      [change('--password=invalid_skip_check_password --skip-connection-check')],
+      [change(`--password=${invalidPassword} --skip-connection-check`)],
       ['agent configuration updated.', '- updated password'],
       async () => {
         await expect(async () => {
-          expect(await rtaStatus(), 'The RTA agent still runs with the invalid password').not.toMatch(active);
-        }).toPass({ intervals: [2_000], timeout: 30_000 });
-        // A restart with a working password only passes through no status on its way to Running.
-        await sleep(5_000);
-        expect(await rtaStatus(), 'The RTA agent started again, so its password still works').not.toMatch(active);
+          expect((await rtaAgent()).status, 'The RTA agent did not fail on the invalid password').toEqual('AGENT_STATUS_INITIALIZATION_ERROR');
+          const session = await rtaSession();
+          expect(session?.status, `RTA session of ${serviceName}`).toEqual('SESSION_STATUS_ERROR');
+          expect(session?.status_message).toContain('Cannot connect to MySQL');
+          expect(session?.status_message).toContain(`Access denied for user '${newUsername}'`);
+        }).toPass({ intervals: [2_000], timeout: 60_000 });
       },
-      90_000,
+      120_000,
     );
 
     await cli.execUntilPersisted(
@@ -261,12 +335,15 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       () => pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true, 30_000),
       150_000,
     );
+    await expect(async () => {
+      expect((await rtaSession())?.status, `RTA session of ${serviceName}`).toEqual('SESSION_STATUS_RUNNING');
+    }).toPass({ intervals: [2_000], timeout: 30_000 });
   });
 
-  test('PMM-T0012 - Verify RTA MySQL Change agent tls', async ({}) => {
+  test('PMM-T0013 - Verify RTA MySQL Change agent tls', async ({}) => {
     test.setTimeout(10 * 60_000);
     // mysqld generates its own CA and client certificates in the datadir on first start. Their PEM files
-    // carry a NUL byte, which change agent does not strip, so the CA fails to save (22P05).
+    // carry a NUL byte, which change agent, unlike add, does not strip, so the CA fails to save (22P05).
     await (await cli.exec(`docker exec ${containerName} sh -c "mkdir -p /certs && for f in ca client-cert client-key; do tr -d '\\000' < /var/lib/mysql/\\$f.pem > /certs/\\$f.pem; done"`)).assertSuccess();
     const tlsFlags = '--tls --tls-skip-verify --tls-ca-file=/certs/ca.pem --tls-cert-file=/certs/client-cert.pem --tls-key-file=/certs/client-key.pem';
 
@@ -283,9 +360,10 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       },
       120_000,
     );
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true, 120_000);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
+    await expectRtaCollects('pmm_qa_rta_tls');
 
-    // The connection check of the change follows the new TLS setting, so mysqld refuses it without TLS.
+    // The connection check of a change uses the new settings, so mysqld refuses it without TLS.
     await cli.expectFailure(await cli.exec(change('--tls=false')), 'Connections using insecure transport are prohibited');
     expect((await rtaAgent()).tls, 'A rejected change turned TLS off').toBe(true);
 
@@ -293,8 +371,8 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     secureTransportRequired = false;
 
     await cli.execUntilPersisted(
-      [change('--tls=false --tls-skip-verify=false')],
-      ['TLS enabled : false', '- disabled TLS', '- disabled TLS skip verification'],
+      [change('--tls=false --tls-skip-verify=false --tls-ca-file= --tls-cert-file= --tls-key-file=')],
+      ['TLS enabled : false', '- disabled TLS', '- disabled TLS skip verification', '- updated TLS CA certificate', '- updated TLS certificate', '- updated TLS key'],
       async () => {
         const agent = await rtaAgent();
         expect(agent.tls, 'TLS is still on for the rta_mysql_agent').toBe(false);
@@ -302,10 +380,10 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       },
       120_000,
     );
-    await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true, 120_000);
+    await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
   });
 
-  test('PMM-T0013 - Verify RTA MySQL Change agent pmm-agent listen port', async ({}) => {
+  test('PMM-T0014 - Verify RTA MySQL Change agent pmm-agent listen port', async ({}) => {
     pmmAgentListenPortChanged = true;
     await pmmCli.setPmmAgentListenPort(containerName, 7777, 7778);
 
@@ -318,7 +396,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     );
   });
 
-  test('PMM-T0014 - Verify RTA MySQL Change agent server URL and server insecure TLS', async ({}) => {
+  test('PMM-T0015 - Verify RTA MySQL Change agent server URL and server insecure TLS', async ({}) => {
     const serverUrl = cli.shellQuote(`https://admin:${encodeURIComponent(adminPassword)}@pmm-server:8443/`);
 
     await cli.expectFailure(await cli.exec(change(`--server-url=${serverUrl} --pmm-agent-listen-port=7778`)), 'tls: failed to verify certificate:');
