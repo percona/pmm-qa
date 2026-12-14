@@ -127,11 +127,15 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TXXXX - Verify Fleet Services shows each fault database as PMM and the scan see it @operations',
-  async ({ operationsFaultNodes, operationsFleetPage, page }) => {
+  'PMM-TXXXX - Verify Fleet Services shows each fault database as PMM and the scan sees it, and keeps only those failing a scan on demand, each saying why @operations',
+  async ({ operationsAutomationsPage, operationsFaultNodes, operationsFleetPage, page }) => {
     const databases = operationsFaultNodes.filter((node) => expectedFault(node.fault).serviceStatus);
+    const failing = databases.filter((node) => expectedFault(node.fault).scanFails === 'service');
+    const answering = databases.filter((node) => !expectedFault(node.fault).scanFails);
 
     expect(databases, 'a fault database node runs beside the other fault nodes').not.toHaveLength(0);
+    expect(failing, 'a fault database fails its scan').not.toHaveLength(0);
+    expect(answering, 'a fault database answers its scan').not.toHaveLength(0);
 
     await page.goto(operationsFleetPage.url);
     await operationsFleetPage.buttons.servicesTab.click();
@@ -146,5 +150,32 @@ pmmTest(
         }
       });
     }
+
+    await pmmTest.step('Keep only the services failing a scan', async () => {
+      await operationsFleetPage.buttons.failingFilter.click();
+
+      for (const node of failing) {
+        await expect(operationsFleetPage.builders.memberRow(node.node_name)).toBeVisible();
+      }
+
+      for (const node of answering) {
+        await expect(operationsFleetPage.builders.memberRow(node.node_name)).toHaveCount(0);
+      }
+    });
+
+    await pmmTest.step(
+      'Open a failing database, whose details say why and link to the scan that failed',
+      async () => {
+        const [{ fault, node_name: serviceName }] = failing;
+        const scanError = String(expectedFault(fault).scanError);
+
+        await operationsFleetPage.builders.memberText(serviceName, scanError).click();
+        await expect(
+          operationsFleetPage.builders.serviceScanFailure(serviceName, `Scans failing: ${scanError}`),
+        ).toBeVisible();
+        await operationsFleetPage.builders.serviceOpenFailedScan(serviceName).click();
+        await expect(operationsAutomationsPage.elements.expandedScan).toBeVisible();
+      },
+    );
   },
 );
