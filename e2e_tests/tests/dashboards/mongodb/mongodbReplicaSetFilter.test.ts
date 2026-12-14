@@ -146,4 +146,69 @@ pmmTest.describe('MongoDB replica set filter and Environment', () => {
       });
     },
   );
+
+  pmmTest(
+    "PMM-T3031 - Verify the Environment filter on MongoDB Instance Summary lists only the selected environment's clusters and services @pmm-pcsm-psmdb-integration",
+    async ({ api, dashboard, page, urlHelper }) => {
+      const replicaSetServices = await api.inventoryApi.getServiceNamesByEnvironment('psmdb-dev');
+
+      expect(replicaSetServices, 'the replica set adds three services').toHaveLength(3);
+      await page.goto(
+        urlHelper.buildUrlWithParameters(dashboard.mongo.instanceSummary.url, { from: 'now-15m', to: 'now' }),
+      );
+      await dashboard.verifyEnvironmentFilterPosition('Cluster');
+      await expect
+        .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
+        .toEqual(['All', 'pcsm-dev', 'psmdb-dev']);
+
+      await pmmTest.step('Select psmdb-dev: Cluster and Service Name list only the replica set', async () => {
+        await dashboard.selectVariableValue('Environment', 'psmdb-dev');
+        await expect
+          .poll(() => dashboard.getVariableValues('Cluster'), { timeout: Timeouts.ONE_MINUTE })
+          .toEqual(['All', 'replicaset']);
+        await expect
+          .poll(() => dashboard.getVariableValues('Service Name'), { timeout: Timeouts.ONE_MINUTE })
+          .toEqual(replicaSetServices);
+      });
+
+      await pmmTest.step('Select only pcsm-dev: Cluster lists only the PCSM target', async () => {
+        await dashboard.selectVariableValue('Environment', 'All');
+        await dashboard.selectVariableValue('Environment', 'pcsm-dev');
+        await expect
+          .poll(() => dashboard.getVariableValues('Cluster'), { timeout: Timeouts.ONE_MINUTE })
+          .toEqual(['All', 'rs-tgt']);
+      });
+
+      await pmmTest.step('Set Environment to All: Cluster lists both clusters', async () => {
+        await dashboard.selectVariableValue('Environment', 'All');
+        await expect
+          .poll(() => dashboard.getVariableValues('Cluster'), { timeout: Timeouts.ONE_MINUTE })
+          .toEqual(['All', 'replicaset', 'rs-tgt']);
+      });
+    },
+  );
+
+  pmmTest(
+    "PMM-T3031 - Verify the Environment filter on MongoDB MMAPv1 Details lists only the selected environment's clusters @pmm-pcsm-psmdb-integration",
+    async ({ dashboard, page, urlHelper }) => {
+      await page.goto(
+        urlHelper.buildUrlWithParameters(dashboard.mongo.mmapv1Details.url, { from: 'now-15m', to: 'now' }),
+      );
+      await dashboard.verifyEnvironmentFilterPosition('Cluster');
+
+      await pmmTest.step('Select psmdb-dev: Cluster lists only the replica set', async () => {
+        await dashboard.selectVariableValue('Environment', 'psmdb-dev');
+        await expect
+          .poll(() => dashboard.getVariableValues('Cluster'), { timeout: Timeouts.ONE_MINUTE })
+          .toEqual(['All', 'replicaset']);
+      });
+
+      await pmmTest.step('Set Environment to All: Cluster lists both clusters', async () => {
+        await dashboard.selectVariableValue('Environment', 'All');
+        await expect
+          .poll(() => dashboard.getVariableValues('Cluster'), { timeout: Timeouts.ONE_MINUTE })
+          .toEqual(['All', 'replicaset', 'rs-tgt']);
+      });
+    },
+  );
 });

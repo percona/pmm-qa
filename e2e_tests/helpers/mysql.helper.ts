@@ -155,16 +155,38 @@ export default class MySQLHelper {
 }
 
 const cliHelper = new CliHelper();
-
 // MariaDB 11 images ship only the mariadb client.
+const rootSqlCommand = (container: string, password: string, sql: string) =>
+  `docker exec ${container} sh -c ${CliHelper.shellQuote(
+    `$(command -v mariadb || command -v mysql) -uroot -p${password} -e ${CliHelper.shellQuote(sql)}`,
+  )}`;
+
 export const execRootSql = (container: string, password: string, sql: string) =>
-  cliHelper
-    .execSilent(
-      `docker exec ${container} sh -c ${CliHelper.shellQuote(
-        `$(command -v mariadb || command -v mysql) -uroot -p${password} -e ${CliHelper.shellQuote(sql)}`,
-      )}`,
-    )
-    .assertSuccess();
+  cliHelper.execSilent(rootSqlCommand(container, password, sql)).assertSuccess();
+
+// Percona Server 5.7 ships the query response time plugin; 8.x dropped it.
+const queryResponseTimePlugins = [
+  'QUERY_RESPONSE_TIME_AUDIT',
+  'QUERY_RESPONSE_TIME',
+  'QUERY_RESPONSE_TIME_READ',
+  'QUERY_RESPONSE_TIME_WRITE',
+];
+
+export const installQueryResponseTime = (container: string, password: string) =>
+  execRootSql(
+    container,
+    password,
+    `${queryResponseTimePlugins.map((plugin) => `INSTALL PLUGIN ${plugin} SONAME 'query_response_time.so';`).join(' ')} SET GLOBAL query_response_time_stats=ON;`,
+  );
+
+// Leaves a plugin that is not installed alone, so it also runs after a test that failed before installing.
+export const uninstallQueryResponseTime = (container: string, password: string) => {
+  for (const plugin of queryResponseTimePlugins) {
+    const removal = cliHelper.execSilent(rootSqlCommand(container, password, `UNINSTALL PLUGIN ${plugin}`));
+
+    if (!removal.stderr.includes(`PLUGIN ${plugin} does not exist`)) removal.assertSuccess();
+  }
+};
 
 /**
  * Runs SETUP in the pmm-framework MariaDB CONTAINER, then restarts MariaDB under systemd and waits until it answers.
