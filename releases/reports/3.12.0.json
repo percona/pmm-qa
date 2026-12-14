@@ -1,9 +1,9 @@
 {
   "version": "3.12.0",
   "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-  "updated": "2026-12-11T17:07:07Z",
-  "run": "https://claude.ai/code/session_01N2LqFDjBx8nUEJi4sWbfpi",
-  "trigger": "https://pmm.cd.percona.com/job/pmm3-release-candidate/108/",
+  "updated": "2026-12-14T13:00:00Z",
+  "run": "https://claude.ai/code/session_01N2LqFF7WA4MNXWptGVSUMx",
+  "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797252658230229?thread_ts=1796806064.341619&cid=C07RY25R4EA",
   "steps": [
     {
       "n": "1",
@@ -70,10 +70,10 @@
       "phase": "RC",
       "name": "RC cut",
       "owner": "Build",
-      "state": "done",
+      "state": "waiting",
       "at": "2026-12-11T17:04:02Z",
       "link": "https://pmm.cd.percona.com/job/pmm3-release-candidate/108/",
-      "note": ""
+      "note": "Waits on Build."
     },
     {
       "n": "18",
@@ -90,10 +90,10 @@
       "phase": "RC",
       "name": "RC tests and upgrades",
       "owner": "bot",
-      "state": "running",
-      "at": "2026-12-11T17:04:08Z",
+      "state": "failed",
+      "at": "2026-12-11T20:15:58Z",
       "link": "https://pmm.cd.percona.com/job/pmm3-nightly-orchestrator/136/",
-      "note": ""
+      "note": "Failed, see the release thread."
     },
     {
       "n": "25",
@@ -110,9 +110,9 @@
       "phase": "RC",
       "name": "RC hotfixes on the release branch",
       "owner": "owners",
-      "state": "pending",
-      "at": "",
-      "link": "",
+      "state": "done",
+      "at": "2026-12-14T12:18:23Z",
+      "link": "https://github.com/percona/pmm/commit/9b649298cb82516a74a728ee1825e8a3bef81cd8",
       "note": ""
     },
     {
