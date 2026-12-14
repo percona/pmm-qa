@@ -17,6 +17,10 @@ export default class UsersPage extends BasePage {
         .filter({ has: this.grafanaIframe().getByRole('cell', { exact: true, name: username }) })
         .getByRole('img', { name: 'User avatar' }),
     option: (name: string) => this.grafanaIframe().getByRole('option', { exact: true, name }),
+    userRow: (username: string) =>
+      this.grafanaIframe()
+        .getByRole('row')
+        .filter({ has: this.page.getByRole('cell', { exact: true, name: username }) }),
   };
   buttons = {
     allUsers: this.grafanaIframe().getByTestId('data-testid all-users-tab'),

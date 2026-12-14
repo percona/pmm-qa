@@ -150,14 +150,23 @@ test.describe('Percona Server MongoDB (PSMDB) CLI tests', { tag: '@psmdb' }, () 
     const agentId = await addMongoServiceAndGetExporterId(containerName, serviceName, replIpPort, () => servicesToRemove.push(serviceName));
     const changeAgent = (flags: string) => inventoryChangeAgent(containerName, ChangeAgentType.MongodbExporter, agentId, flags);
 
-    let output = await cli.exec(changeAgent('--agent-env-vars=KRB5_CLIENT_KTNAME,DOES_NOT_EXIST_VAR'));
-    await output.assertSuccess();
-    await output.outContainsMany([
-      'Environment variables : KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR',
-      'updated environment variable names: KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR',
-    ]);
+    // The exporter is still reporting its first start, and such a status report can revert the change (PMM-15835).
+    await cli.execUntilPersisted(
+      [changeAgent('--agent-env-vars=KRB5_CLIENT_KTNAME,DOES_NOT_EXIST_VAR')],
+      [
+        'Environment variables : KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR',
+        'updated environment variable names: KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR',
+      ],
+      async () => {
+        expect((await pmmApi.getServerAgent(agentId)).environment_variable_names, 'Environment variable names are not stored on PMM Server')
+          .toEqual(['KRB5_CLIENT_KTNAME', 'DOES_NOT_EXIST_VAR']);
+        await sleep(3_000);
+        expect((await pmmApi.getServerAgent(agentId)).environment_variable_names, 'Environment variable names were reverted on PMM Server')
+          .toEqual(['KRB5_CLIENT_KTNAME', 'DOES_NOT_EXIST_VAR']);
+      },
+    );
 
-    output = await cli.exec(changeAgent('--log-level=debug'));
+    let output = await cli.exec(changeAgent('--log-level=debug'));
     await output.assertSuccess();
     await output.outContains('Environment variables : KRB5_CLIENT_KTNAME, DOES_NOT_EXIST_VAR');
 
@@ -515,6 +524,8 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics', { tag: ['@psmdb', '@
       const installed = (await cli.exec(`docker exec ${packageHost} rpm -q --qf "%{VERSION}-%{RELEASE}" percona-backup-mongodb`)).stdout.trim();
       const original = installed.split('-')[0];
       const target = original === '2.9.0' ? '2.9.1' : '2.9.0';
+      // A PMM Client package install runs `percona-release enable-only pmm3-client`, which removes the PBM repository.
+      await (await cli.exec(`docker exec ${packageHost} percona-release enable pbm release`)).assertSuccess();
       const install = async (version: string, action: 'downgrade' | 'install') => {
         await (await cli.exec(`docker exec ${packageHost} dnf ${action} -y percona-backup-mongodb-${version}-${installed.split('-').slice(1).join('-')}`)).assertSuccess();
         await pbm.setAgents([member], 'stop');
@@ -578,8 +589,7 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics', { tag: ['@psmdb', '@
       await test.step('two backups to a storage that cannot be written count 2', async () => {
         await pbm.breakStorage(pbmHost);
         for (let i = 0; i < 2; i++) {
-          const backup = await pbm.pbm(pbmHost, 'backup');
-          expect(backup.code, 'pbm backup to a missing bucket should fail').not.toEqual(0);
+          await pbm.startOperation(pbmHost, 'backup');
         }
         await expectFailures('logical', 2);
       });

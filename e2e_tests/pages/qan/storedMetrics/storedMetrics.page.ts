@@ -10,6 +10,8 @@ const workloadRows = 'div[role="row"][class*="tr-"]:not(.tr-0)';
 export default class StoredMetricsPage extends BasePage {
   readonly url = 'graph/d/pmm-qan/pmm-query-analytics';
   builders = {
+    classicExplainCell: (text: string) =>
+      this.elements.classicExplain.getByRole('cell', { exact: true, name: text }),
     columnHeader: (columnName: string) =>
       this.grafanaIframe()
         .getByRole('columnheader', { exact: true, name: columnName })
@@ -26,6 +28,11 @@ export default class StoredMetricsPage extends BasePage {
         .nth(columnNumber - 1)
         .locator('span')
         .first(),
+    detailsTableCell: (columnName: string, text: string) =>
+      this.elements.details
+        .getByRole('table')
+        .filter({ has: this.page.getByRole('columnheader', { exact: true, name: columnName }) })
+        .getByRole('cell', { exact: true, name: text }),
     filterCheckboxContaining: (text: string) =>
       this.grafanaIframe().locator('[data-testid*="filter-checkbox"]').filter({ hasText: text }).first(),
     filterCheckboxesInGroup: (groupName: string) =>
@@ -107,10 +114,12 @@ export default class StoredMetricsPage extends BasePage {
     checkedFilterLabels: this.grafanaIframe().locator(
       'div[data-testid^="filter-checkbox"] input[type="checkbox"]:checked ~ span.checkbox-container__label-text',
     ),
+    classicExplain: this.grafanaIframe().getByTestId('classic-explain-value'),
     classicExplainError: this.grafanaIframe().getByTestId('classic-explain-error'),
     codeBlock: this.grafanaIframe()
       .getByTestId('highlight-code')
       .or(this.grafanaIframe().locator('.pretty-json-container')),
+    details: this.grafanaIframe().getByTestId('query-analytics-details'),
     detailsNoData: this.grafanaIframe().getByTestId('query-analytics-details').getByTestId('table-no-data'),
     emptyPlan: this.grafanaIframe().locator('pre').filter({ hasText: 'No plan found' }),
     explainError: this.grafanaIframe().getByTestId('json-explain-error'),
@@ -123,6 +132,7 @@ export default class StoredMetricsPage extends BasePage {
       .first(),
     histograms: this.grafanaIframe().getByTestId('histogram-collapse-container'),
     iframe: this.page.locator('iframe').first(),
+    jsonExplain: this.grafanaIframe().getByTestId('json-explain-value'),
     latencyChart: this.grafanaIframe().locator('.latency-chart-container'),
     metricTooltip: this.grafanaIframe().locator('.ant-tooltip-content'),
     noClassicExplain: this.grafanaIframe().locator('pre').filter({ hasText: 'No classic explain found' }),
@@ -170,6 +180,7 @@ export default class StoredMetricsPage extends BasePage {
     search: this.grafanaIframe().locator('input[name="search"]'),
   };
   messages = {
+    errorAlert: this.grafanaIframe().getByTestId('data-testid Alert error'),
     notification: this.grafanaIframe().getByRole('alert').or(this.grafanaIframe().getByRole('status')),
   };
 

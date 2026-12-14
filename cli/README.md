@@ -54,9 +54,11 @@ Run commands from `cli/`.
 - `@pbm-external`
 - `@pbm-metrics-shard`
 - `@pdpgsql`
+- `@pdpgsql-change-agent`
 - `@percona-server`
 - `@pgsql`
 - `@pgsql-pgss`
+- `@pgsql-pgss-change-agent`
 - `@proxysql`
 - `@ps-slowlog-change-agent`
 - `@psmdb`

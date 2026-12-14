@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: prepare-gh-runner.sh [--apt-only | port ...]   (default ports: 80 443)
-# Exits non-zero only when a port stays bound, as the server start would fail.
+# PMM Server is published on 127.0.0.1 here (PMM_BIND_ADDRESS, exported to later steps), so only a
+# wildcard or 127.0.0.1 listener blocks it. Exits non-zero only when such a listener stays.
 set -uo pipefail
 
 if [ "${1:-}" = --apt-only ]; then
@@ -41,7 +42,14 @@ setup_apt() {
   sudo cat /etc/apt/apt-mirrors.txt "$ports_list" 2>/dev/null
 }
 
-listeners() { sudo ss -Hltnp "sport = :$1" 2>/dev/null; }
+all_listeners() { sudo ss -Hltnp "sport = :$1" 2>/dev/null; }
+
+# The runner agent's egress proxy holds 127.0.0.2:443 on some images; that only collides with a wildcard bind.
+# shellcheck disable=SC2016 # awk program
+other_loopback='{ a = $4; sub(/:[0-9]+$/, "", a) }
+  { other = (a ~ /^127\./ || a ~ /^\[::ffff:127\./ || a == "[::1]") && a != "127.0.0.1" && a != "[::ffff:127.0.0.1]" }'
+listeners() { all_listeners "$1" | awk "$other_loopback"' !other'; }
+other_loopback_listeners() { all_listeners "$1" | awk "$other_loopback"' other'; }
 listener_pids() { listeners "$1" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u; }
 
 # Killing these ends the job or takes the container engine down with it.
@@ -50,14 +58,14 @@ is_protected() {
     dockerd | containerd | podman | systemd) return 0 ;;
   esac
   case "$(ps -o args= -p "$1" 2>/dev/null)" in
-    *Runner.Listener* | *Runner.Worker* | *hosted-compute-agent* | *provjobd*) return 0 ;;
+    *Runner.Listener* | *Runner.Worker* | *hosted-compute-agent* | *provjobd* | /opt/hca/*) return 0 ;;
   esac
   return 1
 }
 
 is_protected_unit() {
   case "$1" in
-    docker.* | containerd.* | podman* | user@*) return 0 ;;
+    docker.* | containerd.* | podman* | user@* | egress-outbound-proxy.*) return 0 ;;
   esac
   return 1
 }
@@ -86,7 +94,7 @@ stop_holder() {
     return 0
   fi
   if is_protected "$pid"; then
-    echo "::error::Port $port belongs to a runner or container engine process (pid $pid); leaving it alone."
+    echo "::error::Port $port belongs to a runner, runner-agent or container engine process (pid $pid); leaving it alone."
     return 1
   fi
   unit=$(ps -o unit= -p "$pid" 2>/dev/null | tr -d ' ')
@@ -98,7 +106,9 @@ stop_holder() {
 }
 
 free_port() {
-  local port=$1 pid i
+  local port=$1 pid i other
+  other=$(other_loopback_listeners "$port")
+  [ -z "$other" ] || echo "::notice::Port $port is held on another loopback address, which does not block 127.0.0.1: $other"
   [ -n "$(listeners "$port")" ] || return 0
 
   echo "::warning::Host port $port is already bound on this runner; freeing it before PMM Server starts."
@@ -128,4 +138,7 @@ rc=0
 for port in "$@"; do
   free_port "$port" || rc=1
 done
+if [ $# -gt 0 ] && [ -n "${GITHUB_ENV:-}" ]; then
+  echo PMM_BIND_ADDRESS=127.0.0.1 >>"$GITHUB_ENV"
+fi
 exit "$rc"
