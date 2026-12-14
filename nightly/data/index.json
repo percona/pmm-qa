@@ -308154,34 +308154,26 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
+    "investigations": [
+      {
+        "suites": [
+          "Nightly",
+          "Nightly Compatibility",
+          "E2E Tests"
+        ],
+        "verdict": "test bug",
+        "summary": "PMM-T2897/T2898 (QAN, all 8 nightly and compat lanes) and PMM-T3006 (PS/PXC/HAProxy, amd64 and arm64) were gated to 3.12.0, but their fixes PMM-15160 and PMM-15447 target 3.13.0 and are not on pmm-3.12.0; reproduced on a 3.12.0-rc VM, and the PR gates them to 3.13.0.",
+        "link": "https://github.com/percona/pmm-qa/pull/1937",
+        "by": "Investigator routine",
+        "at": "2026-12-14T18:39:48Z"
+      }
+    ],
     "claims": [
       {
         "by": "Investigator routine",
         "at": "2026-12-14T18:08:30Z",
         "suites": [
           "CLI Integration"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-14T18:08:30Z",
-        "suites": [
-          "E2E Tests"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-14T18:08:30Z",
-        "suites": [
-          "Nightly"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-14T18:08:30Z",
-        "suites": [
-          "Nightly Compatibility"
         ]
       }
     ]
