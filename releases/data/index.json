@@ -2,9 +2,9 @@
   {
     "version": "3.12.0",
     "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-    "updated": "2026-12-14T13:00:00Z",
-    "run": "https://claude.ai/code/session_01N2LqFF7WA4MNXWptGVSUMx",
-    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797252658230229?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+    "updated": "2026-12-14T18:50:28Z",
+    "run": "https://claude.ai/code/session_01LHyfYdM4bzJKeYLBwUu5mR",
+    "trigger": "https://claude.ai/code/session_01LHyfYdM4bzJKeYLBwUu5mR",
     "steps": [
       {
         "n": "1",
@@ -91,19 +91,19 @@
         "phase": "RC",
         "name": "RC tests and upgrades",
         "owner": "bot",
-        "state": "failed",
+        "state": "done",
         "at": "2026-12-11T20:15:58Z",
         "link": "https://pmm.cd.percona.com/job/pmm3-nightly-orchestrator/136/",
-        "note": "Failed, see the release thread."
+        "note": ""
       },
       {
         "n": "25",
         "phase": "RC",
         "name": "Failures triaged",
         "owner": "bot",
-        "state": "pending",
-        "at": "",
-        "link": "",
+        "state": "done",
+        "at": "2026-12-11T21:01:21Z",
+        "link": "https://percona.github.io/pmm-qa/nightly/#run=jenkins-136",
         "note": ""
       },
       {
