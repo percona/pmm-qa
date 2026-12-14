@@ -6,6 +6,7 @@ import * as cli from '@helpers/cli-helper';
 
 const hbaBackup = '/tmp/pmm-qa-pg_hba.conf.orig';
 const hbaBackupPath = '/tmp/pmm-qa-pg_hba.conf.path';
+const tlsDir = '/tmp/pmm-qa-pg-tls';
 
 /**
  * Build the change agent commands applying the same flags to a postgres_exporter and a QAN PostgreSQL agent
@@ -83,27 +84,26 @@ export async function setLoopbackAuth(containerName: string, from: string, to: s
  * @return  paths of the CA, client certificate and client key for the agents' TLS flags
  */
 export async function enableServerTls(containerName: string) {
-  const dir = '/tmp/pmm-qa-pg-tls';
   const hba = await hbaFile(containerName);
 
   // cli.exec drops newlines, so the steps are chained on one line.
   await (await cli.exec(`docker exec ${containerName} sh -ceu '${[
-    `rm -rf ${dir}`,
-    `mkdir -p ${dir}`,
-    `cd ${dir}`,
+    `rm -rf ${tlsDir}`,
+    `mkdir -p ${tlsDir}`,
+    `cd ${tlsDir}`,
     'openssl req -x509 -nodes -newkey rsa:2048 -days 3650 -subj /CN=pmm-qa-ca -keyout ca.key -out ca.crt',
     'openssl req -nodes -newkey rsa:2048 -subj /CN=localhost -keyout server.key -out server.csr',
     'openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -set_serial 01 -days 3650 -out server.crt',
     'openssl req -nodes -newkey rsa:2048 -subj /CN=pmm -keyout client.key -out client.csr',
     'openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -set_serial 02 -days 3650 -out client.crt',
-    `chown -R postgres:postgres ${dir}`,
-    `chmod 700 ${dir}`,
-    `chmod 600 ${dir}/ca.key ${dir}/server.key ${dir}/client.key`,
+    `chown -R postgres:postgres ${tlsDir}`,
+    `chmod 700 ${tlsDir}`,
+    `chmod 600 ${tlsDir}/ca.key ${tlsDir}/server.key ${tlsDir}/client.key`,
   ].join(' && ')}'`)).assertSuccess();
 
   // The server's own pair goes to the data directory, so a later run replacing the /tmp files cannot break a restart.
   const data = posix.dirname(hba);
-  await (await cli.exec(`docker exec --user postgres ${containerName} cp -p ${dir}/server.crt ${dir}/server.key ${data}/`)).assertSuccess();
+  await (await cli.exec(`docker exec --user postgres ${containerName} cp -p ${tlsDir}/server.crt ${tlsDir}/server.key ${data}/`)).assertSuccess();
   await (await psql(
     containerName,
     'ALTER SYSTEM SET ssl = on',
@@ -117,8 +117,38 @@ export async function enableServerTls(containerName: string) {
   await restartPostgres(containerName);
 
   return {
-    ca: `${dir}/ca.crt`, cert: `${dir}/client.crt`, key: `${dir}/client.key`,
+    ca: `${tlsDir}/ca.crt`, cert: `${tlsDir}/client.crt`, key: `${tlsDir}/client.key`,
   };
+}
+
+/**
+ * Serve the server certificate {@link enableServerTls} made, or one from a CA the agents were not given,
+ * and restart PostgreSQL to load it
+ *
+ * @param   containerName   docker container running PostgreSQL
+ * @param   trusted         false for a certificate the CA from enableServerTls does not verify
+ */
+export async function serveServerCertificate(containerName: string, trusted: boolean) {
+  const source = trusted ? tlsDir : `${tlsDir}/untrusted`;
+
+  if (!trusted) {
+    await (await cli.exec(`docker exec ${containerName} sh -ceu '${[
+      `rm -rf ${source}`,
+      `mkdir -p ${source}`,
+      `cd ${source}`,
+      'openssl req -x509 -nodes -newkey rsa:2048 -days 3650 -subj /CN=pmm-qa-untrusted-ca -keyout ca.key -out ca.crt',
+      'openssl req -nodes -newkey rsa:2048 -subj /CN=localhost -keyout server.key -out server.csr',
+      'openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -set_serial 01 -days 3650 -out server.crt',
+      `chown -R postgres:postgres ${source}`,
+      `chmod 600 ${source}/ca.key ${source}/server.key`,
+    ].join(' && ')}'`)).assertSuccess();
+  }
+
+  const output = await psql(containerName, 'SHOW ssl_cert_file', 'SHOW ssl_key_file');
+  await output.assertSuccess();
+  const [certFile, keyFile] = output.getStdOutLines().map((line) => line.trim()).filter(Boolean);
+  await (await cli.exec(`docker exec --user postgres ${containerName} sh -ceu 'cp -p ${source}/server.crt ${certFile} && cp -p ${source}/server.key ${keyFile}'`)).assertSuccess();
+  await restartPostgres(containerName);
 }
 
 /**

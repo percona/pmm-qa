@@ -209,7 +209,13 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
   });
 
   test('PMM-T3026 - Verify pmm-admin update postgresql gives the RTA PostgreSQL agent TLS and log level', async ({}) => {
-    test.setTimeout(10 * 60_000);
+    test.setTimeout(12 * 60_000);
+    let untrustedCertificate = false;
+    const restartRtaSession = async () => {
+      await pmmApi.stopRtaSession(serviceId);
+      await pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], false);
+      await pmmApi.startRtaSession(serviceId);
+    };
 
     try {
       const tls = await pg.enableServerTls(containerName);
@@ -241,8 +247,27 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       });
       await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId], 120_000);
       await expectRtaConnectedAs(secondUser.username);
+
+      // A reconnection passes with the right CA whether or not the agent verifies, so the server switches to a certificate it cannot.
+      untrustedCertificate = true;
+      await pg.serveServerCertificate(containerName, false);
+      await restartRtaSession();
+      await expect(async () => {
+        const session = await rtaSession();
+        expect(session?.status, `RTA session of ${serviceName} on a server certificate its CA does not verify`).toEqual('SESSION_STATUS_ERROR');
+        expect(session?.status_message).toContain('certificate signed by unknown authority');
+      }).toPass({ intervals: [2_000], timeout: 60_000 });
+
+      await pg.serveServerCertificate(containerName, true);
+      untrustedCertificate = false;
+      await restartRtaSession();
+      await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
+      await expectRtaConnectedAs(secondUser.username);
     } finally {
       await pmmCli.runEach([
+        async () => {
+          if (untrustedCertificate) await pg.serveServerCertificate(containerName, true);
+        },
         () => pg.restoreHba(containerName),
         () => pmmAdmin.updateServiceUntilPersisted(containerName, 'postgresql', `--service-id=${serviceId} --tls=false --tls-skip-verify=false`, async () => {
           expect((await rtaAgent()).tls, 'TLS is still on for the rta_postgresql_agent').toBe(false);
