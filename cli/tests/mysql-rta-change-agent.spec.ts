@@ -119,7 +119,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await expectRtaCollects('pmm_qa_rta_exporter_credentials');
   });
 
-  test('PMM-TNEWA - Verify pmm-admin update mysql changes the credentials of the RTA MySQL agent that shares them', async ({}) => {
+  test('PMM-T3036 - Verify pmm-admin update mysql changes the credentials of the RTA MySQL agent that shares them', async ({}) => {
     test.setTimeout(4 * 60_000);
     await pmmAdmin.updateServiceUntilPersisted(
       containerName,
@@ -174,7 +174,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     }
   });
 
-  test('PMM-TNEWC - Verify RTA MySQL Change agent debug and trace output does not print the password', async ({}) => {
+  test('PMM-T3038 - Verify RTA MySQL Change agent debug and trace output does not print the password', async ({}) => {
     test.skip(true, 'Skipping this test, bug https://perconadev.atlassian.net/browse/PMM-15836');
 
     for (const mode of ['--debug', '--trace']) {
@@ -412,7 +412,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await expectRtaCollects('pmm_qa_rta_tls');
 
     // With verification on, the agent checks the server certificate, and mysqld's auto-generated one doesn't name 127.0.0.1.
-    await cli.expectFailure(await cli.exec(change('--tls-skip-verify=false')), 'X509_VERIFY_PLACEHOLDER');
+    await cli.expectFailure(await cli.exec(change('--tls-skip-verify=false')), 'tls: failed to verify certificate: x509:');
     expect((await rtaAgent()).tls_skip_verify, 'A rejected change turned TLS skip verification off').toBe(true);
 
     // The connection check of a change uses the new settings, so mysqld refuses it without TLS.
@@ -436,7 +436,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await expectRtaConnectedAs(newUsername, 'TCP/IP');
   });
 
-  test('PMM-TNEWB - Verify RTA MySQL Change agent sends the TLS client certificate for a user that requires X509', async ({}) => {
+  test('PMM-T3037 - Verify RTA MySQL Change agent sends the TLS client certificate for a user that requires X509', async ({}) => {
     test.setTimeout(6 * 60_000);
     await (await mysql(
       `DROP USER IF EXISTS '${x509Username}'@'%'; CREATE USER '${x509Username}'@'%' IDENTIFIED BY '${x509Password}' REQUIRE X509; GRANT ${rtaGrants} ON *.* TO '${x509Username}'@'%';`,
