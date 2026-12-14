@@ -32,5 +32,5 @@ export default class PostgresqlCheckpointsOverview implements DashboardInterface
     { name: 'Fsync Backend Calls', type: 'timeSeries' },
     { name: 'Background Writer Stops due to LRU max Reached', type: 'timeSeries' },
   ];
-  noDataMetrics: string[] = [];
+  noDataMetrics: string[] = ['WAL Writes'];
 }

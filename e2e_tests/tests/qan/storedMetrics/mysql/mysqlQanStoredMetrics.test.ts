@@ -3,7 +3,7 @@ import { Timeouts } from '@helpers/timeouts';
 
 pmmTest.beforeAll(async ({ cliHelper, credentials }) => {
   const containerName = cliHelper.execSilent(
-    'docker ps --filter \'name=(ps|mysql)\' --format "{{.Names }}" | head -n 1',
+    'docker ps --filter \'name=^ps_pmm_gr_\' --format "{{.Names }}" | head -n 1',
   ).stdout;
   // The 8.4 client sends comments, which reach the slow log as extra empty-fingerprint queries.
   const result =
