@@ -17,6 +17,8 @@ import {
   PaginatedResponse,
 } from '@interfaces/advisors';
 
+const scheduledRunInProgress = /Advisor checks are already running \(started .+ by the scheduler\)/;
+
 export default class AdvisorsApi {
   // Every run of this check yields three warnings per MySQL service, whatever that database's state.
   readonly customCheckScript =
@@ -399,8 +401,15 @@ export default class AdvisorsApi {
 
   static scheduleName = () => `QA schedule ${Date.now()}_${Math.floor(Math.random() * 1_000)}`;
 
+  // A run the scheduler started refuses this one until it finishes. The default "All checks daily" schedule
+  // starts one at 06:00 UTC, inside any suite run that crosses that time.
   startChecks = async (names: string[] = [], serviceIds: string[] = []): Promise<string> => {
-    const response = await this.requestStartChecks(names, serviceIds);
+    let response = await this.requestStartChecks(names, serviceIds);
+
+    for (let retry = 0; retry < 2 && scheduledRunInProgress.test(await response.text()); retry++) {
+      await this.waitForNoActiveRun();
+      response = await this.requestStartChecks(names, serviceIds);
+    }
 
     expect(response.status(), await response.text()).toEqual(200);
 

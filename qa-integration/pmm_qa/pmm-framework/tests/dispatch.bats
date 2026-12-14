@@ -73,6 +73,11 @@ stub_prebaked_docker() {
       *replication_group_members*) printf '3\n' ;;
       *isWritablePrimary* | *'rs.status()'* | *ismaster* | *\$listSearchIndexes* | *\$vectorSearch*) printf 'true\n' ;;
       *'cluster info'*) printf 'cluster_state:ok\n' ;;
+      # A node whose image lacks python3 builds a venv only once dnf has installed it.
+      *'python3 -m venv'*)
+        [[ ${OPERATIONS_PYTHON:-present} == present ]] || grep -q "^exec --user root $4 dnf install" "$DOCKER_CALLS"
+        return
+        ;;
       *'db.hello().setName + " " + db.version()'*)
         [[ ${PSMDB_SOURCE_PROBE-rs 8.0.32-14} != none ]] || return 1
         printf '%s\n' "${PSMDB_SOURCE_PROBE-rs 8.0.32-14}"
@@ -186,7 +191,7 @@ stub_prebaked_docker() {
 }
 
 @test "parallel setups can fetch the same client tarball at once" {
-  # shellcheck disable=SC2329
+  # shellcheck disable=SC2329,SC2317
   curl() {
     local out
     while (($#)); do
@@ -203,6 +208,26 @@ stub_prebaked_docker() {
   wait "$first"
   wait "$second"
   [[ $(cat "$XDG_CACHE_HOME"/pmm-framework/pmm-client-*.tar.gz) == tarball ]]
+}
+
+@test "a client tarball download cut off mid-transfer is retried" {
+  # shellcheck disable=SC2329,SC2317
+  curl() {
+    local out retry_all=0
+    while (($#)); do
+      case $1 in
+        -o) out=$2 ;;
+        --retry-all-errors) retry_all=1 ;;
+      esac
+      shift
+    done
+    # Real curl's --retry never reruns exit 18 (partial file) on its own.
+    ((retry_all)) || return 18
+    printf 'tarball\n' >"$out"
+  }
+  run fetch_client_tarball https://example.test/pmm-client.tar.gz
+  [[ $status -eq 0 ]]
+  [[ $(cat "$output") == tarball ]]
 }
 
 @test "retry_on stops on an unmatched error and reports short output whole" {
@@ -532,7 +557,7 @@ stub_prebaked_docker() {
   parse_database_spec 'psmdb,SETUP_TYPE=psa,COMPOSE_PROFILES=extra,MINIO=false'
   dispatch_setup
 
-  grep -q '^tag pmm-qa/psmdb:8.0-ol9 replica_member/local$' "$DOCKER_CALLS"
+  grep -q '^tag pmm-qa/psmdb:8.3-ol9 replica_member/local$' "$DOCKER_CALLS"
   ! grep -q 'minio createbucket' "$DOCKER_CALLS" || false
   grep -Fq '{ _id: 2, host: "rs103:27017", arbiterOnly: true }' "$DOCKER_CALLS"
   grep -Fq '{ _id: 2, host: "rs203:27017", arbiterOnly: true }' "$DOCKER_CALLS"
@@ -679,6 +704,39 @@ recorded_config_dir() {
   line=$(grep '^config ' "$DOCKER_CALLS" | tail -n 1)
   [[ $line =~ $re ]]
   printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+@test "PSMDB SLOW_OP_MS profiles only slower operations on the replica set and is refused elsewhere" {
+  stub_prebaked_docker
+  record_compose_config_dirs
+  TMPDIR=$BATS_TEST_TMPDIR
+  parse_database_spec 'psmdb,SETUP_TYPE=pss,SLOW_OP_MS=100,MINIO=false'
+  dispatch_setup
+
+  local dir
+  dir=$(recorded_config_dir rs)
+  [[ $dir == "$BATS_TEST_TMPDIR"/pmm-framework-psmdb-slowop.mongod-rs.* ]]
+  grep -q '^  mode: slowOp$' "$dir/mongod.conf"
+  grep -q '^  slowOpThresholdMs: 100$' "$dir/mongod.conf"
+  grep -q '^  replSetName: "rs"$' "$dir/mongod.conf"
+  grep -q '^  mode: all$' "$QA_INTEGRATION_ROOT/pmm_psmdb-pbm_setup/conf/mongod-rs/mongod.conf"
+
+  : >"$DOCKER_CALLS"
+  parse_database_spec 'psmdb,SETUP_TYPE=pss,QUERY_SOURCE=mongolog,SLOW_OP_MS=250,MINIO=false'
+  dispatch_setup
+  dir=$(recorded_config_dir rs)
+  grep -q '^  slowOpThresholdMs: 250$' "$dir/mongod.conf"
+  assert_file_log "$dir/mongod.conf" /var/log/mongo/mongod.log
+
+  : >"$DOCKER_CALLS"
+  parse_database_spec 'psmdb,SETUP_TYPE=sharding,SLOW_OP_MS=100'
+  run dispatch_setup
+  [[ $status -ne 0 && $output == *"PSMDB SLOW_OP_MS needs SETUP_TYPE pss or psa, got 'sharding'."* ]]
+
+  parse_database_spec 'psmdb,SETUP_TYPE=pss,SLOW_OP_MS=fast'
+  run dispatch_setup
+  [[ $status -ne 0 && $output == *"PSMDB SLOW_OP_MS must be a whole number of milliseconds, got 'fast'."* ]]
+  [[ ! -s $DOCKER_CALLS ]]
 }
 
 @test "PSMDB QUERY_SOURCE=mongolog gives the replica set a file log and registers its members with mongolog" {
@@ -899,6 +957,55 @@ psmdb=8.0,SETUP_TYPE=pss,EXTERNAL_PBM=true,COMPOSE_PROFILES=extra|PSMDB EXTERNAL
 SPECS
 }
 
+@test "PSMDB OPERATIONS prepares every node for Operations for MongoDB scans, and the default does not" {
+  stub_prebaked_docker
+  parse_database_spec 'psmdb=8.0,SETUP_TYPE=pss,MINIO=false'
+  dispatch_setup
+  ! grep -Eq 'python3|mongodb_uri|iproute|PMM_AGENT_SETUP_FORCE' "$DOCKER_CALLS" || false
+  grep -Eq '^exec -e PMM_AGENT_SETUP_NODE_ADDRESS=rs101 -e PMM_AGENT_SETUP_NODE_NAME=rs101\._[0-9]+ rs101 pmm-agent setup ' "$DOCKER_CALLS"
+
+  : >"$DOCKER_CALLS"
+  parse_database_spec 'psmdb=8.0,SETUP_TYPE=psa,COMPOSE_PROFILES=extra,MINIO=false,OPERATIONS=true'
+  dispatch_setup
+  ! grep -q 'dnf install' "$DOCKER_CALLS" || false
+  [[ $(grep -c '^exec --user root rs[12]0[123] sh -c command -v ip && python3 -m venv --copies /tmp/pmm-qa-venv-check' "$DOCKER_CALLS") -eq 6 ]]
+  grep -Fq 'exec --user root rs102 sh -ceu umask 077; echo mongodb://pmm:pmmpass@rs102:27017 >/root/.mongodb_uri' "$DOCKER_CALLS"
+  # A scan connects to the node name, so it is the container's.
+  [[ $(grep -cE '^exec -e PMM_AGENT_SETUP_NODE_ADDRESS=(rs[12]0[123]) -e PMM_AGENT_SETUP_NODE_NAME=\1 -e PMM_AGENT_SETUP_FORCE=1 \1 pmm-agent setup ' "$DOCKER_CALLS") -eq 6 ]]
+  [[ $(grep -c 'mongodb_uri' "$DOCKER_CALLS") -eq 4 ]]
+  ! grep -Eq '^exec --user root rs[12]03 .*mongodb_uri' "$DOCKER_CALLS" || false
+  [[ $(grep -n 'mongodb_uri' "$DOCKER_CALLS" | head -1 | cut -d: -f1) -gt $(grep -n 'createUser({ user: "pmm"' "$DOCKER_CALLS" | head -1 | cut -d: -f1) ]]
+
+  : >"$DOCKER_CALLS"
+  # shellcheck disable=SC2329,SC2317
+  psmdb_traffic() { :; }
+  OPERATIONS_PYTHON=missing
+  parse_database_spec 'psmdb=8.0,SETUP_TYPE=sharding,OL_VERSION=8,OPERATIONS=true'
+  dispatch_setup
+  [[ $(grep -c "^exec --user root [a-z0-9]* dnf install -y --disablerepo=\* --enablerepo=ol8_baseos_latest --enablerepo=ol8_appstream python3 python3-pip iproute\$" "$DOCKER_CALLS") -eq 10 ]]
+  [[ $(grep -c 'python3 -m venv' "$DOCKER_CALLS") -eq 20 ]]
+  [[ $(grep -c 'mongodb_uri' "$DOCKER_CALLS") -eq 10 ]]
+  grep -q '^exec -e PMM_AGENT_SETUP_NODE_ADDRESS=mongos -e PMM_AGENT_SETUP_NODE_NAME=mongos -e PMM_AGENT_SETUP_FORCE=1 mongos pmm-agent setup ' "$DOCKER_CALLS"
+  grep -Fq 'exec --user root mongos sh -ceu umask 077; echo mongodb://pmm:pmmpass@mongos:27017 >/root/.mongodb_uri' "$DOCKER_CALLS"
+
+  : >"$DOCKER_CALLS"
+  parse_database_spec 'psmdb=8.0,SETUP_TYPE=standalone_no_pbm,OPERATIONS=true'
+  run dispatch_setup
+  [[ $status -ne 0 ]]
+  [[ $output == *'PSMDB OPERATIONS=true needs the writable cgroups of the replica set or sharded containers, which SETUP_TYPE=standalone_no_pbm does not give.'* ]]
+  ! grep -Eq '^(run|compose|tag) ' "$DOCKER_CALLS" || false
+}
+
+@test "an Operations node fails its setup when python3 cannot build the venv a scan runs in" {
+  # shellcheck disable=SC2329,SC2317
+  docker() {
+    [[ $* != *'python3 -m venv'* ]] || { printf 'The virtual environment was not created successfully because ensurepip is not available.\n' >&2; return 1; }
+  }
+  run psmdb_operations_node rs101 9
+  [[ $status -ne 0 ]]
+  [[ $output == *'python3 on rs101 cannot build the venv an Operations for MongoDB scan runs in.'* ]]
+}
+
 @test "PSMDB passes QUERY_SOURCE=none through and rejects an unknown query source" {
   stub_prebaked_docker
   record_compose_config_dirs
@@ -1023,7 +1130,7 @@ STUB
   dispatch_setup
 
   ! grep -q 'replica_member/local' "$DOCKER_CALLS" || false
-  grep -q '^    image: pmm-qa/psmdb:8.0-ol9$' "$BATS_TEST_TMPDIR/override.yml"
+  grep -q '^    image: pmm-qa/psmdb:8.3-ol9$' "$BATS_TEST_TMPDIR/override.yml"
   ! grep -q 'minio createbucket' "$DOCKER_CALLS" || false
   # shellcheck disable=SC2016
   grep -Fq 'PMM_AGENT_SERVER_PASSWORD: "${ADMIN_PASSWORD}"' "$BATS_TEST_TMPDIR/override.yml"

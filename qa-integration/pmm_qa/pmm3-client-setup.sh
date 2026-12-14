@@ -58,11 +58,21 @@ if ! [[ "$client_version" =~ ^(3-dev-latest|pmm3-rc|pmm3-latest|latest-tarball|3
     exit 1
 fi
 
-apt-get update
-apt-get install -y wget gnupg2 libtinfo-dev libnuma-dev mysql-client postgresql-client
+# Skip apt-get update when the host already has everything.
+missing=()
+for pkg_cmd in wget:wget gnupg2:gpg mysql-client:mysql postgresql-client:psql; do
+    command -v "${pkg_cmd#*:}" >/dev/null || missing+=("${pkg_cmd%%:*}")
+done
+for pkg in libtinfo-dev libnuma-dev; do
+    dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'ok installed' || missing+=("$pkg")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+    apt-get update
+    apt-get install -y "${missing[@]}"
+fi
 wget "https://repo.percona.com/apt/percona-release_latest.$(lsb_release -sc)_all.deb"
+# Its postinst runs `percona-release enable`, which already runs apt-get update.
 dpkg -i "percona-release_latest.$(lsb_release -sc)_all.deb"
-apt-get update
 export PMM_AGENT_SETUP_NODE_NAME=${PMM_AGENT_SETUP_NODE_NAME:-client_container_$((1 + $RANDOM % 9999))}
 PMM_AGENT_SETUP_NODE_NAME=$(printf '%s' "$PMM_AGENT_SETUP_NODE_NAME" | tr -c 'A-Za-z0-9_-' '_')
 export PMM_AGENT_SETUP_NODE_NAME

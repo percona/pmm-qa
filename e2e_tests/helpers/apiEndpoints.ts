@@ -3,6 +3,11 @@ const apiEndpoints = {
     roles: '/v1/accesscontrol/roles',
     rolesAssign: '/v1/accesscontrol/roles:assign',
   },
+  actions: {
+    action: '/v1/actions',
+    startNodeAction: '/v1/actions:startNodeAction',
+    startServiceAction: '/v1/actions:startServiceAction',
+  },
   advisors: {
     batchChange: '/v1/advisors/checks:batchChange',
     checks: '/v1/advisors/checks',
@@ -84,6 +89,7 @@ const apiEndpoints = {
   qan: {
     explainFingerprint: '/v1/qan:explainFingerprint',
     getExample: '/v1/qan/query:getExample',
+    getFilters: '/v1/qan/metrics:getFilters',
     getHistogram: '/v1/qan:getHistogram',
     getLabels: '/v1/qan:getLabels',
     getMetrics: '/v1/qan:getMetrics',

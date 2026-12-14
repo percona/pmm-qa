@@ -43,20 +43,26 @@ test.describe('Percona Server pmm-admin update settings', { tag: '@percona-serve
     expect(exporterId, 'mysqld_exporter not found').toBeTruthy();
     const agentIds = await pmmAdmin.getServiceAgentIds(containerName, serviceId);
 
-    const disabled = await updateJson('--disable-tablestats');
+    // Each update restarts mysqld_exporter, and its status report can put the previous settings back (PMM-15835).
+    const disabled: pmmAdmin.UpdateResult = JSON.parse((await pmmAdmin.updateServiceUntilPersisted(containerName, 'mysql', `${serviceName} --disable-tablestats --json`, async () => {
+      expect((await pmmApi.getServerAgent(exporterId)).tablestats_group_table_limit, 'Tablestats are not disabled on PMM Server').toEqual(-1);
+    })).stdout);
     expect(pmmAdmin.getSettingValue(disabled, '--disable-tablestats')).toEqual('true');
     expect(disabled.changes.map((change) => change.flag)).toContain('--disable-tablestats');
-    expect((await pmmApi.getServerAgent(exporterId)).tablestats_group_table_limit, 'Tablestats are not disabled on PMM Server').toEqual(-1);
     await expect(async () => {
       expect(await pmmCli.getExporterArgs(containerName, exporterId), 'The tablestats collectors still run').not.toContain('--collect.info_schema.tablestats');
     }).toPass({ intervals: [3_000], timeout: 60_000 });
 
-    const limited = await updateJson('--no-disable-tablestats --disable-tablestats-limit=500');
+    const limited: pmmAdmin.UpdateResult = JSON.parse((await pmmAdmin.updateServiceUntilPersisted(containerName, 'mysql', `${serviceName} --no-disable-tablestats --disable-tablestats-limit=500 --json`, async () => {
+      expect((await pmmApi.getServerAgent(exporterId)).tablestats_group_table_limit, 'Tablestats limit is not changed on PMM Server').toEqual(500);
+    })).stdout);
     expect(pmmAdmin.getSettingValue(limited, '--disable-tablestats')).toEqual('false');
     expect(pmmAdmin.getSettingValue(limited, '--disable-tablestats-limit')).toEqual('500');
-    expect((await pmmApi.getServerAgent(exporterId)).tablestats_group_table_limit, 'Tablestats limit is not changed on PMM Server').toEqual(500);
 
-    const dsn = await pmmAdmin.updateServiceOk(containerName, 'mysql', `${serviceName} --extra-dsn-params=allowCleartextPasswords=true`);
+    const dsn = await pmmAdmin.updateServiceUntilPersisted(containerName, 'mysql', `${serviceName} --extra-dsn-params=allowCleartextPasswords=true`, async () => {
+      expect((await updateJson('--extra-dsn-params=allowCleartextPasswords=true --dry-run')).changed, 'The extra DSN parameters are not stored on PMM Server')
+        .toBe(false);
+    });
     expect(pmmAdmin.getChangedSettings(dsn)).toEqual(['--extra-dsn-params=allowCleartextPasswords=true (was empty)']);
     const cleared = await pmmAdmin.updateServiceOk(containerName, 'mysql', `${serviceName} --extra-dsn-params=`);
     expect(pmmAdmin.getChangedSettings(cleared)).toEqual(['--extra-dsn-params= (was allowCleartextPasswords=true)']);
