@@ -195,7 +195,6 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       },
     );
 
-    // The new set replaces the old one rather than merging into it.
     await cli.execUntilPersisted(
       [change('--custom-labels=env=qa_overwritten')],
       ['Custom labels : env=qa_overwritten', '- updated custom labels'],
@@ -258,7 +257,6 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
         expect(await collectInterval(), 'Collect interval 5s was not persisted on the rta_mysql_agent').toEqual('5s');
       },
     );
-    // The agent is the service's RTA session, so the session reports the interval too.
     expect((await rtaSession())?.collect_interval, `RTA session of ${serviceName}`).toEqual('5s');
 
     for (const value of ['0s', '-1s']) {
