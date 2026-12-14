@@ -92,12 +92,12 @@ export default class OperationsApi {
     return runs.filter((run) => run.replica_set_name.startsWith(replicaSetPrefix));
   };
 
-  rescanHosts = async (nodeIds: string[]) => {
+  rescanAllHosts = async () => {
     let scanId = '';
 
     await expect(async () => {
       const response = await this.request.post(`${apiEndpoints.operations.scans}:trigger`, {
-        data: { node_ids: nodeIds },
+        data: { node_ids: [] },
       });
 
       expect(response.status(), `a scan already holds a node: ${await response.text()}`).toEqual(200);
@@ -105,8 +105,6 @@ export default class OperationsApi {
     }).toPass({ intervals: [Timeouts.FIFTEEN_SECONDS], timeout: Timeouts.TEN_MINUTES });
 
     await this.waitForScan(scanId);
-
-    return await Promise.all(nodeIds.map(async (nodeId) => await this.getHost(nodeId)));
   };
 
   resetSetting = async (key: string) => {
@@ -121,7 +119,7 @@ export default class OperationsApi {
   restoreHost = async (nodeId: string) => {
     const response = await this.request.get(`${apiEndpoints.operations.hosts}/${nodeId}`);
 
-    if (response.status() === 404) await this.rescanHosts([]);
+    if (response.status() === 404) await this.rescanAllHosts();
 
     return await this.getHost(nodeId);
   };
