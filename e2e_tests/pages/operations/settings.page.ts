@@ -10,7 +10,7 @@ export default class OperationsSettingsPage extends BasePage {
       'Scans kept (rows)',
       'Consider a scan stuck after (seconds)',
     ],
-    General: ['Automatic node scans', 'Scan every', 'Connect to MongoDB'],
+    General: ['Automatic node scans', 'Scan every', 'Period', 'Connect to MongoDB'],
     Scanning: ['Repository check URL', 'Repository timeout (seconds)', 'MongoDB connect timeout (seconds)'],
   };
   builders = {

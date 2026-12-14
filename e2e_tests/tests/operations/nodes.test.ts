@@ -8,8 +8,8 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 });
 
 pmmTest(
-  'PMM-TXXXX - Verify Nodes offers an install on every node with no database @operations',
-  async ({ operationsEnv, operationsNodesPage, page }) => {
+  'PMM-TXXXX - Verify Nodes offers an install on every node with no database, opening the install wizard on it @operations',
+  async ({ operationsEnv, operationsInstallPage, operationsNodesPage, page }) => {
     const targets = operationsEnv.install_targets.filter((target) => target.empty);
 
     expect(targets, 'the stack has empty install targets').not.toHaveLength(0);
@@ -23,6 +23,19 @@ pmmTest(
         await expect(operationsNodesPage.builders.installButton(target.node_name)).toBeEnabled();
       });
     }
+
+    await pmmTest.step(
+      'Open the install wizard from a node, which reads ready, then cancel back to Nodes',
+      async () => {
+        const [{ node_name: nodeName }] = targets;
+
+        await operationsNodesPage.builders.installButton(nodeName).click();
+        await expect(operationsInstallPage.builders.title(nodeName)).toBeVisible();
+        await expect(operationsInstallPage.builders.nodeReadiness(nodeName, 'Ready')).toBeVisible();
+        await operationsInstallPage.buttons.cancel.click();
+        await expect(operationsNodesPage.elements.title).toBeVisible();
+      },
+    );
   },
 );
 
