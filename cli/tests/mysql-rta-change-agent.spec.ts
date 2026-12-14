@@ -100,7 +100,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     ]);
   });
 
-  test('PMM-T0001 - Verify Change agent username and password of mysqld-exporter also changes the RTA MySQL agent that shares them', async ({}) => {
+  test('PMM-T3007 - Verify Change agent username and password of mysqld-exporter also changes the RTA MySQL agent that shares them', async ({}) => {
     test.setTimeout(4 * 60_000);
     // PMM Server moves an RTA agent along only while its username and password equal the ones the exporter had.
     // One change only: a status report of the restart it causes can revert a second change's update of the RTA agent (PMM-15835).
@@ -117,7 +117,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await expectRtaCollects('pmm_qa_rta_exporter_credentials');
   });
 
-  test('PMM-T0002 - Verify RTA MySQL Change agent username and password', async ({}) => {
+  test('PMM-T3008 - Verify RTA MySQL Change agent username and password', async ({}) => {
     test.setTimeout(4 * 60_000);
     await createUser(newUsername, `${newPassword}-wrong`);
     await cli.expectFailure(await cli.exec(change(`--username=${newUsername} --password=${newPassword}`)), `Access denied for user '${newUsername}'`);
@@ -148,7 +148,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     });
   });
 
-  test('PMM-T0003 - Verify RTA MySQL Change agent output does not print the password', async ({}) => {
+  test('PMM-T3009 - Verify RTA MySQL Change agent output does not print the password', async ({}) => {
     for (const json of ['', ' --json']) {
       const output = await cli.exec(change(`--password=${newPassword}${json}`));
       await output.assertSuccess();
@@ -158,7 +158,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
   });
 
   // Custom labels and the log level are only stored: the RTA agent runs inside pmm-agent and logs at its level.
-  test('PMM-T0004 - Verify RTA MySQL Change agent custom labels are added, overwritten and removed', async ({}) => {
+  test('PMM-T3010 - Verify RTA MySQL Change agent custom labels are added, overwritten and removed', async ({}) => {
     await cli.execUntilPersisted(
       [change('--custom-labels=env=qa_testing_rta,team=pmm_qa')],
       ['Custom labels : env=qa_testing_rta, team=pmm_qa', '- updated custom labels'],
@@ -185,7 +185,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     );
   });
 
-  test('PMM-T0005 - Verify RTA MySQL Change agent log level', async ({}) => {
+  test('PMM-T3011 - Verify RTA MySQL Change agent log level', async ({}) => {
     test.setTimeout(4 * 60_000);
     // Unlike mysqld_exporter, the RTA agent also takes the fatal log level.
     for (const level of ['fatal', 'debug']) {
@@ -201,7 +201,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
   });
 
-  test('PMM-T0006 - Verify RTA MySQL Change agent debug trace and json', async ({}) => {
+  test('PMM-T3012 - Verify RTA MySQL Change agent debug trace and json', async ({}) => {
     const output = await cli.exec(change('--debug --trace --json'));
     await output.assertSuccess();
 
@@ -210,7 +210,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     expect(json.rta_mysql_agent?.agent_id, `--json output: ${output.stdout}`).toEqual(rtaAgentId);
   });
 
-  test('PMM-T0007 - Verify RTA MySQL Change agent collect interval', async ({}) => {
+  test('PMM-T3013 - Verify RTA MySQL Change agent collect interval', async ({}) => {
     test.setTimeout(4 * 60_000);
     const collectInterval = async () => ((await rtaAgent()).rta_options as { collect_interval?: string } | undefined)?.collect_interval;
 
@@ -242,7 +242,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
   });
 
-  test('PMM-T0008 - Verify RTA MySQL Change agent leaves fields that are not passed unchanged', async ({}) => {
+  test('PMM-T3014 - Verify RTA MySQL Change agent leaves fields that are not passed unchanged', async ({}) => {
     const ignored = ['log_level', 'status'];
     const without = (agent: Record<string, unknown>) => Object.fromEntries(Object.entries(agent).filter(([key]) => !ignored.includes(key)));
     const before = without(await rtaAgent());
@@ -263,7 +263,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     expect(without(await rtaAgent()), 'A change without flags changed rta_mysql_agent fields').toEqual(before);
   });
 
-  test('PMM-T0009 - Verify RTA MySQL Change agent rejects an unknown agent ID, the wrong agent type and invalid values', async ({}) => {
+  test('PMM-T3015 - Verify RTA MySQL Change agent rejects an unknown agent ID, the wrong agent type and invalid values', async ({}) => {
     const unknownId = '00000000-0000-0000-0000-000000000000';
     const before = await rtaAgent();
 
@@ -290,7 +290,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     expect(await rtaAgent(), 'A rejected change altered the rta_mysql_agent').toEqual(before);
   });
 
-  test('PMM-T0010 - Verify RTA MySQL Change agent enable true false', async ({}) => {
+  test('PMM-T3016 - Verify RTA MySQL Change agent enable true false', async ({}) => {
     test.setTimeout(9 * 60_000);
     const agents = [{ type: pmmAdmin.ChangeAgentType.RtaMysqlAgent, id: rtaAgentId }];
 
@@ -305,7 +305,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     }
   });
 
-  test('PMM-T0011 - Verify RTA session start and stop reuse the RTA MySQL agent that pmm-admin added and changed', async ({}) => {
+  test('PMM-T3017 - Verify RTA session start and stop reuse the RTA MySQL agent that pmm-admin added and changed', async ({}) => {
     test.setTimeout(5 * 60_000);
     const rtaAgentsOfService = async () => (await pmmAdmin.listAgents(containerName))
       .filter((agent) => agent.service_id === serviceId && agent.agent_type === 'AGENT_TYPE_RTA_MYSQL_AGENT')
@@ -325,7 +325,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     expect(agent.log_level, 'Starting the session replaced the log level set by change agent').toEqual(logLevel);
   });
 
-  test('PMM-T0012 - Verify RTA MySQL Change agent skip connection check', async ({}) => {
+  test('PMM-T3018 - Verify RTA MySQL Change agent skip connection check', async ({}) => {
     test.setTimeout(5 * 60_000);
     const invalidPassword = 'invalid_skip_check_password';
 
@@ -359,7 +359,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     }).toPass({ intervals: [2_000], timeout: 30_000 });
   });
 
-  test('PMM-T0013 - Verify RTA MySQL Change agent tls', async ({}) => {
+  test('PMM-T3019 - Verify RTA MySQL Change agent tls', async ({}) => {
     test.setTimeout(10 * 60_000);
     // mysqld generates its own CA and client certificates in the datadir on first start. Their PEM files
     // carry a NUL byte, which change agent, unlike add, does not strip, so the CA fails to save (22P05).
@@ -404,7 +404,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await expectRtaConnectedAs(newUsername, 'TCP/IP');
   });
 
-  test('PMM-T0014 - Verify RTA MySQL Change agent pmm-agent listen port', async ({}) => {
+  test('PMM-T3020 - Verify RTA MySQL Change agent pmm-agent listen port', async ({}) => {
     pmmAgentListenPortChanged = true;
     await pmmCli.setPmmAgentListenPort(containerName, 7777, 7778);
 
@@ -417,7 +417,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     );
   });
 
-  test('PMM-T0015 - Verify RTA MySQL Change agent server URL and server insecure TLS', async ({}) => {
+  test('PMM-T3021 - Verify RTA MySQL Change agent server URL and server insecure TLS', async ({}) => {
     const serverUrl = cli.shellQuote(`https://admin:${encodeURIComponent(adminPassword)}@pmm-server:8443/`);
 
     await cli.expectFailure(await cli.exec(change(`--server-url=${serverUrl} --pmm-agent-listen-port=7778`)), 'tls: failed to verify certificate:');
