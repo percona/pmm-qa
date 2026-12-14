@@ -34,6 +34,8 @@ export const minPmmVersion: Record<string, string> = {
   'PMM-T2624': '3.11.0',
   'PMM-T2625': '3.11.0',
   'PMM-T2627': '3.11.0',
+  'PMM-T2897': '3.12.0',
+  'PMM-T2898': '3.12.0',
   'PMM-T2900': '3.12.0',
   'PMM-T2914': '3.12.0',
   'PMM-T2949': '3.12.0',
