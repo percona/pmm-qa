@@ -2,6 +2,13 @@ import pmmTest from '@fixtures/pmmTest';
 import data from '@fixtures/dataTest';
 import { expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
+import {
+  execRootSql,
+  killSchemaConnections,
+  openSleepingConnections,
+  queryRootNumber,
+  singleNodePsContainer,
+} from '@helpers/mysql.helper';
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorize();
@@ -40,6 +47,77 @@ data(services).pmmTest(
     await dashboard.verifyPanelValues(dashboard.mysql.mysqlInstanceSummary.metricsWithData);
   },
 );
+
+pmmTest.describe('MySQL Instance Summary with 1,300 connections', () => {
+  const schema = 'pmm15447';
+
+  pmmTest.afterEach(async ({ credentials }) => {
+    const container = singleNodePsContainer();
+    const { password } = credentials.perconaServer;
+
+    await expect(() => {
+      killSchemaConnections(container, password, schema);
+      expect(
+        queryRootNumber(
+          container,
+          password,
+          `SELECT COUNT(*) FROM performance_schema.processlist WHERE DB = '${schema}'`,
+        ),
+        `No connection may stay in ${schema}`,
+      ).toBe(0);
+    }).toPass({ timeout: Timeouts.THIRTY_SECONDS });
+    execRootSql(container, password, `DROP DATABASE IF EXISTS ${schema}; SET GLOBAL max_connections = 1000`);
+  });
+
+  pmmTest(
+    'PMM-T3006 - Verify MySQL Instance Summary panels show distinct Y-axis labels above 1,000 @pmm-ps-pxc-haproxy-integration',
+    async ({ api, credentials, dashboard, page, urlHelper }) => {
+      const container = singleNodePsContainer();
+      const { password } = credentials.perconaServer;
+      const { serviceName } = await api.inventoryApi.getNodeWithMysqlService(container);
+      const summary = dashboard.mysql.mysqlInstanceSummary;
+      const { timeSeries } = dashboard.panels();
+
+      await pmmTest.step('Open 1,300 sleeping connections under a connection limit of 2,000', async () => {
+        execRootSql(container, password, 'SET GLOBAL max_connections = 2000');
+        openSleepingConnections(container, password, { connections: 1_300, schema, seconds: 180 });
+        await expect(() => {
+          expect(
+            queryRootNumber(
+              container,
+              password,
+              "SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME = 'Threads_connected'",
+            ),
+            'Threads connected to MySQL',
+          ).toBeGreaterThan(1_300);
+        }).toPass({ timeout: Timeouts.ONE_MINUTE });
+      });
+
+      await api.prometheusApi.waitForNewValue(
+        `mysql_global_variables_max_connections{service_name="${serviceName}"}`,
+        2_000,
+      );
+
+      await pmmTest.step('Open MySQL Instance Summary for the last 15 minutes', async () => {
+        await timeSeries.recordYAxisLabels();
+        await page.goto(urlHelper.buildUrlWithParameters(summary.url, { from: 'now-15m', serviceName }));
+        await dashboard.loadAllPanels();
+      });
+
+      await pmmTest.step('Verify the Y-axis labels are distinct and evenly spaced', async () => {
+        for (const panel of summary.thousandsAxisPanels) {
+          await timeSeries.verifyYAxisLabelsEvenlySpaced(panel, 1_000);
+        }
+      });
+
+      await pmmTest.step('Verify the legend maximums keep their decimals', async () => {
+        for (const { panel, series } of summary.peakConnectionLegends) {
+          await expect(dashboard.builders.legendValue(panel, series, 'Max')).toHaveText(/^1\.[3-9]\d K$/);
+        }
+      });
+    },
+  );
+});
 
 data(services).pmmTest(
   'PMM-T318 - Open the MySQL Instances Compare dashboard and verify Metrics are present and graphs are displayed @pmm-ps-pxc-haproxy-integration @nightly @dashboards',
