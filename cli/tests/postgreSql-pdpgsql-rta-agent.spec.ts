@@ -253,7 +253,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
   });
 
-  test('PMM-TNEW1 - Verify pmm-admin update postgresql changes the credentials of the RTA PostgreSQL agent', async ({}) => {
+  test('PMM-T3034 - Verify pmm-admin update postgresql changes the credentials of the RTA PostgreSQL agent', async ({}) => {
     test.setTimeout(5 * 60_000);
     await pmmAdmin.updateServiceUntilPersisted(
       containerName,
@@ -270,7 +270,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     await expectRtaConnectedAs(thirdUser.username);
   });
 
-  test('PMM-TNEW2 - Verify Change agent of postgres-exporter with skip connection check passes a refused password to the RTA PostgreSQL agent until a valid one is set', async ({}) => {
+  test('PMM-T3035 - Verify Change agent of postgres-exporter with skip connection check passes a refused password to the RTA PostgreSQL agent until a valid one is set', async ({}) => {
     test.setTimeout(5 * 60_000);
     await cli.execUntilPersisted(
       [changeExporter('--password=rta_pg_refused_password --skip-connection-check')],
