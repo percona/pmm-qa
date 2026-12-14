@@ -1,7 +1,7 @@
 {
   "version": "3.12.0",
   "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-  "updated": "2026-12-14T18:50:28Z",
+  "updated": "2026-12-14T18:55:23Z",
   "run": "https://claude.ai/code/session_01LHyfYdM4bzJKeYLBwUu5mR",
   "trigger": "https://claude.ai/code/session_01LHyfYdM4bzJKeYLBwUu5mR",
   "steps": [
@@ -70,10 +70,10 @@
       "phase": "RC",
       "name": "RC cut",
       "owner": "Build",
-      "state": "waiting",
-      "at": "2026-12-11T17:04:02Z",
-      "link": "https://pmm.cd.percona.com/job/pmm3-release-candidate/108/",
-      "note": "Waits on Build."
+      "state": "done",
+      "at": "2026-12-14T15:23:24Z",
+      "link": "https://pmm.cd.percona.com/job/pmm3-release-candidate/109/",
+      "note": ""
     },
     {
       "n": "18",
@@ -81,8 +81,8 @@
       "name": "Trivy scan of the RC images",
       "owner": "bot",
       "state": "done",
-      "at": "2026-12-11T17:03:59Z",
-      "link": "https://pmm.cd.percona.com/job/pmm3-image-scanning/224/",
+      "at": "2026-12-14T15:23:23Z",
+      "link": "https://pmm.cd.percona.com/job/pmm3-image-scanning/225/",
       "note": ""
     },
     {
@@ -91,8 +91,8 @@
       "name": "RC tests and upgrades",
       "owner": "bot",
       "state": "done",
-      "at": "2026-12-11T20:15:58Z",
-      "link": "https://pmm.cd.percona.com/job/pmm3-nightly-orchestrator/136/",
+      "at": "2026-12-14T18:08:44Z",
+      "link": "https://pmm.cd.percona.com/job/pmm3-nightly-orchestrator/138/",
       "note": ""
     },
     {
@@ -101,8 +101,8 @@
       "name": "Failures triaged",
       "owner": "bot",
       "state": "done",
-      "at": "2026-12-11T21:01:21Z",
-      "link": "https://percona.github.io/pmm-qa/nightly/#run=jenkins-136",
+      "at": "2026-12-14T18:40:41Z",
+      "link": "https://percona.github.io/pmm-qa/nightly/#run=jenkins-138",
       "note": ""
     },
     {
