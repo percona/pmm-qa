@@ -167,17 +167,22 @@ pmmTest(
   },
 );
 
-for (const maxQueryLength of ['---;', 'aa', '^', '`', '"']) {
+// A number input takes no text, so only out-of-range or fractional numbers can fail it.
+for (const { error, maxQueryLength } of [
+  { error: 'Value should be greater or equal to -1', maxQueryLength: '-2' },
+  { error: 'Value should be greater or equal to -1', maxQueryLength: '-100' },
+  { error: 'Must be an Integer number', maxQueryLength: '1.5' },
+]) {
   pmmTest(
     `PMM-T1405 - Verify validation of Max Query Length option on Add remote MySQL page @max-length @ssl @ssl-mysql @ssl-remote @not-ui-pipeline | ${maxQueryLength}`,
     async ({ addInstancePage, page }) => {
       await page.goto(addInstancePage.url);
       await addInstancePage.builders.instanceType('mysql').click({ timeout: Timeouts.THIRTY_SECONDS });
       await addInstancePage.inputs.maxQueryLength.fill(maxQueryLength, { timeout: Timeouts.ONE_MINUTE });
-      await expect(addInstancePage.messages.maxQueryLengthError).toContainText(
-        'Value should be greater or equal to -1',
-        { timeout: Timeouts.THIRTY_SECONDS },
-      );
+      await addInstancePage.inputs.maxQueryLength.blur();
+      await expect(addInstancePage.messages.maxQueryLengthError).toHaveText(error, {
+        timeout: Timeouts.THIRTY_SECONDS,
+      });
     },
   );
 }

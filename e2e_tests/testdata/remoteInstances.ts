@@ -125,20 +125,16 @@ export const azureCredentials = {
 
 export const azureDatabases = [
   {
-    cluster: 'Azure MySQL cluster',
     environment: 'Azure MySQL environment',
     instanceToMonitor: 'pmm2-qa-mysql',
     password: process.env.AZURE_MYSQL_PASS ?? '',
-    replicationSet: 'Azure MySQL replica',
     serviceName: 'azure-MySQL',
     username: process.env.AZURE_MYSQL_USER ?? '',
   },
   {
-    cluster: 'Azure PostgreSQL cluster',
     environment: 'Azure PostgreSQL environment',
     instanceToMonitor: 'pmm2-qa-postgresql',
     password: process.env.AZURE_POSTGRES_PASS ?? '',
-    replicationSet: 'Azure PostgreSQL replica',
     serviceName: 'azure-PostgreSQL',
     username: process.env.AZURE_POSTGRES_USER ?? '',
   },

@@ -22,7 +22,6 @@ for (const instance of rdsMysqlInstances) {
     async ({ addInstancePage, page, servicesPage }) => {
       await page.goto(addInstancePage.url);
       await addInstancePage.fillDiscoveredRdsInstance(awsCredentials, instance);
-      await addInstancePage.configureRemoteInstance('mysql');
       expect((await addInstancePage.addService()).status()).toEqual(200);
       await expect(servicesPage.builders.serviceRow(instance.serviceName)).toBeVisible({
         timeout: Timeouts.THIRTY_SECONDS,
@@ -79,7 +78,6 @@ pmmTest(
     });
 
     await pmmTest.step('Add the instance with collectors disabled', async () => {
-      await addInstancePage.configureRemoteInstance('mysql');
       await addInstancePage.inputs.disableCollectors.fill(collectors.join(', '));
       expect((await addInstancePage.addService()).status()).toEqual(200);
       await expect(servicesPage.builders.serviceRow(rdsMysql80.serviceName)).toBeVisible({
@@ -107,6 +105,37 @@ pmmTest(
   },
 );
 
+pmmTest(
+  'PMM-TNEW4 - Verify the AWS RDS MySQL form offers only the options the RDS API takes @instances',
+  async ({ addInstancePage, page }) => {
+    await page.goto(addInstancePage.url);
+    await addInstancePage.openDiscoveredRdsInstance(awsCredentials, rdsMysql80.serviceName);
+    await expect(addInstancePage.inputs.instanceId).toHaveValue(rdsMysql80.serviceName, {
+      timeout: Timeouts.THIRTY_SECONDS,
+    });
+    await expect(addInstancePage.inputs.host).toBeDisabled();
+    await addInstancePage.buttons.useTls.check();
+
+    for (const option of [
+      addInstancePage.buttons.skipTlsVerify,
+      addInstancePage.buttons.disableBasicMetrics,
+      addInstancePage.buttons.disableEnhancedMetrics,
+    ]) {
+      await expect(option).toBeVisible();
+    }
+
+    for (const field of [
+      addInstancePage.inputs.maxQueryLength,
+      addInstancePage.inputs.extraDsnParams,
+      addInstancePage.inputs.tlsCa,
+      addInstancePage.inputs.tlsCert,
+      addInstancePage.inputs.tlsKey,
+    ]) {
+      await expect(field).toBeHidden();
+    }
+  },
+);
+
 // eslint-disable-next-line playwright/no-skipped-test -- PMM-9301: Discover without credentials shows an incorrect error message; unskip once PMM-9301 is fixed.
 pmmTest.skip(
   'PMM-T2929 - Verify AWS RDS discovery without credentials shows an error @instances',
@@ -115,9 +144,10 @@ pmmTest.skip(
     await addInstancePage.buttons.rds.click({ timeout: Timeouts.THIRTY_SECONDS });
     await expect(addInstancePage.inputs.accessKey).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
     await expect(addInstancePage.inputs.secretKey).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
-    await expect(addInstancePage.elements.noDiscoveryResults).toBeVisible({
-      timeout: Timeouts.THIRTY_SECONDS,
+    await expect(addInstancePage.elements.serverDiscoveryFailed).toBeVisible({
+      timeout: Timeouts.ONE_MINUTE,
     });
+    await addInstancePage.buttons.serverIdentity.check();
     await addInstancePage.buttons.discover.click();
     await expect(
       addInstancePage.builders.popUp('No credentials provided and IAM role is not defined'),

@@ -100,7 +100,6 @@ pmmTest(
 
     await page.goto(addInstancePage.url);
     await addInstancePage.fillDiscoveredRdsInstance(awsCredentials, rdsMysql57);
-    await addInstancePage.configureRemoteInstance('mysql');
     expect((await addInstancePage.addService()).status()).toEqual(200);
     await expect(servicesPage.builders.serviceRow(rdsMysql57.serviceName)).toBeVisible({
       timeout: Timeouts.THIRTY_SECONDS,
@@ -142,7 +141,7 @@ pmmTest(
     await expect(addInstancePage.inputs.metricsPath).toHaveValue('/metrics2');
     await expect(addInstancePage.inputs.port).toHaveValue(port);
     await expect(addInstancePage.inputs.username).toHaveValue('something');
-    await expect(addInstancePage.elements.schemaState).toHaveValue('https');
+    await expect(addInstancePage.buttons.https).toBeChecked();
   },
 );
 

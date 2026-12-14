@@ -43,6 +43,8 @@ for (const database of azureServices) {
       await page.goto(addInstancePage.url);
       await addInstancePage.openDiscoveredAzureInstance(azureCredentials, database.instanceToMonitor);
       await expect(addInstancePage.inputs.username).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
+      await expect(addInstancePage.inputs.cluster).toBeHidden();
+      await expect(addInstancePage.inputs.replicationSet).toBeHidden();
       await addInstancePage.selectNode('pmm-server');
       await addInstancePage.fillDiscoveredInstanceFields(database);
       expect((await addInstancePage.addService()).status()).toEqual(200);

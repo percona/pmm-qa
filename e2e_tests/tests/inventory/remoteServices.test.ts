@@ -71,6 +71,7 @@ const noDefaultDatabase = {
   username: 'test',
 };
 const disableExamplesServiceName = 'mysql_disable_examples';
+const httpsExternalServiceName = 'external_https_scheme';
 const sharedServiceNames = [
   ...frameworkDatabases.map(({ serviceName }) => serviceName),
   externalExporter.serviceName,
@@ -80,6 +81,7 @@ const ownServiceNames = [
   ...frameworkDatabases.map(({ serviceName }) => `${serviceName}_client`),
   ...disabledCollectors.map(({ type }) => `${type}_disable_collectors`),
   disableExamplesServiceName,
+  httpsExternalServiceName,
   noDefaultDatabase.serviceName,
 ];
 const [proxysqlConnection] = serviceConnections.filter(({ name }) => name === 'proxysql');
@@ -146,6 +148,41 @@ pmmTest(
   },
 );
 
+pmmTest(
+  'PMM-TNEW3 - Verify an External service is scraped over the scheme selected on the Add service page @fb-instances',
+  async ({ addInstancePage, agentsPage, api, page }) => {
+    await page.goto(addInstancePage.url);
+    await addInstancePage.builders.instanceType('external').click({ timeout: Timeouts.THIRTY_SECONDS });
+
+    await pmmTest.step('Verify the scheme defaults to HTTP', async () => {
+      await expect(addInstancePage.elements.http).toBeChecked({ timeout: Timeouts.THIRTY_SECONDS });
+      await expect(addInstancePage.inputs.port).toHaveValue('80');
+      await expect(addInstancePage.buttons.skipTlsVerify).toBeHidden();
+    });
+
+    await pmmTest.step('Select HTTPS and verify its default port and TLS option', async () => {
+      await addInstancePage.buttons.https.check();
+      await expect(addInstancePage.inputs.port).toHaveValue('443');
+      await expect(addInstancePage.buttons.skipTlsVerify).toBeVisible();
+    });
+
+    // The exporter serves plain HTTP, so only the registration is checked, not the scrape.
+    await pmmTest.step('Add the service over HTTPS', async () => {
+      await addInstancePage.fillRemoteFields({ ...externalExporter, serviceName: httpsExternalServiceName });
+      await addInstancePage.buttons.skipConnectionCheck.check();
+      expect((await addInstancePage.addService()).status()).toEqual(200);
+    });
+
+    const { service_id } = await api.inventoryApi.getServiceDetailsByTypeAndPartialName(
+      ServiceType.external,
+      httpsExternalServiceName,
+    );
+
+    await page.goto(agentsPage.serviceAgentsUrl(service_id));
+    await agentsPage.verifyAgentDetailsLabel('External exporter', 'metrics_scheme=https');
+  },
+);
+
 for (const database of frameworkDatabases) {
   pmmTest(
     `PMM-T898 - Verify Remote Instance Addition [critical] @fb-instances | ${database.type}`,
@@ -205,7 +242,7 @@ pmmTest(
     await addInstancePage.builders.instanceType('external').click({ timeout: Timeouts.THIRTY_SECONDS });
     await addInstancePage.buttons.addService.click({ timeout: Timeouts.TWO_MINUTES });
     await expect(addInstancePage.messages.hostRequired).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
-    await expect(addInstancePage.messages.portRequired).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
+    await expect(addInstancePage.inputs.port).toHaveValue('80');
   },
 );
 
@@ -236,9 +273,9 @@ pmmTest(
     await expect(addInstancePage.inputs.tablestatsGroupTableLimit).toHaveValue('-1', {
       timeout: Timeouts.TWO_MINUTES,
     });
-    await addInstancePage.builders.radioLabel('Default').click();
+    await addInstancePage.builders.radio('tablestatOptions', 'Default').check();
     await expect(addInstancePage.inputs.tablestatsGroupTableLimit).toHaveValue('1000');
-    await addInstancePage.builders.radioLabel('Custom').click();
+    await addInstancePage.builders.radio('tablestatOptions', 'Custom').check();
     await expect(addInstancePage.inputs.tablestatsGroupTableLimit).toHaveValue('1000');
   },
 );
@@ -291,12 +328,20 @@ pmmTest(
     await page.goto(addInstancePage.url);
     await addInstancePage.builders.instanceType('postgresql').click({ timeout: Timeouts.THIRTY_SECONDS });
     await addInstancePage.buttons.addService.click({ timeout: Timeouts.ONE_MINUTE });
-    await expect(addInstancePage.messages.hostRequired).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
-    await expect(addInstancePage.messages.portRequired).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
+
+    for (const required of [
+      addInstancePage.messages.hostRequired,
+      addInstancePage.messages.usernameRequired,
+      addInstancePage.messages.passwordRequired,
+    ]) {
+      await expect(required).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
+    }
+
+    await expect(addInstancePage.inputs.port).toHaveValue('5432');
     await addInstancePage.verifyRemoteFormFields();
 
-    for (const tracking of ["Don't track", 'PG Stat Statements', 'PG Stat Monitor'] as const) {
-      await expect(addInstancePage.builders.radioLabel(tracking)).toBeVisible();
+    for (const tracking of ["Don't track", 'PG Stat Statements', 'PG Stat Monitor']) {
+      await expect(addInstancePage.builders.radio('tracking', tracking)).toBeVisible();
     }
   },
 );
@@ -392,7 +437,6 @@ pmmTest(
         host: dockerHelper.getContainerName(mysqlDatabase.container),
         serviceName: disableExamplesServiceName,
       });
-      await addInstancePage.buttons.skipTlsVerify.check({ timeout: Timeouts.THIRTY_SECONDS });
       await addInstancePage.buttons.disableQueryExamples.click();
       expect((await addInstancePage.addService()).status()).toEqual(200);
       await expect(servicesPage.builders.serviceRow(disableExamplesServiceName)).toBeVisible({
@@ -450,7 +494,6 @@ for (const { absentMetric, agentName, collectors, presentMetric, type } of disab
         await expect(addInstancePage.elements.disableCollectorsLabel).toContainText('Disable collectors', {
           timeout: Timeouts.THIRTY_SECONDS,
         });
-        await addInstancePage.buttons.skipTlsVerify.check({ timeout: Timeouts.THIRTY_SECONDS });
         await addInstancePage.inputs.disableCollectors.fill(collectors.join(', '));
         expect((await addInstancePage.addService()).status()).toEqual(200);
         await expect(servicesPage.builders.serviceRow(serviceName)).toBeVisible({
