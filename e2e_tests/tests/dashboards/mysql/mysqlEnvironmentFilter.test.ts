@@ -262,14 +262,19 @@ pmmTest.describe('PXC/Galera, HAProxy and ProxySQL dashboards Environment filter
         .toBe(true);
     }
 
-    await api.grafanaApi.waitForMetric(
-      `mysql_galera_variables_info{service_name="${pxcStagingService}"}`,
-      Timeouts.TWO_MINUTES,
-    );
-    await api.grafanaApi.waitForMetric(
-      `haproxy_server_status{service_name="${haproxyStagingService}"}`,
-      Timeouts.TWO_MINUTES,
-    );
+    for (const service of await api.inventoryApi.getServiceNamesByRegex('^(pxc_node__|pxc_staging_t3032$)')) {
+      await api.grafanaApi.waitForMetric(
+        `mysql_galera_variables_info{service_name="${service}"}`,
+        Timeouts.TWO_MINUTES,
+      );
+    }
+
+    for (const service of await api.inventoryApi.getServiceNamesByRegex('^haproxy_')) {
+      await api.grafanaApi.waitForMetric(
+        `haproxy_server_status{service_name="${service}"}`,
+        Timeouts.TWO_MINUTES,
+      );
+    }
   });
 
   pmmTest.afterAll(({ cliHelper }) => {

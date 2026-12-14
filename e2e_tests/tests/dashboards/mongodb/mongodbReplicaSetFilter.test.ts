@@ -3,7 +3,11 @@ import { expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
 
 pmmTest.describe('MongoDB replica set filter and Environment', () => {
-  pmmTest.beforeEach(async ({ grafanaHelper }) => {
+  pmmTest.beforeEach(async ({ api, grafanaHelper }) => {
+    for (const service of await api.inventoryApi.getServiceNamesByRegex('^(rs10[1-3]_|pcsm-tgt-)')) {
+      await api.grafanaApi.waitForMetric(`mongodb_up{service_name="${service}"}`, Timeouts.TWO_MINUTES);
+    }
+
     await grafanaHelper.authorize();
   });
 
