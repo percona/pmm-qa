@@ -131,7 +131,8 @@ pmmTest(
         })
         .toBe(true);
       await api.grafanaApi.waitForMetric(
-        `mysql_global_status_auroradb_thread_deadlocks{service_name="${environmentServiceName}"}`,
+        // Aurora MySQL 3 removed AuroraDb_thread_deadlocks.
+        `mysql_global_status_auroradb_commit_latency{service_name="${environmentServiceName}"}`,
         Timeouts.TWO_MINUTES + Timeouts.TEN_SECONDS,
         'now-5m',
       );
