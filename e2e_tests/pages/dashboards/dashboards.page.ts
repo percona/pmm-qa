@@ -361,16 +361,13 @@ export default class Dashboards extends BasePage {
   // Bars are drawn on a canvas, so each is read from its tooltip just right of the value axis, where every bar starts.
   getBarChartBarsAfterRefresh = async (panelName: string): Promise<Record<string, string>[]> => {
     await this.refreshPanels();
+    await this.builders.panelByExactName(panelName).scrollIntoViewIfNeeded();
 
     const plot = this.builders.panelPlotByName(panelName);
-
-    await plot.scrollIntoViewIfNeeded();
-
-    const box = await plot.boundingBox();
-
-    if (!box) throw new Error(`${panelName} bar chart is not rendered`);
-
+    const box = (await plot.count()) > 0 ? await plot.boundingBox() : null;
     const bars: Record<string, string>[] = [];
+
+    if (!box) return bars;
 
     for (let y = 1; y < box.height; y += 10) {
       await this.page.mouse.move(0, 0);
@@ -757,7 +754,23 @@ export default class Dashboards extends BasePage {
     expect.soft(missingMetrics, `Metrics without data are: ${missingMetrics}`).toHaveLength(0);
   };
 
+  verifyAllTableRowsAfterRefresh = async (panelName: string, expected: unknown, timeout: Timeouts) => {
+    await expect(async () => {
+      expect(await this.getAllTableRowsAfterRefresh(panelName)).toEqual(expected);
+    }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout });
+  };
+
   /** The leader serves the UI and reaches only the pmm-agents connected to it; any other shows a refusal naming both. */
+  verifyBarChartBarsAfterRefresh = async (
+    panelName: string,
+    expected: Record<string, string>[],
+    timeout: Timeouts,
+  ) => {
+    await expect(async () => {
+      expect(await this.getBarChartBarsAfterRefresh(panelName)).toEqual(expected);
+    }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout });
+  };
+
   verifyHaSystemSummaries = async (leader: string, connections: HaPmmAgentConnection[]) => {
     const { systemSummaryReport, url } = this.os.nodeSummary;
 

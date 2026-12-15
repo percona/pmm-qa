@@ -78,18 +78,12 @@ pmmTest.describe('Sharded cluster', () => {
         await dashboard.unselectVariableValue('Cluster');
         await dashboard.selectVariableValue('Cluster', cluster);
         await expect(dashboard.builders.selectedVariableValues('Cluster')).toHaveText(cluster);
-        await expect
-          .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-            intervals: [Timeouts.TEN_SECONDS],
-            message: `${byVersionPanel} should show one bar of 9 agents`,
-            timeout: Timeouts.FIVE_MINUTES,
-          })
-          .toEqual([{ Agents: '9', Version: versions.current }]);
-        await expect
-          .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-            timeout: Timeouts.ONE_MINUTE,
-          })
-          .toEqual(agents);
+        await dashboard.verifyBarChartBarsAfterRefresh(
+          byVersionPanel,
+          [{ Agents: '9', Version: versions.current }],
+          Timeouts.FIVE_MINUTES,
+        );
+        await dashboard.verifyAllTableRowsAfterRefresh(agentsPanel, agents, Timeouts.ONE_MINUTE);
       });
 
       await pmmTest.step(
@@ -115,20 +109,13 @@ pmmTest.describe('Sharded cluster', () => {
       );
 
       await dashboard.loadAllPanels();
-      await expect
-        .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-          intervals: [Timeouts.TEN_SECONDS],
-          message: `${byVersionPanel} should show one bar of 9 agents`,
-          timeout: Timeouts.ONE_MINUTE,
-        })
-        .toEqual([{ Agents: '9', Version: versions.current }]);
+      await dashboard.verifyBarChartBarsAfterRefresh(
+        byVersionPanel,
+        [{ Agents: '9', Version: versions.current }],
+        Timeouts.ONE_MINUTE,
+      );
       await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '0', Timeouts.ONE_MINUTE);
-      await expect
-        .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-          message: `${agentsPanel} should list each member once, and no mongos`,
-          timeout: Timeouts.ONE_MINUTE,
-        })
-        .toEqual(agents);
+      await dashboard.verifyAllTableRowsAfterRefresh(agentsPanel, agents, Timeouts.ONE_MINUTE);
       expect(mongoDbHelper.getPbmAgents('rscfg01'), 'pbm status').toEqual(
         Object.fromEntries(
           members.map((member) => [
@@ -179,13 +166,11 @@ pmmTest.describe('Sharded cluster', () => {
           }),
         );
         await dashboard.loadAllPanels();
-        await expect
-          .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-            intervals: [Timeouts.TEN_SECONDS],
-            message: `${byVersionPanel} should show one bar of 9 agents`,
-            timeout: Timeouts.FIVE_MINUTES,
-          })
-          .toEqual([{ Agents: '9', Version: versions.current }]);
+        await dashboard.verifyBarChartBarsAfterRefresh(
+          byVersionPanel,
+          [{ Agents: '9', Version: versions.current }],
+          Timeouts.FIVE_MINUTES,
+        );
         await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '0', Timeouts.ONE_MINUTE);
       });
 
@@ -209,31 +194,28 @@ pmmTest.describe('Sharded cluster', () => {
           );
       });
 
-      await expect
-        .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-          intervals: [Timeouts.TEN_SECONDS],
-          message: `${byVersionPanel} should show the newer version on top`,
-          timeout: Timeouts.FIVE_MINUTES,
-        })
-        .toEqual([
+      await dashboard.verifyBarChartBarsAfterRefresh(
+        byVersionPanel,
+        [
           { Agents: '8', Version: versions.current },
           { Agents: '1', Version: versions.older },
-        ]);
+        ],
+        Timeouts.FIVE_MINUTES,
+      );
 
       await pmmTest.step('Not the newest shows 1 in orange', async () => {
         await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '1', Timeouts.ONE_MINUTE);
         await expect(dashboard.builders.statValue(notNewestPanel)).toHaveCSS('color', notNewestColor);
       });
 
-      await expect
-        .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-          message: `${agentsPanel} should list rs102 first, once`,
-          timeout: Timeouts.ONE_MINUTE,
-        })
-        .toEqual([
+      await dashboard.verifyAllTableRowsAfterRefresh(
+        agentsPanel,
+        [
           expect.objectContaining({ Host: 'rs102:27017', Status: status.notNewest, Version: versions.older }),
           ...othersNewest,
-        ]);
+        ],
+        Timeouts.ONE_MINUTE,
+      );
 
       await pmmTest.step('Filter Version for the older version and see only rs102', async () => {
         await dashboard.filterTableColumn(agentsPanel, 'Version', versions.older);
@@ -283,24 +265,17 @@ pmmTest.describe('Sharded cluster', () => {
           .toEqual(expect.objectContaining({ agent: `v${versions.current}`, ok: true }));
       });
 
-      await expect
-        .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-          intervals: [Timeouts.TEN_SECONDS],
-          message: `${byVersionPanel} should show one bar of 9 agents again`,
-          timeout: Timeouts.FIVE_MINUTES,
-        })
-        .toEqual([{ Agents: '9', Version: versions.current }]);
+      await dashboard.verifyBarChartBarsAfterRefresh(
+        byVersionPanel,
+        [{ Agents: '9', Version: versions.current }],
+        Timeouts.FIVE_MINUTES,
+      );
       await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '0', Timeouts.ONE_MINUTE);
-      await expect
-        .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-          message: `${agentsPanel} should list every agent as Newest`,
-          timeout: Timeouts.ONE_MINUTE,
-        })
-        .toEqual(
-          members.map((member) =>
-            expect.objectContaining({ Host: `${member}:27017`, Status: status.newest }),
-          ),
-        );
+      await dashboard.verifyAllTableRowsAfterRefresh(
+        agentsPanel,
+        members.map((member) => expect.objectContaining({ Host: `${member}:27017`, Status: status.newest })),
+        Timeouts.ONE_MINUTE,
+      );
     },
   );
 
@@ -321,13 +296,11 @@ pmmTest.describe('Sharded cluster', () => {
           }),
         );
         await dashboard.loadAllPanels();
-        await expect
-          .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-            intervals: [Timeouts.TEN_SECONDS],
-            message: `${byVersionPanel} should show one bar of 9 agents`,
-            timeout: Timeouts.FIVE_MINUTES,
-          })
-          .toEqual([{ Agents: '9', Version: versions.current }]);
+        await dashboard.verifyBarChartBarsAfterRefresh(
+          byVersionPanel,
+          [{ Agents: '9', Version: versions.current }],
+          Timeouts.FIVE_MINUTES,
+        );
         await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '0', Timeouts.ONE_MINUTE);
       });
 
@@ -351,23 +324,18 @@ pmmTest.describe('Sharded cluster', () => {
           );
       });
 
-      await expect
-        .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-          intervals: [Timeouts.TEN_SECONDS],
-          message: `${byVersionPanel} should show the newer version on top`,
-          timeout: Timeouts.FIVE_MINUTES,
-        })
-        .toEqual([
+      await dashboard.verifyBarChartBarsAfterRefresh(
+        byVersionPanel,
+        [
           { Agents: '1', Version: versions.newer },
           { Agents: '8', Version: versions.current },
-        ]);
+        ],
+        Timeouts.FIVE_MINUTES,
+      );
       await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '8', Timeouts.ONE_MINUTE);
-      await expect
-        .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-          message: `${agentsPanel} should list rs202 last, as the only Newest`,
-          timeout: Timeouts.ONE_MINUTE,
-        })
-        .toEqual([
+      await dashboard.verifyAllTableRowsAfterRefresh(
+        agentsPanel,
+        [
           ...members
             .filter((member) => member !== 'rs202')
             .map((member) =>
@@ -378,7 +346,9 @@ pmmTest.describe('Sharded cluster', () => {
               }),
             ),
           expect.objectContaining({ Host: 'rs202:27017', Status: status.newest, Version: versions.newer }),
-        ]);
+        ],
+        Timeouts.ONE_MINUTE,
+      );
 
       await pmmTest.step('Downgrade rs202 back and see pbm status report it', async () => {
         mongoDbHelper.setPbmVersion('rs202', versions.current);
@@ -390,13 +360,11 @@ pmmTest.describe('Sharded cluster', () => {
           .toEqual(expect.objectContaining({ agent: `v${versions.current}`, ok: true }));
       });
 
-      await expect
-        .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-          intervals: [Timeouts.TEN_SECONDS],
-          message: `${byVersionPanel} should show one bar of 9 agents again`,
-          timeout: Timeouts.FIVE_MINUTES,
-        })
-        .toEqual([{ Agents: '9', Version: versions.current }]);
+      await dashboard.verifyBarChartBarsAfterRefresh(
+        byVersionPanel,
+        [{ Agents: '9', Version: versions.current }],
+        Timeouts.FIVE_MINUTES,
+      );
       await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '0', Timeouts.ONE_MINUTE);
     },
   );
@@ -436,18 +404,12 @@ pmmTest.describe('Sharded cluster', () => {
             }),
           );
           await dashboard.loadAllPanels();
-          await expect
-            .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-              intervals: [Timeouts.TEN_SECONDS],
-              message: `${byVersionPanel} should show one bar of 9 agents`,
-              timeout: Timeouts.FIVE_MINUTES,
-            })
-            .toEqual([{ Agents: '9', Version: versions.current }]);
-          await expect
-            .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-              timeout: Timeouts.ONE_MINUTE,
-            })
-            .toEqual(allNewest({}));
+          await dashboard.verifyBarChartBarsAfterRefresh(
+            byVersionPanel,
+            [{ Agents: '9', Version: versions.current }],
+            Timeouts.FIVE_MINUTES,
+          );
+          await dashboard.verifyAllTableRowsAfterRefresh(agentsPanel, allNewest({}), Timeouts.ONE_MINUTE);
         },
       );
 
@@ -471,43 +433,36 @@ pmmTest.describe('Sharded cluster', () => {
         },
       );
 
-      await expect
-        .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-          intervals: [Timeouts.THIRTY_SECONDS],
-          message: `${byVersionPanel} should show rs203 as Unknown`,
-          timeout: Timeouts.FIFTEEN_MINUTES,
-        })
-        .toEqual([
+      await dashboard.verifyBarChartBarsAfterRefresh(
+        byVersionPanel,
+        [
           { Agents: '8', Version: versions.current },
           { Agents: '1', Version: status.unknown },
-        ]);
+        ],
+        Timeouts.FIFTEEN_MINUTES,
+      );
       await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '0', Timeouts.ONE_MINUTE);
 
       await pmmTest.step('PBM agents lists rs203 first as Unknown, in grey', async () => {
-        await expect
-          .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-            timeout: Timeouts.ONE_MINUTE,
-          })
-          .toEqual([
+        await dashboard.verifyAllTableRowsAfterRefresh(
+          agentsPanel,
+          [
             expect.objectContaining({ Host: 'rs203:27017', Status: status.unknown, Version: status.unknown }),
             ...allNewest({}).filter((_, index) => members[index] !== 'rs203'),
-          ]);
+          ],
+          Timeouts.ONE_MINUTE,
+        );
         await expect(dashboard.builders.tableCell(agentsPanel, 0, columns.indexOf('Status'))).toHaveCSS(
           'background-image',
           unknownBackground,
         );
       });
 
-      await expect
-        .poll(
-          async () => {
-            await dashboard.builders.panelByExactName(failingAgents).scrollIntoViewIfNeeded();
-
-            return dashboard.getTableRowsAfterRefresh(failingAgents);
-          },
-          { message: `${failingAgents} should list rs203 as FAIL`, timeout: Timeouts.ONE_MINUTE },
-        )
-        .toEqual(expect.arrayContaining([expect.objectContaining({ Host: 'rs203:27017', Status: 'FAIL' })]));
+      await dashboard.verifyAllTableRowsAfterRefresh(
+        failingAgents,
+        expect.arrayContaining([expect.objectContaining({ Host: 'rs203:27017', Status: 'FAIL' })]),
+        Timeouts.ONE_MINUTE,
+      );
 
       await pmmTest.step('Start pbm-agent on rs203 and see it Newest again', async () => {
         cliHelper.execute('docker exec rs203 systemctl start pbm-agent').assertSuccess();
@@ -517,50 +472,39 @@ pmmTest.describe('Sharded cluster', () => {
             timeout: Timeouts.ONE_MINUTE,
           })
           .toEqual(expect.objectContaining({ agent: `v${versions.current}`, ok: true }));
-        await expect
-          .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-            intervals: [Timeouts.TEN_SECONDS],
-            message: `${byVersionPanel} should show one bar of 9 agents again`,
-            timeout: Timeouts.FIVE_MINUTES,
-          })
-          .toEqual([{ Agents: '9', Version: versions.current }]);
-        await expect
-          .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-            timeout: Timeouts.ONE_MINUTE,
-          })
-          .toEqual(allNewest({}));
+        await dashboard.verifyBarChartBarsAfterRefresh(
+          byVersionPanel,
+          [{ Agents: '9', Version: versions.current }],
+          Timeouts.FIVE_MINUTES,
+        );
+        await dashboard.verifyAllTableRowsAfterRefresh(agentsPanel, allNewest({}), Timeouts.ONE_MINUTE);
       });
 
       await pmmTest.step(
         'Stop pmm-agent on rs203 and see its agent once, from mongos, with no PMM service',
         async () => {
           cliHelper.execute('docker exec rs203 systemctl stop pmm-agent').assertSuccess();
-          await expect
-            .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-              intervals: [Timeouts.THIRTY_SECONDS],
-              message: `${agentsPanel} should list rs203 once, without a PMM service and node`,
-              timeout: Timeouts.TEN_MINUTES,
-            })
-            .toEqual(allNewest({ 'PMM node': '', 'PMM service': '' }));
-          await expect
-            .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-              message: `${byVersionPanel} should still show one bar of 9 agents`,
-              timeout: Timeouts.ONE_MINUTE,
-            })
-            .toEqual([{ Agents: '9', Version: versions.current }]);
+          await dashboard.verifyAllTableRowsAfterRefresh(
+            agentsPanel,
+            allNewest({ 'PMM node': '', 'PMM service': '' }),
+            Timeouts.TEN_MINUTES,
+          );
+          await dashboard.verifyBarChartBarsAfterRefresh(
+            byVersionPanel,
+            [{ Agents: '9', Version: versions.current }],
+            Timeouts.ONE_MINUTE,
+          );
           await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '0', Timeouts.ONE_MINUTE);
         },
       );
 
       await pmmTest.step('Start pmm-agent on rs203 and see its PMM service and node again', async () => {
         cliHelper.execute('docker exec rs203 systemctl start pmm-agent').assertSuccess();
-        await expect
-          .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-            intervals: [Timeouts.TEN_SECONDS],
-            message: `${agentsPanel} should show the PMM service and node of rs203`,
-            timeout: Timeouts.FIVE_MINUTES,
-          })
-          .toEqual(allNewest({ 'PMM node': service.node_name, 'PMM service': service.service_name }));
+        await dashboard.verifyAllTableRowsAfterRefresh(
+          agentsPanel,
+          allNewest({ 'PMM node': service.node_name, 'PMM service': service.service_name }),
+          Timeouts.FIVE_MINUTES,
+        );
       });
     },
   );
@@ -586,31 +530,26 @@ pmmTest(
       await dashboard.loadAllPanels();
     });
 
-    await expect
-      .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
-        intervals: [Timeouts.TEN_SECONDS],
-        message: `${byVersionPanel} should show one bar of 2 agents and no Unknown bar`,
-        timeout: Timeouts.FIVE_MINUTES,
-      })
-      .toEqual([{ Agents: '2', Version: versions.current }]);
+    await dashboard.verifyBarChartBarsAfterRefresh(
+      byVersionPanel,
+      [{ Agents: '2', Version: versions.current }],
+      Timeouts.FIVE_MINUTES,
+    );
     await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '0', Timeouts.ONE_MINUTE);
-    await expect
-      .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
-        message: `${agentsPanel} should list rs101 and rs102, and no arbiter`,
-        timeout: Timeouts.ONE_MINUTE,
-      })
-      .toEqual(
-        dataMembers.map((member, index) => ({
-          Cluster: psa.cluster,
-          Environment: psa.environment,
-          Host: `${member}:27017`,
-          'PMM node': services[index].node_name,
-          'PMM service': services[index].service_name,
-          'Replica set': 'rs',
-          Status: status.newest,
-          Version: versions.current,
-        })),
-      );
+    await dashboard.verifyAllTableRowsAfterRefresh(
+      agentsPanel,
+      dataMembers.map((member, index) => ({
+        Cluster: psa.cluster,
+        Environment: psa.environment,
+        Host: `${member}:27017`,
+        'PMM node': services[index].node_name,
+        'PMM service': services[index].service_name,
+        'Replica set': 'rs',
+        Status: status.newest,
+        Version: versions.current,
+      })),
+      Timeouts.ONE_MINUTE,
+    );
     expect(mongoDbHelper.getPbmAgents('rs101'), 'pbm status').toEqual({
       'rs101:27017': expect.objectContaining({ agent: `v${versions.current}`, ok: true }),
       'rs102:27017': expect.objectContaining({ agent: `v${versions.current}`, ok: true }),
