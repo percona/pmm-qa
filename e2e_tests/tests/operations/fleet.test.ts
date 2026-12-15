@@ -39,7 +39,13 @@ pmmTest(
       const up = `${cluster.members.length}/${cluster.members.length}`;
 
       await pmmTest.step(`Verify ${cluster.name}`, async () => {
-        await expect(operationsFleetPage.builders.clusterCell(cluster.name, type, 'Healthy')).toBeVisible();
+        await expect(
+          operationsFleetPage.builders.clusterCell(
+            cluster.name,
+            type,
+            operationsFleetPage.statusLabels.healthy,
+          ),
+        ).toBeVisible();
         await expect(operationsFleetPage.builders.clusterCell(cluster.name, type, up)).toBeVisible();
       });
     }
@@ -83,7 +89,7 @@ pmmTest(
 
         await pmmTest.step(`Verify ${serviceName}`, async () => {
           await expect(
-            operationsFleetPage.builders.memberCell(serviceName, operationsFleetPage.up),
+            operationsFleetPage.builders.memberCell(serviceName, operationsFleetPage.statusLabels.up),
           ).toBeVisible();
           await operationsFleetPage.builders.memberCell(serviceName, memberState).click();
 
