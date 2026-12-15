@@ -46,7 +46,7 @@ export default class MongodbBackupDetails implements DashboardInterface {
       'PMM service',
       'PMM node',
     ],
-    emptyText: { agents: 'No PBM agents', byVersion: 'No data', notNewest: '0' },
+    emptyPanels: { 'Not the newest': '0', 'PBM agents': 'No PBM agents', 'PBM agents by version': 'No data' },
     notNewestColor: 'rgb(255, 152, 48)',
     notNewestPanel: 'Not the newest',
     rowName: 'PBM agent versions',

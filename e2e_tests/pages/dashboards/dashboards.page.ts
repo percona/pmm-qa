@@ -331,6 +331,8 @@ export default class Dashboards extends BasePage {
 
   // A paginated table renders one page at a time, so read each page and then go back to the first.
   getAllTableRowsAfterRefresh = async (panelName: string): Promise<Record<string, string>[]> => {
+    await this.builders.panelByExactName(panelName).scrollIntoViewIfNeeded();
+
     const rows = await this.getTableRowsAfterRefresh(panelName);
     const firstRow = this.builders.tableRows(panelName).first();
     const nextPageButton = this.builders.tablePageButton(panelName, 'next page');

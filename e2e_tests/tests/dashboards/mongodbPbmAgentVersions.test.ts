@@ -24,19 +24,36 @@ pmmTest.describe('Sharded cluster', () => {
     'PMM-T3052 + PMM-T3058 - Verify the PBM agent versions section lists every PBM agent of a sharded cluster once with its version, Verify the PBM agent versions panels show their empty state for a cluster with no PBM agents @pmm-psmdb-sharding-integration',
     async ({ api, dashboard, mongoDbHelper, page, urlHelper }) => {
       const backupDetails = dashboard.mongo.backupDetails;
-      const { agentsPanel, byVersionPanel, emptyText, notNewestPanel, rowName, rowTitles, status, versions } =
-        backupDetails.pbmAgentVersions;
+      const {
+        agentsPanel,
+        byVersionPanel,
+        emptyPanels,
+        notNewestPanel,
+        rowName,
+        rowTitles,
+        status,
+        versions,
+      } = backupDetails.pbmAgentVersions;
       const services = await Promise.all(
         members.map(async (member) =>
           api.inventoryApi.getServiceDetailsByRegexAndParameters(`^${member}_`, { cluster, environment }),
         ),
       );
+      const agents = members.map((member, index) => ({
+        Cluster: cluster,
+        Environment: environment,
+        Host: `${member}:27017`,
+        'PMM node': services[index].node_name,
+        'PMM service': services[index].service_name,
+        'Replica set': services[index].replication_set,
+        Status: status.newest,
+        Version: versions.current,
+      }));
 
       await pmmTest.step('Open MongoDB Backup Details for a cluster that does not exist', async () => {
         await page.goto(
           urlHelper.buildUrlWithParameters(backupDetails.url, {
             cluster: 'nonexistent',
-            environment,
             from: 'now-1h',
             to: 'now',
           }),
@@ -45,34 +62,64 @@ pmmTest.describe('Sharded cluster', () => {
         await expect(dashboard.builders.selectedVariableValues('Cluster')).toHaveText('nonexistent');
       });
 
-      await pmmTest.step('PBM agent versions is the last row, below Details, and collapsed', async () => {
-        await expect
-          .poll(async () => dashboard.collectTextsAcrossGridItems(dashboard.elements.rowTitles), {
-            message: 'dashboard rows, top to bottom',
-            timeout: Timeouts.THIRTY_SECONDS,
-          })
-          .toEqual(rowTitles);
-        await expect(dashboard.builders.expandRowByName(rowName)).toBeVisible();
+      await pmmTest.step('Expand PBM agent versions and see each panel empty', async () => {
+        await dashboard.loadAllPanels();
+
+        for (const [panelName, text] of Object.entries(emptyPanels)) {
+          await expect(dashboard.builders.panelContentByExactName(panelName)).toHaveText(text, {
+            timeout: Timeouts.ONE_MINUTE,
+          });
+        }
+
+        await expect(dashboard.builders.selectedVariableValues('Cluster')).toHaveText('nonexistent');
       });
 
-      await pmmTest.step('Expand it and see each panel empty', async () => {
-        await dashboard.expandRow(rowName);
-        await dashboard.verifyPanelTextAfterRefresh(byVersionPanel, emptyText.byVersion, Timeouts.ONE_MINUTE);
-        await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, emptyText.notNewest, Timeouts.ONE_MINUTE);
-        await dashboard.verifyPanelTextAfterRefresh(agentsPanel, emptyText.agents, Timeouts.ONE_MINUTE);
-      });
-
-      await pmmTest.step('Replace the cluster with the sharded cluster', async () => {
+      await pmmTest.step('Replace the cluster with the sharded cluster and see its agents', async () => {
         await dashboard.unselectVariableValue('Cluster');
         await dashboard.selectVariableValue('Cluster', cluster);
         await expect(dashboard.builders.selectedVariableValues('Cluster')).toHaveText(cluster);
+        await expect
+          .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
+            intervals: [Timeouts.TEN_SECONDS],
+            message: `${byVersionPanel} should show one bar of 9 agents`,
+            timeout: Timeouts.FIVE_MINUTES,
+          })
+          .toEqual([{ Agents: '9', Version: versions.current }]);
+        await expect
+          .poll(async () => dashboard.getAllTableRowsAfterRefresh(agentsPanel), {
+            timeout: Timeouts.ONE_MINUTE,
+          })
+          .toEqual(agents);
       });
 
+      await pmmTest.step(
+        'Open the environment and cluster: PBM agent versions is the last row, collapsed',
+        async () => {
+          await page.goto(
+            urlHelper.buildUrlWithParameters(backupDetails.url, {
+              cluster,
+              environment,
+              from: 'now-1h',
+              to: 'now',
+            }),
+          );
+          await dashboard.waitForDashboardToLoad();
+          await expect
+            .poll(async () => dashboard.collectTextsAcrossGridItems(dashboard.elements.rowTitles), {
+              message: 'dashboard rows, top to bottom',
+              timeout: Timeouts.THIRTY_SECONDS,
+            })
+            .toEqual(rowTitles);
+          await expect(dashboard.builders.expandRowByName(rowName)).toBeVisible();
+        },
+      );
+
+      await dashboard.loadAllPanels();
       await expect
         .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
           intervals: [Timeouts.TEN_SECONDS],
           message: `${byVersionPanel} should show one bar of 9 agents`,
-          timeout: Timeouts.FIVE_MINUTES,
+          timeout: Timeouts.ONE_MINUTE,
         })
         .toEqual([{ Agents: '9', Version: versions.current }]);
       await dashboard.verifyPanelTextAfterRefresh(notNewestPanel, '0', Timeouts.ONE_MINUTE);
@@ -81,18 +128,7 @@ pmmTest.describe('Sharded cluster', () => {
           message: `${agentsPanel} should list each member once, and no mongos`,
           timeout: Timeouts.ONE_MINUTE,
         })
-        .toEqual(
-          members.map((member, index) => ({
-            Cluster: cluster,
-            Environment: environment,
-            Host: `${member}:27017`,
-            'PMM node': services[index].node_name,
-            'PMM service': services[index].service_name,
-            'Replica set': services[index].replication_set,
-            Status: status.newest,
-            Version: versions.current,
-          })),
-        );
+        .toEqual(agents);
       expect(mongoDbHelper.getPbmAgents('rscfg01'), 'pbm status').toEqual(
         Object.fromEntries(
           members.map((member) => [
@@ -121,16 +157,8 @@ pmmTest.describe('Sharded cluster', () => {
     'PMM-T3053 - Verify a PBM agent downgraded to an older version gets its own bar and is listed first as Not the newest until it is upgraded back @pmm-psmdb-sharding-integration',
     async ({ dashboard, mongoDbHelper, page, urlHelper }) => {
       const backupDetails = dashboard.mongo.backupDetails;
-      const {
-        agentsPanel,
-        byVersionPanel,
-        columns,
-        notNewestColor,
-        notNewestPanel,
-        rowName,
-        status,
-        versions,
-      } = backupDetails.pbmAgentVersions;
+      const { agentsPanel, byVersionPanel, columns, notNewestColor, notNewestPanel, status, versions } =
+        backupDetails.pbmAgentVersions;
       const othersNewest = members
         .filter((member) => member !== 'rs102')
         .map((member) =>
@@ -150,8 +178,7 @@ pmmTest.describe('Sharded cluster', () => {
             to: 'now',
           }),
         );
-        await dashboard.waitForDashboardToLoad();
-        await dashboard.expandRow(rowName);
+        await dashboard.loadAllPanels();
         await expect
           .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
             intervals: [Timeouts.TEN_SECONDS],
@@ -281,7 +308,7 @@ pmmTest.describe('Sharded cluster', () => {
     'PMM-T3057 - Verify PBM agent versions are compared as numbers, so an agent on 2.10.0 is the newest and agents on 2.9.1 are Not the newest @pmm-psmdb-sharding-integration',
     async ({ dashboard, mongoDbHelper, page, urlHelper }) => {
       const backupDetails = dashboard.mongo.backupDetails;
-      const { agentsPanel, byVersionPanel, notNewestPanel, rowName, status, versions } =
+      const { agentsPanel, byVersionPanel, notNewestPanel, status, versions } =
         backupDetails.pbmAgentVersions;
 
       await pmmTest.step('Open PBM agent versions of the sharded cluster and see one version', async () => {
@@ -293,8 +320,7 @@ pmmTest.describe('Sharded cluster', () => {
             to: 'now',
           }),
         );
-        await dashboard.waitForDashboardToLoad();
-        await dashboard.expandRow(rowName);
+        await dashboard.loadAllPanels();
         await expect
           .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
             intervals: [Timeouts.TEN_SECONDS],
@@ -381,16 +407,8 @@ pmmTest.describe('Sharded cluster', () => {
       pmmTest.setTimeout(Timeouts.SIXTY_MINUTES);
 
       const backupDetails = dashboard.mongo.backupDetails;
-      const {
-        agentsPanel,
-        byVersionPanel,
-        columns,
-        notNewestPanel,
-        rowName,
-        status,
-        unknownColor,
-        versions,
-      } = backupDetails.pbmAgentVersions;
+      const { agentsPanel, byVersionPanel, columns, notNewestPanel, status, unknownColor, versions } =
+        backupDetails.pbmAgentVersions;
       const failingAgents = backupDetails.failingAgents.panelName;
       const service = await api.inventoryApi.getServiceDetailsByRegexAndParameters('^rs203_', {
         cluster,
@@ -417,8 +435,7 @@ pmmTest.describe('Sharded cluster', () => {
               to: 'now',
             }),
           );
-          await dashboard.waitForDashboardToLoad();
-          await dashboard.expandRow(rowName);
+          await dashboard.loadAllPanels();
           await expect
             .poll(async () => dashboard.getBarChartBarsAfterRefresh(byVersionPanel), {
               intervals: [Timeouts.TEN_SECONDS],
@@ -553,8 +570,7 @@ pmmTest(
   "PMM-T3060 - Verify the arbiter of a PSA replica set isn't counted as a PBM agent @pmm-psmdb-integration",
   async ({ api, dashboard, mongoDbHelper, page, urlHelper }) => {
     const backupDetails = dashboard.mongo.backupDetails;
-    const { agentsPanel, byVersionPanel, notNewestPanel, rowName, status, versions } =
-      backupDetails.pbmAgentVersions;
+    const { agentsPanel, byVersionPanel, notNewestPanel, status, versions } = backupDetails.pbmAgentVersions;
     const services = await Promise.all(
       ['rs101', 'rs102'].map(async (member) =>
         api.inventoryApi.getServiceDetailsByRegexAndParameters(`^${member}_`, {
@@ -573,8 +589,7 @@ pmmTest(
           to: 'now',
         }),
       );
-      await dashboard.waitForDashboardToLoad();
-      await dashboard.expandRow(rowName);
+      await dashboard.loadAllPanels();
     });
 
     await expect

@@ -259,12 +259,14 @@ export default class MongoDBHelper {
       .toBeUndefined();
   };
 
-  // dnf install downgrades too when the version is older than the installed one.
+  // A PMM Client package install removes the PBM repository, and the OS repositories take minutes to load.
   setPbmVersion = (container: string, version: string) =>
     new CliHelper()
       .execute(
         `docker exec ${container} sh -c 'if rpm -q percona-backup-mongodb-${version}; then systemctl start pbm-agent;` +
-          ` else dnf install -y percona-backup-mongodb-${version}-1.el9 && systemctl restart pbm-agent; fi'`,
+          ' else percona-release enable pbm release' +
+          ` && dnf install -y --disablerepo="*" --enablerepo="pbm-release-*" percona-backup-mongodb-${version}-1.el9` +
+          " && systemctl restart pbm-agent; fi'",
         Timeouts.FIVE_MINUTES,
       )
       .assertSuccess();
