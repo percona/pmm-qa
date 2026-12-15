@@ -131,8 +131,9 @@ function keyDates(r) {
   const rc = (r.steps || []).find(s => s.n === "14" && s.state === "done");
   const ga = (r.steps || []).find(s => s.n === "29" && s.state === "done");
   const build = (rc?.link || "").match(/\/(\d+)\/?$/)?.[1];
-  const plan = r.dates || {};
-  return [["RC", day(plan.rc), day(rc?.at) + (rc?.at && build ? ` · #${build}` : "")], ["GA", day(plan.ga), day(ga?.at)]]
+  const plan = r.dates || {}, last = day(rc?.at), first = day(plan.rc_cut) || last;
+  const tag = d => d && d === last && build ? `${d} · #${build}` : d;
+  return [["RC", day(plan.rc), tag(first)], ["RC rebuild", "", last !== first ? tag(last) : ""], ["GA", day(plan.ga), day(ga?.at)]]
     .filter(([, planned, done]) => planned || done);
 }
 const badge = s => `<span class="badge s-${esc(s)}">${esc(s)}</span>`;
