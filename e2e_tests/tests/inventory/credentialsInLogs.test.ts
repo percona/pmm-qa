@@ -14,7 +14,7 @@ const remoteOptions: Record<string, { options: object; type: keyof AddServiceRes
 const remoteServices = serviceConnections.map((connection) => ({
   ...connection,
   ...remoteOptions[connection.name],
-  serviceName: `credentials_in_logs_${connection.name}`,
+  serviceName: `zz_credentials_in_logs_${connection.name}`,
   user: {
     password: `T2219_${connection.name}_secret_${suffix}`,
     username: `t2219_${connection.name}_${suffix}`,
