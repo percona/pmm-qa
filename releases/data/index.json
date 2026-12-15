@@ -2,9 +2,9 @@
   {
     "version": "3.12.0",
     "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-    "updated": "2026-12-15T19:45:00Z",
-    "run": "https://claude.ai/code/session_01N2LqFE7cKZiz3htUHsSp9y",
-    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797363764680009?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+    "updated": "2026-12-15T19:56:00Z",
+    "run": "https://claude.ai/code/session_01N2LqFCsPXdcKrujGdJ2f3W",
+    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797364508876469?thread_ts=1796806064.341619&cid=C07RY25R4EA",
     "steps": [
       {
         "n": "1",
@@ -181,10 +181,10 @@
         "phase": "Sign-off",
         "name": "Sign-off: RC",
         "owner": "RC",
-        "state": "waiting",
-        "at": "",
-        "link": "",
-        "note": "Waits on RC."
+        "state": "done",
+        "at": "2026-12-15T19:55:08Z",
+        "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797364508876469?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+        "note": "RC #109"
       },
       {
         "n": "27-PM",
