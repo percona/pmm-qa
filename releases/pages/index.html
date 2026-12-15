@@ -126,7 +126,7 @@ const safeUrl = u => /^https:\/\//.test(u || "") ? u : "";
 const when = iso => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" :
   d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
 const day = iso => { if (!iso) return ""; const d = new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso); return isNaN(d) ? "" :
-  d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
+  d.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }); };
 function keyDates(r) {
   const rc = (r.steps || []).find(s => s.n === "14" && s.state === "done");
   const ga = (r.steps || []).find(s => s.n === "29" && s.state === "done");
