@@ -353,7 +353,7 @@ const pmmTest = base.extend<{
   },
   operationsNodesPage: async ({ page }, use) => await use(new OperationsNodesPage(page)),
   operationsSettingsPage: async ({ page }, use) => await use(new OperationsSettingsPage(page)),
-  // The last empty install target, which the install tests take only when the stack has few.
+  // The last empty install target; the same node as operationsInstallTarget when the stack has only one.
   operationsSpareTarget: async ({ operationsEnv }, use, testInfo) => {
     const [target] = operationsEnv.install_targets
       .filter(({ empty, pmm_node_id }) => empty && pmm_node_id)

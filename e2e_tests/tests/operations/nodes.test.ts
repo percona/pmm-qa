@@ -104,10 +104,14 @@ pmmTest(
       'Verify the scan history shows a scan of that node alone, which it answered',
       async () => {
         await operationsApi.waitForScan(scanId);
-        await page.goto(`${operationsAutomationsPage.url}?tab=scans&expand=${scanId}`);
+        await page.goto(operationsAutomationsPage.scanUrl(scanId));
 
-        for (const cell of ['Success', String(member.pmm_node_id), '1 in scope, 1 reachable, 1 answered']) {
-          await expect(operationsAutomationsPage.builders.expandedScanCell(cell)).toBeVisible();
+        for (const cell of [
+          operationsAutomationsPage.builders.expandedScanStatus('Success'),
+          operationsAutomationsPage.builders.expandedScanCell(String(member.pmm_node_id)),
+          operationsAutomationsPage.builders.expandedScanReach(1),
+        ]) {
+          await expect(cell).toBeVisible();
         }
 
         await expect(
@@ -147,11 +151,10 @@ pmmTest(
       'Verify the scan history shows a scan of the two selected nodes, which both answered',
       async () => {
         await operationsApi.waitForScan(selectionScanId);
-        await page.goto(`${operationsAutomationsPage.url}?tab=scans&expand=${selectionScanId}`);
+        await page.goto(operationsAutomationsPage.scanUrl(selectionScanId));
 
-        for (const cell of ['Success', '2 in scope, 2 reachable, 2 answered']) {
-          await expect(operationsAutomationsPage.builders.expandedScanCell(cell)).toBeVisible();
-        }
+        await expect(operationsAutomationsPage.builders.expandedScanStatus('Success')).toBeVisible();
+        await expect(operationsAutomationsPage.builders.expandedScanReach(2)).toBeVisible();
 
         for (const nodeName of [member.node_name, operationsSpareTarget.nodeName]) {
           await expect(operationsAutomationsPage.builders.scannedNodeAnswered(nodeName, 'yes')).toBeVisible();
@@ -208,11 +211,12 @@ pmmTest(
     const failingNodes = operationsFaultNodes.filter(
       (node) => expectedFault(node.fault).scanFails === 'node',
     );
-    const emptyRow = operationsNodesPage.builders.nodeRow(operationsSpareTarget.nodeName);
-    const memberRow = operationsNodesPage.builders.nodeRow(member.node_name);
 
     expect(member, 'the stack has a replica set member').toBeDefined();
     expect(failingNodes, 'the stack has fault nodes whose scan fails').not.toHaveLength(0);
+
+    const emptyRow = operationsNodesPage.builders.nodeRow(operationsSpareTarget.nodeName);
+    const memberRow = operationsNodesPage.builders.nodeRow(member.node_name);
 
     await pmmTest.step('Open Nodes from Install MongoDB in Automations', async () => {
       await page.goto(operationsAutomationsPage.url);

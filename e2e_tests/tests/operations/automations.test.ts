@@ -44,9 +44,9 @@ pmmTest(
     await pmmTest.step(
       'Verify the scan reaches every node but the failing fault nodes, node by node',
       async () => {
-        await page.goto(`${operationsAutomationsPage.url}?tab=scans&expand=${scanId}`);
+        await page.goto(operationsAutomationsPage.scanUrl(scanId));
         await expect(
-          operationsAutomationsPage.builders.expandedScanCell(
+          operationsAutomationsPage.builders.expandedScanStatus(
             failingNodes + failingServices > 0 ? 'Partial' : 'Success',
           ),
         ).toBeVisible();

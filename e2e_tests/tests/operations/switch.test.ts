@@ -1,26 +1,26 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 
-pmmTest.beforeEach(async ({ grafanaHelper }) => {
+let operationsFound: boolean | undefined;
+
+pmmTest.beforeEach(async ({ api, grafanaHelper, operationsEnv }) => {
+  operationsFound = (await api.settingsApi.getSettings()).settings.om_enabled;
+  expect(operationsFound, `Operations is on in the PMM at ${operationsEnv.pmm.url}`).toBe(true);
   await grafanaHelper.authorizeSession();
 });
 
 pmmTest.afterEach(async ({ api, operationsEnv }) => {
-  const enabled = operationsEnv.capabilities.operations_enabled ?? true;
-
-  await api.settingsApi.updateSettings({ enable_om: enabled });
+  await api.settingsApi.updateSettings({ enable_om: operationsFound });
   expect(
     (await api.settingsApi.getSettings()).settings.om_enabled,
-    'Operations is back as the stack had it',
-  ).toBe(enabled);
+    `Operations is back as the test found it in the PMM at ${operationsEnv.pmm.url}`,
+  ).toBe(operationsFound);
 });
 
 pmmTest(
   'PMM-TXXXX - Verify switching Operations off in Settings leaves only a notice behind its links, and switching it on brings it back @operations',
-  async ({ operationsEnv, operationsFleetPage, operationsNodesPage, page, settingsPage }) => {
+  async ({ operationsFleetPage, operationsNodesPage, page, settingsPage }) => {
     const operationsSwitch = settingsPage.buttons.toggles.operations.input;
-
-    expect(operationsEnv.capabilities.operations_enabled, 'Operations is on in PMM').toBe(true);
 
     await pmmTest.step('Switch Operations off in Advanced Settings', async () => {
       await page.goto(settingsPage.urls.advanced);
