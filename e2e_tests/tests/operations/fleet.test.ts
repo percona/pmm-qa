@@ -82,7 +82,9 @@ pmmTest(
         const memberState = member.role.toUpperCase();
 
         await pmmTest.step(`Verify ${serviceName}`, async () => {
-          await expect(operationsFleetPage.builders.memberCell(serviceName, 'Up')).toBeVisible();
+          await expect(
+            operationsFleetPage.builders.memberCell(serviceName, operationsFleetPage.up),
+          ).toBeVisible();
           await operationsFleetPage.builders.memberCell(serviceName, memberState).click();
 
           for (const [label, value] of Object.entries({
