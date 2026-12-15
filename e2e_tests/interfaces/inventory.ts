@@ -176,6 +176,7 @@ export interface AddServiceResponse {
     postgres_exporter?: { enabled_collectors: string[] };
     service: { node_id: string; service_id: string };
   };
+  proxysql?: { service: { node_id: string; service_id: string } };
   valkey?: { service: { node_id: string; service_id: string } };
 }
 
