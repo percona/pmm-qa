@@ -54,6 +54,28 @@ export default class GrafanaApi {
     return (await response.json()).uid as string;
   };
 
+  createServiceAccountToken = async (name: string, role: 'Editor' | 'Viewer') => {
+    const headers = GrafanaHelper.getAuthHeader();
+    const account = await this.request.post(apiEndpoints.grafana.serviceAccounts, {
+      data: { name, role },
+      headers,
+    });
+
+    expect(account.status(), await account.text()).toEqual(201);
+
+    const { id } = (await account.json()) as { id: number };
+    const token = await this.request.post(`${apiEndpoints.grafana.serviceAccounts}/${id}/tokens`, {
+      data: { name },
+      headers,
+    });
+
+    if (token.status() !== 200) await this.deleteServiceAccount(id);
+
+    expect(token.status(), await token.text()).toEqual(200);
+
+    return { id, key: ((await token.json()) as { key: string }).key };
+  };
+
   deleteDashboard = async (uid: string): Promise<void> => {
     await expect(async () => {
       const response = await this.request.delete(`${apiEndpoints.grafana.dashboardByUid}/${uid}`, {
@@ -83,6 +105,14 @@ export default class GrafanaApi {
 
       expect(response.status()).toEqual(200);
     }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TWO_MINUTES });
+  };
+
+  deleteServiceAccount = async (id: number) => {
+    const response = await this.request.delete(`${apiEndpoints.grafana.serviceAccounts}/${id}`, {
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status(), await response.text()).toEqual(200);
   };
 
   enableServiceAccount = async (name: string): Promise<void> => {

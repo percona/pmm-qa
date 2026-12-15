@@ -144,6 +144,13 @@ jobs:
           repository: percona/pmm-qa
           ref: ${{ env.PMM_QA_BRANCH }}
           path: pmm-qa
+      - name: Prepare the runner (resilient apt-get update, free host ports 80/443)
+        run: |
+          script=pmm-qa/.github/scripts/prepare-gh-runner.sh
+          # Older pmm-qa refs checked out by callers predate the script.
+          [[ -f $script ]] || { echo "$script is not on this pmm-qa ref"; exit 0; }
+          bash "$script"
+
       - name: Start PMM Server (old image)
         run: |
           docker network create pmm-qa || true
@@ -160,7 +167,7 @@ jobs:
           
             docker run --detach --restart always --network pmm-qa \
               -e PMM_ENABLE_UPDATES=1 -e PMM_ENABLE_INTERNAL_PG_QAN=1 \
-              --publish 80:8080 --publish 443:8443 \
+              --publish 127.0.0.1:80:8080 --publish 127.0.0.1:443:8443 \
               -e PMM_ENABLE_TELEMETRY=0 \
               -e PMM_DEV_UPDATE_DOCKER_IMAGE="$UPGRADE_TAG" \
               -e PMM_WATCHTOWER_HOST=http://watchtower:8080 \
@@ -170,7 +177,7 @@ jobs:
           else
             docker run --detach --restart always --network pmm-qa \
               -e PMM_ENABLE_UPDATES=1 -e PMM_ENABLE_INTERNAL_PG_QAN=1 \
-              --publish 80:8080 --publish 443:8443 \
+              --publish 127.0.0.1:80:8080 --publish 127.0.0.1:443:8443 \
               -e PMM_ENABLE_TELEMETRY=0 \
               -e GF_SECURITY_DISABLE_BRUTE_FORCE_LOGIN_PROTECTION=true \
               --volume pmm-volume:/srv --name pmm-server "$DOCKER_TAG"
@@ -261,7 +268,7 @@ jobs:
             -e PMM_ENABLE_UPDATES=1 -e PMM_ENABLE_INTERNAL_PG_QAN=1 \
             -e PMM_ENABLE_TELEMETRY=0 \
             -e GF_SECURITY_DISABLE_BRUTE_FORCE_LOGIN_PROTECTION=true \
-            --publish 80:8080 --publish 443:8443 \
+            --publish 127.0.0.1:80:8080 --publish 127.0.0.1:443:8443 \
             --volumes-from pmm-server-old --name pmm-server "$UPGRADE_TAG"
           # shellcheck disable=SC2016 # PMM_URL expands in the inner bash from the step env
           timeout 200 bash -c 'until [ "$(curl -s -o /dev/null -w "%{http_code}" "$PMM_URL/v1/server/readyz")" = 200 ]; do sleep 5; done'

@@ -156,6 +156,49 @@ export default class MySQLHelper {
 
 const cliHelper = new CliHelper();
 
+// MariaDB 11 images ship only the mariadb client.
+export const execRootSql = (container: string, password: string, sql: string) =>
+  cliHelper
+    .execSilent(
+      `docker exec ${container} sh -c ${CliHelper.shellQuote(
+        `$(command -v mariadb || command -v mysql) -uroot -p${password} -e ${CliHelper.shellQuote(sql)}`,
+      )}`,
+    )
+    .assertSuccess();
+
+// The client stops first, so it opens no connection after the list of the ones to kill is read.
+export const killSchemaConnections = (container: string, password: string, schema: string) =>
+  cliHelper.execSilent(
+    `docker exec ${container} sh -c ${CliHelper.shellQuote(
+      `pkill -x mysqlslap; export MYSQL_PWD=${CliHelper.shellQuote(password)}; mysql -uroot -N -e "SELECT CONCAT('KILL ', ID, ';') FROM performance_schema.processlist WHERE DB = '${schema}'" | mysql -uroot --force`,
+    )}`,
+  );
+
+export const openSleepingConnections = (
+  container: string,
+  password: string,
+  { connections, schema, seconds }: { connections: number; schema: string; seconds: number },
+) => {
+  execRootSql(container, password, `CREATE DATABASE IF NOT EXISTS ${schema}`);
+  // docker exec starts with 1,024 open files, too few for the client's connections.
+  cliHelper
+    .execSilent(
+      `docker exec -d ${container} sh -c ${CliHelper.shellQuote(
+        `ulimit -n 4096; MYSQL_PWD=${CliHelper.shellQuote(password)} mysqlslap -uroot --create-schema=${schema} --concurrency=${connections} --number-of-queries=${connections} --iterations=1 --query="SELECT SLEEP(${seconds})"`,
+      )}`,
+    )
+    .assertSuccess();
+};
+
+export const queryRootNumber = (container: string, password: string, sql: string) =>
+  Number(execRootSql(container, password, sql).getStdOutLines().at(-1));
+
+export const singleNodePsContainer = () =>
+  cliHelper
+    .execSilent("docker ps --filter label=pmm-qa.ps.setup-type=single --format '{{.Names}}'")
+    .assertSuccess()
+    .stdout.trim();
+
 /**
  * Runs SETUP in the pmm-framework MariaDB CONTAINER, then restarts MariaDB under systemd and waits until it answers.
  * Performance Schema is read only at startup, so changing it needs the restart.

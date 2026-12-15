@@ -1,5 +1,10 @@
 import CliHelper from '@helpers/cli.helper';
 import K8sHelper from '@helpers/k8s.helper';
+import GrafanaDatabaseHelper, {
+  grafanaExited,
+  supervisordLog,
+  supervisordStarted,
+} from '@helpers/grafanaDatabase.helper';
 import GrafanaHelper from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
 // Type-only: keeps this helper free of a runtime dependency on the api layer.
@@ -7,7 +12,7 @@ import type HaApi from '@api/ha.api';
 import type Api from '@api/api';
 import { AgentStatus } from '@interfaces/inventory';
 import apiEndpoints from '@helpers/apiEndpoints';
-import { HaNodesResponse, HaStatusResponse } from '@interfaces/ha';
+import { HaNodesResponse, HaPmmAgentConnection, HaStatusResponse } from '@interfaces/ha';
 import { expect } from '@playwright/test';
 import pmmTest from '@fixtures/pmmTest';
 
@@ -16,6 +21,8 @@ const pmmManagedLog = '/srv/logs/pmm-managed.log';
 const pmmServerPort = 8_443;
 
 export const pmmServerPodSelector = 'app.kubernetes.io/component=pmm-server';
+export const pmmClientPodSelector = 'app.kubernetes.io/component=pmm-client';
+export const pgDbPodSelector = 'postgres-operator.crunchydata.com/data=postgres';
 /** The `pmm-ha` chart default. */
 export const defaultReplicas = 3;
 /** The `pmm-ha` chart default for `clickhouse.keeper.replicasCount`. */
@@ -39,6 +46,22 @@ const parseVersion = (body: string): unknown => {
  */
 export default class HaClusterHelper {
   constructor(private k8sHelper: K8sHelper = new K8sHelper()) {}
+
+  /** The chart registers each PMM Client pod as the Node `<namespace>-<pod name>`. */
+  clientNodeName = (podName: string): string => `${this.k8sHelper.namespace}-${podName}`;
+
+  clientNodeNames = (): string[] => this.clientPodNames().map(this.clientNodeName);
+
+  clientPodNames = (): string[] => this.k8sHelper.getPodNames(pmmClientPodSelector).sort();
+
+  /** Lines of `file` in the pod matching `pattern`, after the last line matching `startPattern` when one is given. */
+  countLogLines = (podName: string, file: string, pattern: string, startPattern?: string): number =>
+    Number(
+      this.k8sHelper
+        .execInPod(podName, GrafanaDatabaseHelper.countLines(file, pattern, startPattern), { silent: true })
+        .assertSuccess()
+        .stdout.trim(),
+    );
 
   /**
    * The chart's `dataRetentionDays`, read from what it rendered rather than from the settings API:
@@ -97,6 +120,87 @@ export default class HaClusterHelper {
   };
 
   /**
+   * A pg-db sidecar adds its services once, and an attempt made while PMM's own pg-db switches primaries fails for
+   * good (PMM-15794). Running its prerun script again adds them through the pmm-agent already connected.
+   */
+  ensurePgDbMonitored = async (api: Api): Promise<void> => {
+    const podNames = this.k8sHelper.getPodNames(pgDbPodSelector);
+
+    expect(podNames.length, `Pods matching "${pgDbPodSelector}"`).toBeGreaterThan(0);
+
+    const serviceNames = (podName: string): string[] => [
+      `${this.k8sHelper.namespace}-${podName}`,
+      `${this.k8sHelper.namespace}-${podName}-patroni-external`,
+    ];
+
+    // By service_id: a removed service's up series stays queryable for minutes under the same name.
+    const silentServices = async (): Promise<Map<string, (string | undefined)[]>> => {
+      const serviceIds = new Map(
+        (await api.inventoryApi.getServices()).services.map(({ service_id, service_name }) => [
+          service_name,
+          service_id,
+        ]),
+      );
+      // A range, not an instant query: that one still returns a series for minutes after its exporter stopped.
+      const reporting = new Set(
+        (
+          await api.prometheusApi.instantQuery(
+            `max by (service_id) (max_over_time(up{service_name=~".+-pg-db-.+"}[90s])) == 1`,
+            { nocache: '1' },
+          )
+        ).map(({ metric }) => metric.service_id),
+      );
+      const silent = new Map<string, (string | undefined)[]>();
+
+      for (const podName of podNames) {
+        const ids = serviceNames(podName)
+          .map((name) => serviceIds.get(name))
+          .filter((id) => !id || !reporting.has(id));
+
+        if (ids.length > 0) silent.set(podName, ids);
+      }
+
+      return silent;
+    };
+
+    let silent: Map<string, (string | undefined)[]> | undefined;
+    let lastError: unknown;
+
+    await expect(async () => {
+      silent = await silentServices();
+
+      expect([...silent.keys()]).toEqual([]);
+    })
+      .toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.TWO_MINUTES })
+      .catch((error: unknown) => {
+        lastError = error;
+      });
+
+    if (!silent) throw new Error(`Could not read the pg-db services from PMM: ${String(lastError)}`);
+    if (silent.size === 0) return;
+
+    console.log(
+      `PMM-15794: adding the services of ${[...silent.keys()].join(', ')} again, PMM does not monitor them`,
+    );
+
+    for (const [podName, ids] of silent) {
+      for (const id of ids) if (id) await api.managementApi.removeService(id);
+
+      // Each step of the script runs even when the one before it fails, so the service PMM kept only reports it exists.
+      this.k8sHelper.execInPod(podName, `sh -c 'sh -c "$PMM_AGENT_PRERUN_SCRIPT"'`, {
+        container: 'pmm-client',
+      });
+    }
+
+    await expect(async () => {
+      expect(
+        [...(await silentServices()).keys()],
+        'Every pg-db pod reports through both of its services',
+      ).toEqual([]);
+    }).toPass({ intervals: [Timeouts.TEN_SECONDS], timeout: Timeouts.FIVE_MINUTES });
+  };
+
+  /**
    * Brings the cluster back to `replicas` ready and *reachable* nodes. A run
    * killed mid-scale-down never reaches its cleanup, so the next one repairs.
    */
@@ -114,18 +218,24 @@ export default class HaClusterHelper {
     await this.waitForApiServing(haApi);
   };
 
-  /** Restarts the current leader and returns the pod that takes over, once the API serves again. */
-  failoverLeader = async (haApi: HaApi, timeout: Timeouts = Timeouts.FIVE_MINUTES): Promise<string> => {
-    const initialLeader = await this.waitForLeaderChange(undefined, timeout);
+  /** Restarts `leader`, a leader read earlier, and returns the pod that leads after it, once the API serves again. */
+  failoverFrom = async (
+    haApi: HaApi,
+    leader: string,
+    timeout: Timeouts = Timeouts.FIVE_MINUTES,
+  ): Promise<string> => {
+    this.k8sHelper.deletePod(leader).assertSuccess();
 
-    this.k8sHelper.deletePod(initialLeader).assertSuccess();
-
-    const newLeader = await this.waitForLeaderChange(initialLeader, timeout);
+    const newLeader = await this.waitForLeaderChange(leader, timeout);
 
     await this.waitForApiServing(haApi, timeout);
 
     return newLeader;
   };
+
+  /** Restarts the current leader and returns the pod that takes over, once the API serves again. */
+  failoverLeader = async (haApi: HaApi, timeout: Timeouts = Timeouts.FIVE_MINUTES): Promise<string> =>
+    await this.failoverFrom(haApi, await this.waitForLeaderChange(undefined, timeout), timeout);
 
   /** How Grafana itself reaches the shared PostgreSQL, read from the pod rather than from the API under test. */
   grafanaDatabaseEnv = (podName: string): Record<string, string> => {
@@ -213,6 +323,30 @@ export default class HaClusterHelper {
     return parsed as HaNodesResponse;
   };
 
+  /** Connected pmm-agents and their replica: a PMM Server pod's own, a PMM Client pod's the leader (via HAProxy). */
+  pmmAgentConnections = async (
+    api: Api,
+    leader: string,
+    serverPodNames: string[],
+    timeout: Timeouts = Timeouts.TWO_MINUTES,
+  ): Promise<HaPmmAgentConnection[]> => {
+    const [clientPod] = this.clientPodNames();
+
+    if (!clientPod) throw new Error('The pmm-ha chart runs no PMM Client pods');
+
+    const clientNode = this.clientNodeName(clientPod);
+    const connected = await api.inventoryApi.waitForPmmAgentsConnected(
+      [...serverPodNames, clientNode],
+      timeout,
+    );
+
+    return connected.map((agent) =>
+      agent.nodeName === clientNode
+        ? { ...agent, hostname: clientPod, replica: leader }
+        : { ...agent, hostname: agent.nodeName, replica: agent.nodeName },
+    );
+  };
+
   podNames = (): string[] => this.k8sHelper.getPodNames(pmmServerPodSelector).sort();
 
   /** Like {@link nodesFromPod}, for any call: the pod itself answers, not the leader HAProxy routes to. */
@@ -259,6 +393,18 @@ export default class HaClusterHelper {
     }
 
     return names[0];
+  };
+
+  /** Fails when the pod logged no supervisord start, or Grafana exited since the last one. */
+  verifyGrafanaDidNotExit = (podName: string) => {
+    expect(
+      this.countLogLines(podName, supervisordLog, supervisordStarted),
+      `${podName} must have logged a supervisord start`,
+    ).toBeGreaterThan(0);
+    expect(
+      this.countLogLines(podName, supervisordLog, grafanaExited, supervisordStarted),
+      `Grafana exits on ${podName}`,
+    ).toEqual(0);
   };
 
   verifyHaEnabled = async (haApi: HaApi): Promise<void> =>

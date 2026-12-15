@@ -7,8 +7,12 @@ export default class DataSourcesPage extends BasePage {
   exploreUrl = 'graph/explore';
   listUrl = 'graph/datasources';
   builders = {
+    // A card's text is the data source name, then its type: anchor on the whole name, so "ClickHouse"
+    // does not also match a "ClickHouse-OTEL" card.
     exploreDataSourceCard: (dataSourceName: string) =>
-      this.grafanaIframe().getByTestId('data-source-card').filter({ hasText: dataSourceName }),
+      this.grafanaIframe()
+        .getByTestId('data-source-card')
+        .filter({ hasText: new RegExp(`^${dataSourceName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`) }),
     exploreDataSourceName: (dataSourceName: string) =>
       this.grafanaIframe().getByText(dataSourceName, { exact: true }).first(),
     pluginCard: (pluginName: string) =>

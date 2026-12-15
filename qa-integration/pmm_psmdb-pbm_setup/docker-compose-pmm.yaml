@@ -9,7 +9,7 @@ services:
       - "PMM_ENABLE_TELEMETRY=0"
       - "GF_SECURITY_ADMIN_PASSWORD=${ADMIN_PASSWORD:-password}"
     ports:
-      - "443:8443"
+      - "${PMM_BIND_ADDRESS:-0.0.0.0}:443:8443"
       - "8081:8080"
     networks:
       - qa-integration

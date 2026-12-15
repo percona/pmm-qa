@@ -1,3 +1,9 @@
+export interface ConnectedPmmAgent {
+  nodeId: string;
+  nodeName: string;
+  pmmAgentId: string;
+}
+
 export interface NodeAgent {
   agent_id: string;
   agent_type: string;
@@ -8,8 +14,10 @@ export interface NodeAgent {
 export interface InventoryAgent {
   agent_id: string;
   connected?: boolean;
+  enabled_collectors?: string[];
   process_exec_path?: string;
   service_id?: string;
+  status?: string;
 }
 
 export type GetAgents = Record<string, InventoryAgent[]>;
@@ -84,6 +92,7 @@ export interface GetService {
       };
       disabled: boolean;
       disabled_collectors: string[];
+      enabled_collectors: string[];
       listen_port: 0;
       log_level: string;
       max_query_length: 0;
@@ -139,6 +148,11 @@ export interface GetService {
 
 export type ServiceAgent = GetService['agents'][number];
 
+export interface UpdateServiceResponse {
+  after: GetService;
+  before: GetService;
+}
+
 export interface AddRdsParameters {
   address: string;
   awsAccessKey: string;
@@ -158,7 +172,10 @@ export interface AddRdsParameters {
 export interface AddServiceResponse {
   mongodb?: { service: { node_id: string; service_id: string } };
   mysql?: { service: { node_id: string; service_id: string } };
-  postgresql?: { service: { node_id: string; service_id: string } };
+  postgresql?: {
+    postgres_exporter?: { enabled_collectors: string[] };
+    service: { node_id: string; service_id: string };
+  };
   valkey?: { service: { node_id: string; service_id: string } };
 }
 
