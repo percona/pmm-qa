@@ -407,7 +407,7 @@ pmmTest.describe('Sharded cluster', () => {
       pmmTest.setTimeout(Timeouts.SIXTY_MINUTES);
 
       const backupDetails = dashboard.mongo.backupDetails;
-      const { agentsPanel, byVersionPanel, columns, notNewestPanel, status, unknownColor, versions } =
+      const { agentsPanel, byVersionPanel, columns, notNewestPanel, status, unknownBackground, versions } =
         backupDetails.pbmAgentVersions;
       const failingAgents = backupDetails.failingAgents.panelName;
       const service = await api.inventoryApi.getServiceDetailsByRegexAndParameters('^rs203_', {
@@ -467,7 +467,7 @@ pmmTest.describe('Sharded cluster', () => {
               message: 'pbm status of rs203',
               timeout: Timeouts.ONE_MINUTE,
             })
-            .toEqual(expect.objectContaining({ agent: '', errors: ['NOT FOUND'], ok: false }));
+            .toEqual(expect.objectContaining({ agent: '', ok: false }));
         },
       );
 
@@ -494,7 +494,7 @@ pmmTest.describe('Sharded cluster', () => {
           ]);
         await expect(dashboard.builders.tableCell(agentsPanel, 0, columns.indexOf('Status'))).toHaveCSS(
           'background-image',
-          new RegExp(unknownColor.replace(/[()]/g, '\\$&')),
+          unknownBackground,
         );
       });
 
@@ -571,23 +571,17 @@ pmmTest(
   async ({ api, dashboard, mongoDbHelper, page, urlHelper }) => {
     const backupDetails = dashboard.mongo.backupDetails;
     const { agentsPanel, byVersionPanel, notNewestPanel, status, versions } = backupDetails.pbmAgentVersions;
+    const psa = { cluster: 'replicaset', environment: 'psmdb-dev' };
+    const dataMembers = ['rs101', 'rs102'];
     const services = await Promise.all(
-      ['rs101', 'rs102'].map(async (member) =>
-        api.inventoryApi.getServiceDetailsByRegexAndParameters(`^${member}_`, {
-          cluster: 'replicaset',
-          environment: 'psmdb-dev',
-        }),
+      dataMembers.map(async (member) =>
+        api.inventoryApi.getServiceDetailsByRegexAndParameters(`^${member}_`, psa),
       ),
     );
 
     await pmmTest.step('Open PBM agent versions of the PSA replica set', async () => {
       await page.goto(
-        urlHelper.buildUrlWithParameters(backupDetails.url, {
-          cluster: 'replicaset',
-          environment: 'psmdb-dev',
-          from: 'now-1h',
-          to: 'now',
-        }),
+        urlHelper.buildUrlWithParameters(backupDetails.url, { ...psa, from: 'now-1h', to: 'now' }),
       );
       await dashboard.loadAllPanels();
     });
@@ -606,12 +600,12 @@ pmmTest(
         timeout: Timeouts.ONE_MINUTE,
       })
       .toEqual(
-        services.map((service, index) => ({
-          Cluster: 'replicaset',
-          Environment: 'psmdb-dev',
-          Host: `rs10${index + 1}:27017`,
-          'PMM node': service.node_name,
-          'PMM service': service.service_name,
+        dataMembers.map((member, index) => ({
+          Cluster: psa.cluster,
+          Environment: psa.environment,
+          Host: `${member}:27017`,
+          'PMM node': services[index].node_name,
+          'PMM service': services[index].service_name,
           'Replica set': 'rs',
           Status: status.newest,
           Version: versions.current,

@@ -52,7 +52,7 @@ export default class MongodbBackupDetails implements DashboardInterface {
     rowName: 'PBM agent versions',
     rowTitles: ['Overview', 'Status', 'Details', 'PBM agent versions'],
     status: { newest: 'Newest', notNewest: 'Not the newest', unknown: 'Unknown' },
-    unknownColor: 'rgba(128, 128, 128, 0.25)',
+    unknownBackground: /rgba\(128, 128, 128, 0\.25\)/,
     versions: { current: '2.9.1', newer: '2.10.0', older: '2.8.0' },
   };
 }
