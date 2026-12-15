@@ -5,7 +5,7 @@ export default class OperationsFleetPage extends BasePage {
   readonly url = 'pmm-ui/operations';
   readonly clusterTypeLabels = { replicaset: 'Replica set', sharded: 'Sharded', standalone: 'Standalone' };
   readonly processLabels = { arbiter: 'Arbiter', mongod: 'mongod' };
-  readonly up = 'Up';
+  readonly statusLabels = { healthy: 'Healthy', up: 'Up' };
   builders = {
     clusterCell: (clusterName: string, type: string, text: string) =>
       this.page
