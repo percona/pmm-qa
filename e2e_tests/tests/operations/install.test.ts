@@ -79,7 +79,10 @@ pmmTest(
 
     await pmmTest.step('Abort the install while it installs packages', async () => {
       await expect(
-        operationsAutomationsPage.builders.installProgress(replicaSetName, 'Installing packages'),
+        operationsAutomationsPage.builders.installProgress(
+          replicaSetName,
+          operationsAutomationsPage.steps.installPackages,
+        ),
       ).toBeVisible({ timeout: Timeouts.TWO_MINUTES });
       await operationsAutomationsPage.builders.abortButton(replicaSetName).click();
       await operationsAutomationsPage.buttons.confirmAbort.click();
@@ -92,7 +95,11 @@ pmmTest(
         timeout: Timeouts.FIVE_MINUTES,
       });
       await expect(
-        operationsAutomationsPage.builders.installStep(replicaSetName, 'Removing packages', 'Succeeded'),
+        operationsAutomationsPage.builders.installStep(
+          replicaSetName,
+          operationsAutomationsPage.steps.removePackages,
+          'Succeeded',
+        ),
       ).toBeVisible();
     });
 

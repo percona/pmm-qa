@@ -6,11 +6,15 @@ import apiEndpoints from '@helpers/apiEndpoints';
 export default class OperationsAutomationsPage extends BasePage {
   readonly url = 'pmm-ui/operations/automations';
   readonly adminRoleRequired = 'Admin role required';
+  readonly steps = { installPackages: 'Installing packages', removePackages: 'Removing packages' };
   builders = {
     abortButton: (replicaSetName: string) =>
       this.builders.installPanel(replicaSetName).getByRole('button', { exact: true, name: 'Abort' }),
     expandedScanCell: (text: string) =>
       this.elements.expandedScan.getByRole('cell', { exact: true, name: text }),
+    expandedScanReach: (nodes: number) =>
+      this.builders.expandedScanCell(`${nodes} in scope, ${nodes} reachable, ${nodes} answered`),
+    expandedScanStatus: (status: 'Partial' | 'Success') => this.builders.expandedScanCell(status),
     failedStep: (replicaSetName: string, step: string, error: string) =>
       this.builders
         .installStep(replicaSetName, step, 'Failed')
@@ -78,6 +82,8 @@ export default class OperationsAutomationsPage extends BasePage {
   };
   inputs = {};
   messages = {};
+
+  readonly scanUrl = (scanId: string) => `${this.url}?tab=scans&expand=${scanId}`;
 
   startScan = async (button: Locator) => {
     const [response] = await Promise.all([
