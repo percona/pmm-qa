@@ -4,7 +4,6 @@ import { AddServiceResponse } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 
 const suffix = Date.now();
-const logUser = { password: `T2219_secret_${suffix}`, username: `t2219_user_${suffix}` };
 const remoteOptions: Record<string, { options: object; type: keyof AddServiceResponse }> = {
   pdpgsql: { options: { qan_postgresql_pgstatements_agent: true }, type: 'postgresql' },
   proxysql: { options: {}, type: 'proxysql' },
@@ -16,19 +15,23 @@ const remoteServices = serviceConnections.map((connection) => ({
   ...connection,
   ...remoteOptions[connection.name],
   serviceName: `credentials_in_logs_${connection.name}`,
+  user: {
+    password: `T2219_${connection.name}_secret_${suffix}`,
+    username: `t2219_${connection.name}_${suffix}`,
+  },
 }));
 const logFiles = ['pmm-agent.log', 'pmm-managed.log'];
 
 pmmTest.afterEach(async ({ api, cliHelper, credentials, dockerHelper }) => {
   await api.inventoryApi.removeNodesByName(remoteServices.map(({ serviceName }) => serviceName));
 
-  for (const { dropUser, serviceRegex } of remoteServices) {
+  for (const { dropUser, serviceRegex, user } of remoteServices) {
     const container = await dockerHelper.getServiceContainer(
       api,
       await api.inventoryApi.getServiceDetailsByRegex(serviceRegex),
     );
 
-    cliHelper.execSilent(dropUser(container, credentials, logUser)).assertSuccess();
+    cliHelper.execSilent(dropUser(container, credentials, user)).assertSuccess();
   }
 });
 
@@ -40,12 +43,20 @@ pmmTest(
       async () => {
         const ids: string[] = [];
 
-        for (const { createUser, exporterType, options, serviceName, serviceRegex, type } of remoteServices) {
+        for (const {
+          createUser,
+          exporterType,
+          options,
+          serviceName,
+          serviceRegex,
+          type,
+          user,
+        } of remoteServices) {
           const framework = await api.inventoryApi.getServiceDetailsByRegex(serviceRegex);
           const address = await api.inventoryApi.getNodeAddress(framework.node_id);
 
           cliHelper
-            .execSilent(createUser(dockerHelper.getContainerByAddress(address), credentials, logUser))
+            .execSilent(createUser(dockerHelper.getContainerByAddress(address), credentials, user))
             .assertSuccess();
 
           const { service_id } = await api.managementApi.addRemoteDatabase(
@@ -54,7 +65,7 @@ pmmTest(
             framework.port,
             {
               address,
-              ...logUser,
+              ...user,
               ...options,
             },
           );
@@ -67,20 +78,25 @@ pmmTest(
       },
     );
 
-    for (const file of logFiles) {
-      await pmmTest.step(`${file} configures the exporters without their credentials`, async () => {
-        const log = await api.serverApi.getLogFile(file);
+    await pmmTest.step('PMM Server logs configure the exporters without their credentials', async () => {
+      const logs = await Promise.all(
+        logFiles.map(async (file) => {
+          const log = await api.serverApi.getLogFile(file);
 
-        expect(
-          exporterIds.filter((id) => !log.includes(id)),
-          `${file} must log every new exporter`,
-        ).toEqual([]);
-        expect(
-          Object.values(logUser).filter((value) => log.includes(value)),
-          `${file} must not contain the database username or password`,
-        ).toEqual([]);
-        expect(log, `${file} must redact the credentials it logs`).toContain('***REDACTED***');
-      });
-    }
+          return {
+            file,
+            leaked: remoteServices
+              .flatMap(({ user: { password, username } }) => [password, `${username}:`, `${username}@`])
+              .filter((value) => log.includes(value)),
+            missingExporters: exporterIds.filter((id) => !log.includes(id)),
+            redacted: log.includes('***REDACTED***'),
+          };
+        }),
+      );
+
+      expect(logs, 'each log must name every new exporter and redact its password and DSN').toEqual(
+        logFiles.map((file) => ({ file, leaked: [], missingExporters: [], redacted: true })),
+      );
+    });
   },
 );
