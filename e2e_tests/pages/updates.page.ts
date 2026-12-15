@@ -23,9 +23,9 @@ export default class UpdatesPage extends BasePage {
   };
   elements = {
     availableSection: this.page.getByRole('heading', { name: /New update available/i }),
-    newVersionLine: this.page.getByText('New version:'),
+    newVersionLine: this.page.getByText(/New version:\s*\S/),
     pageTitle: this.page.getByRole('heading', { exact: true, name: 'Updates' }),
-    runningVersionLine: this.page.locator('p').filter({ hasText: 'Running version:' }),
+    runningVersionLine: this.page.getByText(/Running version:\s*\S/),
     updateSuccess: this.page.getByText('PMM Server installation complete!'),
   };
   inputs = {};

@@ -20,10 +20,12 @@ pmmTest.describe('PMM server upgrade tests', () => {
   pmmTest(
     'PMM-T288 - Verify user can see the available update before upgrade [critical] @pmm-upgrade',
     async ({ updatesPage }) => {
-      const latestVersion = process.env.PMM_SERVER_LATEST?.trim() ?? '';
-      const installedVersion = (await updatesPage.getUpdateInfo()).installed?.version ?? '';
+      const { installed, latest } = await updatesPage.getUpdateInfo();
+      const installedVersion = installed?.version ?? '';
+      const latestVersion = latest?.version ?? '';
 
       expect(installedVersion, 'PMM Server should report its installed version').not.toBe('');
+      expect(latestVersion, 'PMM Server should report the available version').not.toBe('');
       await updatesPage.open();
       await expect(updatesPage.elements.availableSection).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
       await expect(updatesPage.elements.newVersionLine).toContainText(latestVersion);
