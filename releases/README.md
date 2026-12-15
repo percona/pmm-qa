@@ -34,7 +34,7 @@ Do not edit `data/index.json` by hand.
 person), `pending` (not due yet) or `skipped`. A `failed` or `waiting` step says what and who in `note`.
 
 `dates` is optional: the planned RC and GA days, from the Jira fix version's start and release dates. The page shows them
-next to the step counts, with the day the RC was cut (step `14`) and the GA ran (step `29`).
+beside its intro (under the step counts on a phone), with the day the RC was cut (step `14`) and the GA ran (step `29`).
 
 The site is public, so a report carries no security details and no personal contact data: the publisher rejects CVE and GHSA
 ids, email addresses and Slack mentions in any field. A failed security step says only that it failed and points to the release
