@@ -1,6 +1,8 @@
 import { expect, Locator, test } from '@playwright/test';
 import { GrafanaPanel } from '@interfaces/grafanaPanel';
 import { GetService } from '@interfaces/inventory';
+import { HaPmmAgentConnection } from '@interfaces/ha';
+import UrlHelper from '@helpers/url.helper';
 import apiEndpoints from '@helpers/apiEndpoints';
 import { replaceWildcards } from '@helpers/metrics.helper';
 import { Timeouts } from '@helpers/timeouts';
@@ -644,6 +646,35 @@ export default class Dashboards extends BasePage {
     }
 
     expect.soft(missingMetrics, `Metrics without data are: ${missingMetrics}`).toHaveLength(0);
+  };
+
+  /** The leader serves the UI and reaches only the pmm-agents connected to it; any other shows a refusal naming both. */
+  verifyHaSystemSummaries = async (leader: string, connections: HaPmmAgentConnection[]) => {
+    const { systemSummaryReport, url } = this.os.nodeSummary;
+
+    for (const { hostname, nodeId, nodeName, pmmAgentId, replica } of connections) {
+      const nodeUrl = new UrlHelper().buildUrlWithParameters(url, { from: 'now-5m', nodeName, to: 'now' });
+      const [status, texts] =
+        replica === leader
+          ? [200, [systemSummaryReport.heading, systemSummaryReport.hostname(hostname)]]
+          : [400, [systemSummaryReport.replicaRefusal(pmmAgentId, replica, leader)]];
+
+      await pmmTest.step(
+        `Verify the System Summary of "${nodeName}", connected to "${replica}"`,
+        async () => {
+          expect(
+            await this.openSystemSummary(nodeUrl, nodeId),
+            `${apiEndpoints.actions.startNodeAction} status`,
+          ).toEqual(status);
+
+          for (const text of texts) {
+            await expect(this.elements.summaryFingerprint).toContainText(text, {
+              timeout: Timeouts.ONE_MINUTE,
+            });
+          }
+        },
+      );
+    }
   };
 
   verifyLegendCalcIsSum = async (

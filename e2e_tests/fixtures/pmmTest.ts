@@ -62,7 +62,7 @@ import ScheduledBackupsPage from '@pages/backup/scheduledBackups.page';
 import StorageLocationsPage from '@pages/backup/storageLocations.page';
 import BackupInventoryPage from '@pages/backup/backupInventory.page';
 import { getServerVersion, serverVersionBelow } from '@helpers/version.helper';
-import { minPmmVersion } from '@helpers/versionGates';
+import { minPmmVersion, minPmmVersionAnnotation } from '@helpers/versionGates';
 import { quarantineFor } from '@helpers/quarantine';
 import AlertStatusPage from '@pages/alerts/alertStatus.page';
 import AlertThresholdsPage from '@pages/alerts/alertThresholds.page';
@@ -343,7 +343,9 @@ const pmmTest = base.extend<{
   versionGate: [
     async ({ request }, use, testInfo) => {
       const testId = testInfo.title.match(/PMM-T\d+/)?.[0];
-      const minVersion = testId ? minPmmVersion[testId] : undefined;
+      const minVersion =
+        testInfo.annotations.find(({ type }) => type === minPmmVersionAnnotation)?.description ??
+        (testId ? minPmmVersion[testId] : undefined);
 
       if (minVersion) {
         const version = await getServerVersion(new ServerApi(request));

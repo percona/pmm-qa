@@ -191,7 +191,7 @@ stub_prebaked_docker() {
 }
 
 @test "parallel setups can fetch the same client tarball at once" {
-  # shellcheck disable=SC2329
+  # shellcheck disable=SC2329,SC2317
   curl() {
     local out
     while (($#)); do
@@ -208,6 +208,26 @@ stub_prebaked_docker() {
   wait "$first"
   wait "$second"
   [[ $(cat "$XDG_CACHE_HOME"/pmm-framework/pmm-client-*.tar.gz) == tarball ]]
+}
+
+@test "a client tarball download cut off mid-transfer is retried" {
+  # shellcheck disable=SC2329,SC2317
+  curl() {
+    local out retry_all=0
+    while (($#)); do
+      case $1 in
+        -o) out=$2 ;;
+        --retry-all-errors) retry_all=1 ;;
+      esac
+      shift
+    done
+    # Real curl's --retry never reruns exit 18 (partial file) on its own.
+    ((retry_all)) || return 18
+    printf 'tarball\n' >"$out"
+  }
+  run fetch_client_tarball https://example.test/pmm-client.tar.gz
+  [[ $status -eq 0 ]]
+  [[ $(cat "$output") == tarball ]]
 }
 
 @test "retry_on stops on an unmatched error and reports short output whole" {

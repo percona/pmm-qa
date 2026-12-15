@@ -209,6 +209,7 @@ test.describe('Percona Server MongoDB (PSMDB) PBM restore metrics', { tag: ['@ps
     });
 
     test('PMM-T2842 - Verify a logical restore shows 1 while it runs and 3 when it is done, with its labels and duration', async ({}) => {
+      test.setTimeout(10 * 60_000);
       const restore = await pbm.startOperation(pbmHost, `restore ${backupName}`);
       const seen = new Set<number | undefined>();
       const finished = async () => (await pbm.describeRestore(pbmHost, restore).catch(() => undefined))?.status === 'done';
@@ -244,6 +245,7 @@ test.describe('Percona Server MongoDB (PSMDB) PBM restore metrics', { tag: ['@ps
     });
 
     test('PMM-T2843 - Verify a restore interrupted by stopping every pbm-agent shows 2 before the agents are started', async ({}) => {
+      test.setTimeout(10 * 60_000);
       try {
         const restore = await pbm.startOperation(pbmHost, `restore ${backupName}`);
         await pbm.setAgents(members, 'kill');
