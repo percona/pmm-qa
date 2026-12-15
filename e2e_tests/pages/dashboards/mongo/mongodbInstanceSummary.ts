@@ -35,4 +35,5 @@ export default class MongodbInstanceSummary implements DashboardInterface {
     { name: 'Network Traffic', type: 'timeSeries' },
   ];
   noDataMetrics: string[] = [];
+  serviceSummaryReport = { instancesHeading: '# Instances' };
 }

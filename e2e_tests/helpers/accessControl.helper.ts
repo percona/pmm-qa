@@ -96,7 +96,7 @@ export default class AccessControlHelper {
       viewer: (await this.grafanaHelper.findOrCreateUser(viewer.username, viewer.password)).id,
     };
 
-    await this.grafanaHelper.promoteToEditor(ids.editor);
+    await this.grafanaHelper.setRole(ids.editor, 'Editor');
     await this.assignRole(ids.probe, noAccessRole.title);
     await this.assignRole(ids.viewer, fullAccessRoleTitle);
     await this.assignRole(ids.editor, fullAccessRoleTitle);

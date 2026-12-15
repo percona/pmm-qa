@@ -1,6 +1,10 @@
 import { expect, test } from '@helpers/test';
 import * as cli from '@helpers/cli-helper';
-import { ChangeAgentType, getPmmAdminMinorVersion, inventoryChangeAgent } from '@helpers/pmm-admin';
+import {
+  ChangeAgentType, expectAgentsRunning, findServiceAgentId, getPmmAdminMinorVersion, getServiceId, inventoryChangeAgent, removeService,
+} from '@helpers/pmm-admin';
+import { expectSampleSince, queryVictoriaMetrics } from '@helpers/pmm-api-helper';
+import { exporterLocalHttpStatus } from '@helpers/pmm-cli-helper';
 
 const containerName = 'valkey-primary-1';
 let adminVersion: number;
@@ -8,14 +12,24 @@ const port = '6379';
 const username = 'default';
 const password = 'VKvl41568AsE';
 const connectionTimeoutServiceName = 'valkey_connection_timeout_service';
+const agentPasswordServiceName = 'valkey-auth-check';
 
 test.describe('Valeky CLI tests', { tag: '@valkey' }, () => {
+  let agentPasswordServiceAdded = false;
+
   test.use({ pmmClientContainer: containerName });
 
   test.beforeAll(async ({}) => {
     const result = await cli.exec(`docker ps | grep ${containerName} | awk '{print $NF}'`);
     await result.outContains(containerName, 'PSMDB valkey-primary-1 docker container should exist. please run pmm-framework with --database valkey');
     adminVersion = await getPmmAdminMinorVersion(containerName);
+  });
+
+  test.afterEach(async ({}) => {
+    if (agentPasswordServiceAdded) {
+      await removeService(containerName, 'valkey', agentPasswordServiceName);
+      agentPasswordServiceAdded = false;
+    }
   });
 
   test('PMM-T2221 - User can use connection timeout while using pmm-admin add', async ({ }) => {
@@ -60,5 +74,25 @@ test.describe('Valeky CLI tests', { tag: '@valkey' }, () => {
       output.durationMs,
       `Expected pmm-admin to honor --connection-timeout=5s, got ${output.durationMs.toFixed(0)} ms`,
     ).toBeGreaterThan(5_000);
+  });
+
+  test('PMM-T3001 - Verify the Valkey exporter asks for the agent password given when the service is added', async ({}) => {
+    const agentPassword = 'Agent_Secret1';
+    const selector = `redis_up{service_name="${agentPasswordServiceName}"}`;
+    const output = await cli.exec(`docker exec ${containerName} pmm-admin add valkey --username=${username} --password="${password}" --agent-password=${agentPassword} --host=${containerName} --port=${port} --service-name=${agentPasswordServiceName}`);
+    await output.assertSuccess();
+    agentPasswordServiceAdded = true;
+    await output.outContains('Valkey Service added.');
+
+    const exporterId = await findServiceAgentId(containerName, await getServiceId(containerName, agentPasswordServiceName), 'AGENT_TYPE_VALKEY_EXPORTER');
+    expect(exporterId, 'valkey_exporter not found').toBeTruthy();
+    await expectAgentsRunning(containerName, [exporterId!], true);
+
+    await expect.poll(() => exporterLocalHttpStatus(containerName, exporterId!), { message: 'Metrics are served without credentials', timeout: 30_000 }).toEqual('401');
+    await expect.poll(() => exporterLocalHttpStatus(containerName, exporterId!, 'wrong'), { message: 'Metrics are served for a wrong agent password', timeout: 30_000 }).toEqual('401');
+    await expect.poll(() => exporterLocalHttpStatus(containerName, exporterId!, agentPassword), { message: 'Metrics are refused for the agent password', timeout: 30_000 }).toEqual('200');
+
+    await expectSampleSince(selector, new Date());
+    expect(await queryVictoriaMetrics(`${selector} == 1`), `${selector} is not 1`).toHaveLength(1);
   });
 });

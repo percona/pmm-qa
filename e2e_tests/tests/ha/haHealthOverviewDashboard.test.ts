@@ -6,6 +6,7 @@ import { haHealthOverviewPanels } from '@pages/dashboards/ha/haHealthOverview';
 pmmTest.beforeEach(async ({ api, grafanaHelper, haClusterHelper }) => {
   await grafanaHelper.authorize();
   await haClusterHelper.ensureServing(api.haApi);
+  await haClusterHelper.ensurePgDbMonitored(api);
 });
 
 pmmTest(
@@ -22,12 +23,7 @@ pmmTest(
 
     await pmmTest.step('Verify every panel of the dashboard renders', async () => {
       await dashboard.verifyMetricsPresent(haDashboard.metrics);
-      // skip-until: 2026-12-26 -- one internal PostgreSQL instance stays unmonitored (PMM-15794), so "PostgreSQL Pods" shows No data
-      // for its pod; check that panel again once it is fixed.
-      await dashboard.verifyAllPanelsHaveData([
-        ...haDashboard.noDataMetrics,
-        haHealthOverviewPanels.postgresqlPods,
-      ]);
+      await dashboard.verifyAllPanelsHaveData(haDashboard.noDataMetrics);
     });
 
     await pmmTest.step('Verify the Namespace variable offers only the namespace PMM HA runs in', async () => {

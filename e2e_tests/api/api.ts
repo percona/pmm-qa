@@ -5,6 +5,7 @@ import GrafanaApi from '@api/grafana.api';
 import RealTimeAnalyticsApi from '@api/realtimeanalytics.api';
 import SettingsApi from '@api/settings.api';
 import AccessControlApi from '@api/accessControl.api';
+import ActionsApi from '@api/actions.api';
 import DatasourceProxyApi from '@api/datasourceProxy.api';
 import ServerApi from '@api/server.api';
 import AlertingApi from '@api/alerting.api';
@@ -20,6 +21,7 @@ import MailpitApi from '@api/mailpit.api';
 
 export default class Api {
   readonly accessControlApi: AccessControlApi;
+  readonly actionsApi: ActionsApi;
   readonly advisorsApi: AdvisorsApi;
   readonly alertingApi: AlertingApi;
   readonly annotationApi: AnnotationApi;
@@ -40,6 +42,7 @@ export default class Api {
 
   constructor(request: APIRequestContext) {
     this.accessControlApi = new AccessControlApi(request);
+    this.actionsApi = new ActionsApi(request);
     this.advisorsApi = new AdvisorsApi(request);
     this.alertingApi = new AlertingApi(request);
     this.annotationApi = new AnnotationApi(request);

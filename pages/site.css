@@ -1,4 +1,4 @@
-/* Shared by every page of the PMM QA Reports site: palette, font and the top bar.
+/* Shared by every page of the PMM Reports site: palette, font and the top bar.
    A page links it and keeps only its own content styles, so the bar never moves between pages. */
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap");
 
@@ -36,11 +36,13 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 400 14px/1.5 "
 
 header.top { border-bottom: 1px solid var(--line); background: var(--surface); font: 400 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
 header.top .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 24px; height: 56px; box-sizing: border-box; }
-@media (max-width: 420px) { header.top .wrap { flex-wrap: wrap; height: auto; min-height: 56px; row-gap: 0; } }
+@media (max-width: 640px) { header.top .wrap { flex-wrap: wrap; height: auto; min-height: 56px; row-gap: 0; } }
 header.top .brand { font-weight: 600; letter-spacing: -.01em; text-decoration: none; color: var(--ink); display: flex; align-items: center; gap: 8px; }
 header.top .brand .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
 header.top nav.tabs { display: flex; gap: 16px; align-self: stretch; margin: 0; }
 header.top nav.tabs a { display: flex; align-items: center; color: var(--ink-2); text-decoration: none; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 header.top nav.tabs a:hover { color: var(--ink); }
+header.top nav.tabs .sep { width: 1px; margin: 16px 0; background: var(--line-strong); }
+@media (max-width: 640px) { header.top nav.tabs { flex: 1 1 100%; min-width: 0; gap: 12px; overflow-x: auto; scrollbar-width: none; } header.top nav.tabs a { white-space: nowrap; min-height: 40px; } }
 header.top nav.tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
 header.top a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
