@@ -58,6 +58,7 @@
   .bar span { display: block; height: 100%; }
   .counts { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--ink-2); }
   .counts b { font-weight: 600; color: var(--ink); margin-right: 4px; }
+  .counts .dates { margin-left: auto; color: var(--ink-2); }
   .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
   h3 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin: 0 0 10px; }
   .attn { display: flex; flex-direction: column; gap: 8px; }
@@ -114,6 +115,16 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const safeUrl = u => /^https:\/\//.test(u || "") ? u : "";
 const when = iso => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" :
   d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+const day = iso => { if (!iso) return ""; const d = new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso); return isNaN(d) ? "" :
+  d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
+function datesLine(r) {
+  const at = n => (r.steps || []).find(s => s.n === n && s.state === "done")?.at;
+  const plan = r.dates || {}, part = (label, done, planned) => {
+    if (done) return `${label} ${esc(day(done))}` + (planned && day(planned) !== day(done) ? ` (planned ${esc(day(planned))})` : "");
+    return planned ? `${label} planned ${esc(day(planned))}` : "";
+  };
+  return [part("RC", at("14"), plan.rc), part("GA", at("29"), plan.ga)].filter(Boolean).join(" · ");
+}
 const badge = s => `<span class="badge s-${esc(s)}">${esc(s)}</span>`;
 const stepName = st => safeUrl(st.link) ? `<a href="${esc(st.link)}" target="_blank" rel="noopener">${esc(st.name)}</a>` : esc(st.name);
 
@@ -132,6 +143,7 @@ function render(reports) {
     `<span style="width:${100 * count[k] / total}%;background:var(${c})" title="${count[k]} ${k}"></span>`).join("");
   const counts = STATES.filter(([k]) => count[k]).map(([k, label, c]) =>
     `<span><i class="sw" style="background:var(${c})"></i><b>${count[k]}</b>${label}</span>`).join("");
+  const dates = datesLine(r);
   const ordered = [...new Set(steps.map(s => s.phase))].flatMap(p => steps.filter(s => s.phase === p));
   const pos = new Map(ordered.map((s, i) => [s, i + 1]));
   const attn = ordered.filter(s => s.state === "failed" || s.state === "waiting");
@@ -149,7 +161,7 @@ function render(reports) {
     <div class="panel">
       <div class="rtop"><h2>PMM ${esc(r.version)}</h2><div class="meta">Updated ${esc(when(r.updated))}${thread}</div></div>
       <div class="bar" role="img" aria-label="${steps.length} steps">${bar}</div>
-      <div class="counts">${counts}</div>
+      <div class="counts">${counts}${dates ? `<span class="dates">${dates}</span>` : ""}</div>
     </div>
     <div class="panel"><h3>Needs attention</h3>${attnHtml}</div>
     <div class="panel"><table>

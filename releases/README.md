@@ -22,6 +22,7 @@ Do not edit `data/index.json` by hand.
   "version": "3.12.0",
   "thread": "<release thread url>",
   "updated": "2026-12-09T12:10:00Z",
+  "dates": { "rc": "2026-12-11", "ga": "2026-12-16" },
   "steps": [
     { "n": "14", "phase": "RC", "name": "RC cut", "owner": "Talha",
       "state": "done", "at": "2026-12-09T11:40:00Z", "link": "<build url>", "note": "" }
@@ -31,6 +32,9 @@ Do not edit `data/index.json` by hand.
 
 `n` identifies the step; the page does not show it and numbers the steps 1, 2, 3… in report order, grouped by `phase`, which is required. `state` is one of `done`, `failed`, `running`, `waiting` (due, waits for a
 person), `pending` (not due yet) or `skipped`. A `failed` or `waiting` step says what and who in `note`.
+
+`dates` is optional: the planned RC and GA days, from the Jira fix version's start and release dates. The page shows them
+next to the step counts, with the day the RC was cut (step `14`) and the GA ran (step `29`).
 
 The site is public, so a report carries no security details and no personal contact data: the publisher rejects CVE and GHSA
 ids, email addresses and Slack mentions in any field. A failed security step says only that it failed and points to the release
