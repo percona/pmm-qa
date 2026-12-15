@@ -67,7 +67,11 @@ export const serviceConnections: DatabaseConnection[] = [
         `db.getSiblingDB("admin").createUser({ user: "${username}", pwd: "${password}", roles: [{ role: "clusterMonitor", db: "admin" }, { role: "read", db: "local" }] })`,
       ),
     dropUser: (container, credentials, { username } = testUser) =>
-      mongo(container, credentials, `db.getSiblingDB("admin").dropUser("${username}")`),
+      mongo(
+        container,
+        credentials,
+        `const admin = db.getSiblingDB("admin"); if (admin.getUser("${username}")) admin.dropUser("${username}")`,
+      ),
     original: ({ psmdb }) => psmdb,
   },
   {
