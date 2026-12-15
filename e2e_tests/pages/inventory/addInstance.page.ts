@@ -2,19 +2,23 @@ import BasePage from '@pages/base.page';
 import { Timeouts } from '@helpers/timeouts';
 import { expect } from '@playwright/test';
 
-export type RemoteInstanceType = 'external' | 'haproxy' | 'mongodb' | 'mysql' | 'postgresql' | 'proxysql';
+export type RemoteInstanceType =
+  'external' | 'haproxy' | 'mongodb' | 'mysql' | 'postgresql' | 'proxysql' | 'valkey';
 
 type RadioGroup =
   'autoDiscoveryOptions' | 'metricsParameters' | 'rdsAuthMode' | 'scheme' | 'tablestatOptions' | 'tracking';
 
 export interface RemoteInstanceFields {
+  availabilityZone?: string;
   cluster?: string;
+  customLabels?: string;
   database?: string;
   environment?: string;
   host: string;
   metricsPath?: string;
   password?: string;
   port?: string;
+  region?: string;
   replicationSet?: string;
   serviceName: string;
   username?: string;
@@ -22,6 +26,10 @@ export interface RemoteInstanceFields {
 
 export default class AddInstancePage extends BasePage {
   url = 'pmm-ui/add-instance';
+  urlErrors = {
+    invalid: 'Invalid URL string',
+    query: 'Query parameters are not supported in the endpoint',
+  };
   requiredField = 'Required field';
   titles = { mysql: 'Configuring MySQL service', selection: 'Select service type' };
   builders = {
@@ -90,6 +98,7 @@ export default class AddInstancePage extends BasePage {
     azureSubscriptionId: this.page.getByTestId('text-input-azure-subscription-id'),
     azureTenantId: this.page.getByTestId('text-input-azure-tenant-id'),
     cluster: this.page.getByTestId('text-input-cluster'),
+    connectionTimeout: this.page.getByTestId('text-input-connection-timeout'),
     customLabels: this.page.getByTestId('text-input-custom-labels'),
     database: this.page.getByTestId('text-input-database'),
     disableCollectors: this.page.getByTestId('text-input-disable-collectors'),
@@ -118,7 +127,9 @@ export default class AddInstancePage extends BasePage {
     disableCollectorsError: this.builders.fieldError('text-input-disable-collectors'),
     hostRequired: this.builders.fieldError('text-input-address').filter({ hasText: this.requiredField }),
     maxQueryLengthError: this.builders.fieldError('text-input-max-query-length'),
+    passwordError: this.builders.fieldError('text-input-password'),
     passwordRequired: this.builders.fieldError('text-input-password').filter({ hasText: this.requiredField }),
+    urlError: this.builders.fieldError('text-input-url'),
     usernameRequired: this.builders.fieldError('text-input-username').filter({ hasText: this.requiredField }),
   };
 
@@ -262,6 +273,9 @@ export default class AddInstancePage extends BasePage {
     if (fields.environment) await this.inputs.environment.fill(fields.environment);
     if (fields.cluster) await this.inputs.cluster.fill(fields.cluster);
     if (fields.database) await this.inputs.database.fill(fields.database);
+    if (fields.region) await this.inputs.region.fill(fields.region);
+    if (fields.availabilityZone) await this.inputs.availabilityZone.fill(fields.availabilityZone);
+    if (fields.customLabels) await this.inputs.customLabels.fill(fields.customLabels);
   };
 
   fillTlsCertificates = async (certificates: { ca: string; cert: string; key: string }) => {

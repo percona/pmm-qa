@@ -1,3 +1,4 @@
+import { createPrivateKey } from 'node:crypto';
 import pmmTest from '@fixtures/pmmTest';
 import { ServiceType } from '@interfaces/inventory';
 import { Timeouts } from '@helpers/timeouts';
@@ -8,6 +9,7 @@ const clientServicePattern = `^${container}_`;
 const exporterDir = '/usr/local/percona/pmm/tmp/mongodb_exporter';
 const partialTlsServiceName = 'TLS_MongoDB_Service';
 const maxQueryLength = '7';
+const encryptedKeyServiceName = 'mongodb_tls_key_password';
 
 pmmTest.describe.configure({ mode: 'default' });
 
@@ -20,7 +22,10 @@ pmmTest.afterEach(async ({ api, cliHelper }) => {
 
   const { service_name } = await api.inventoryApi.getServiceDetailsByRegex(clientServicePattern);
 
-  await api.inventoryApi.removeNodesByName([`MaxQueryLength_remote_${service_name}`]);
+  await api.inventoryApi.removeNodesByName([
+    `MaxQueryLength_remote_${service_name}`,
+    encryptedKeyServiceName,
+  ]);
 });
 
 pmmTest.afterAll(async ({ api }) => {
@@ -196,5 +201,50 @@ pmmTest(
       'QAN MongoDB Profiler agent',
       `max_query_length=${maxQueryLength}`,
     );
+  },
+);
+
+pmmTest(
+  'PMM-T3048 - Verify MongoDB with a password-protected TLS key can be added from the Add service page @ssl-mongo',
+  async ({ addInstancePage, api, cliHelper, page }) => {
+    const keyPassword = 'PmmKey-Pass1';
+    const { ca, key } = cliHelper.readMongodbTlsCertificates(container);
+    const [privateKey] = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]+?-----END [A-Z ]*PRIVATE KEY-----/.exec(
+      key,
+    ) ?? [''];
+    const [certificate] = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/.exec(key) ?? [''];
+
+    expect(privateKey, 'client.pem holds a private key').not.toEqual('');
+    expect(certificate, 'client.pem holds a certificate').not.toEqual('');
+
+    const encryptedKey = createPrivateKey(privateKey).export({
+      cipher: 'aes-256-cbc',
+      format: 'pem',
+      passphrase: keyPassword,
+      type: 'pkcs8',
+    });
+
+    await pmmTest.step('Add the SSL MongoDB server with the password-protected key', async () => {
+      await page.goto(addInstancePage.url);
+      await addInstancePage.fillRemoteDatabase('mongodb', 'pmm-server', {
+        host: container,
+        password: '5M](Q%q/U+YQ<^m',
+        port: '27017',
+        serviceName: encryptedKeyServiceName,
+        username: 'pmm_mongodb',
+      });
+      await addInstancePage.enableTlsWithoutVerification();
+      await addInstancePage.inputs.tlsCertificateFilePassword.fill(keyPassword);
+      await addInstancePage.inputs.tlsCertificateKey.fill(`${String(encryptedKey)}${certificate}\n`);
+      await addInstancePage.inputs.tlsCa.fill(ca);
+      expect((await addInstancePage.addService()).status()).toEqual(200);
+    });
+
+    await expect
+      .poll(() => api.inventoryApi.verifyAgentsAreRunning(encryptedKeyServiceName), {
+        message: `One or more agents are not running for ${encryptedKeyServiceName}`,
+        timeout: Timeouts.TWO_MINUTES,
+      })
+      .toBe(true);
   },
 );

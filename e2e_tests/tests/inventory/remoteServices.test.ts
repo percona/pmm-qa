@@ -72,6 +72,14 @@ const noDefaultDatabase = {
 };
 const disableExamplesServiceName = 'mysql_disable_examples';
 const httpsExternalServiceName = 'external_https_scheme';
+const regionAzServices = {
+  external: { availabilityZone: 'eu-test-2a', region: 'eu-test-2', serviceName: 'external_region_az' },
+  mysql: { availabilityZone: 'eu-test-1b', region: 'eu-test-1', serviceName: 'mysql_region_az' },
+};
+const spacedPasswordServices = { external: 'external_password_spaces', haproxy: 'haproxy_password_spaces' };
+const customLabelsServiceName = 'mysql_custom_labels';
+const noPathServiceName = 'external_no_path';
+const noAuthMongodb = { container: 'mongo_noauth', serviceName: 'mongodb_noauth' };
 const sharedServiceNames = [
   ...frameworkDatabases.map(({ serviceName }) => serviceName),
   externalExporter.serviceName,
@@ -83,6 +91,11 @@ const ownServiceNames = [
   disableExamplesServiceName,
   httpsExternalServiceName,
   noDefaultDatabase.serviceName,
+  ...Object.values(regionAzServices).map(({ serviceName }) => serviceName),
+  ...Object.values(spacedPasswordServices),
+  customLabelsServiceName,
+  noPathServiceName,
+  noAuthMongodb.serviceName,
 ];
 const [proxysqlConnection] = serviceConnections.filter(({ name }) => name === 'proxysql');
 
@@ -103,6 +116,7 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 pmmTest.afterEach(async ({ api, cliHelper }) => {
   await api.inventoryApi.removeNodesByName(ownServiceNames);
   cliHelper.removeContainer(noDefaultDatabase.container);
+  cliHelper.removeContainer(noAuthMongodb.container);
 });
 
 pmmTest.afterAll(async ({ api, cliHelper, credentials, dockerHelper }) => {
@@ -518,3 +532,152 @@ for (const { absentMetric, agentName, collectors, presentMetric, type } of disab
     },
   );
 }
+
+pmmTest(
+  'PMM-T3043 - Verify Region and Availability Zone from the Add service page are saved on the new remote node @fb-instances',
+  async ({ addInstancePage, dockerHelper, nodesPage, page }) => {
+    await pmmTest.step('Add a remote MySQL with a region and availability zone', async () => {
+      await page.goto(addInstancePage.url);
+      await addInstancePage.fillRemoteDatabase('mysql', 'pmm-server', {
+        ...mysqlDatabase,
+        ...regionAzServices.mysql,
+        host: dockerHelper.getContainerName(mysqlDatabase.container),
+      });
+      expect((await addInstancePage.addService()).status()).toEqual(200);
+    });
+
+    await pmmTest.step('Add an External service with a region and availability zone', async () => {
+      await page.goto(addInstancePage.url);
+      await addInstancePage.builders.instanceType('external').click({ timeout: Timeouts.THIRTY_SECONDS });
+      await addInstancePage.fillRemoteFields({ ...externalExporter, ...regionAzServices.external });
+      expect((await addInstancePage.addService()).status()).toEqual(200);
+    });
+
+    await page.goto(nodesPage.url);
+    await nodesPage.pagination.showAllRows();
+
+    for (const { availabilityZone, region, serviceName } of Object.values(regionAzServices)) {
+      await pmmTest.step(`Verify the node ${serviceName} has the region and availability zone`, async () => {
+        await nodesPage.builders.expandRowButton(serviceName).click({ timeout: Timeouts.THIRTY_SECONDS });
+        await expect(nodesPage.builders.nodeAttribute(`region=${region}`)).toBeVisible();
+        await expect(nodesPage.builders.nodeAttribute(`az=${availabilityZone}`)).toBeVisible();
+        await nodesPage.builders.expandRowButton(serviceName).click();
+      });
+    }
+  },
+);
+
+pmmTest(
+  'PMM-T3044 - Verify a HAProxy or External service password that starts or ends with a space is sent as typed @fb-instances',
+  async ({ addInstancePage, page }) => {
+    const password = ' pmm pass ';
+
+    for (const { fields, type } of [
+      { fields: { ...haproxy, serviceName: spacedPasswordServices.haproxy }, type: 'haproxy' },
+      { fields: { ...externalExporter, serviceName: spacedPasswordServices.external }, type: 'external' },
+    ] as const) {
+      await pmmTest.step(`Add ${fields.serviceName} with the password typed key by key`, async () => {
+        await page.goto(addInstancePage.url);
+        await addInstancePage.builders.instanceType(type).click({ timeout: Timeouts.THIRTY_SECONDS });
+        await addInstancePage.fillRemoteFields({ ...fields, username: 'pmm' });
+        // Typed rather than filled: the old page dropped spaces as each key was pressed.
+        await addInstancePage.inputs.password.pressSequentially(password);
+
+        const response = await addInstancePage.addService();
+
+        expect(response.status()).toEqual(200);
+        expect(
+          (response.request().postDataJSON() as Record<string, { password: string }>)[type].password,
+        ).toEqual(password);
+      });
+    }
+  },
+);
+
+pmmTest(
+  'PMM-T3045 - Verify custom labels added on the Add service page keep their names as typed @fb-instances',
+  async ({ addInstancePage, dockerHelper, page, servicesPage }) => {
+    await page.goto(addInstancePage.url);
+    await addInstancePage.fillRemoteDatabase('mysql', 'pmm-server', {
+      ...mysqlDatabase,
+      customLabels: 'myLabel:one\nmy_label:two',
+      host: dockerHelper.getContainerName(mysqlDatabase.container),
+      serviceName: customLabelsServiceName,
+    });
+    expect((await addInstancePage.addService()).status()).toEqual(200);
+    await servicesPage.builders
+      .expandRowButton(customLabelsServiceName)
+      .click({ timeout: Timeouts.THIRTY_SECONDS });
+
+    for (const label of ['myLabel=one', 'my_label=two']) {
+      await expect(servicesPage.builders.serviceDetailsLabel(label)).toBeVisible();
+    }
+  },
+);
+
+pmmTest(
+  'PMM-T3046 - Verify an External service added from a URL without a path is scraped from /metrics @fb-instances',
+  async ({ addInstancePage, agentsPage, api, page }) => {
+    await pmmTest.step('Add the External service from a URL without a path', async () => {
+      await page.goto(addInstancePage.url);
+      await addInstancePage.builders.instanceType('external').click({ timeout: Timeouts.THIRTY_SECONDS });
+      await addInstancePage.inputs.serviceName.fill(noPathServiceName);
+      await addInstancePage.buttons.parseFromUrl.check();
+      await addInstancePage.inputs.url.fill(`http://${externalExporter.host}:${externalExporter.port}`);
+      expect((await addInstancePage.addService()).status()).toEqual(200);
+    });
+
+    const { service_id } = await api.inventoryApi.getServiceDetailsByTypeAndPartialName(
+      ServiceType.external,
+      noPathServiceName,
+    );
+
+    await page.goto(agentsPage.serviceAgentsUrl(service_id));
+    await agentsPage.verifyAgentDetailsLabel('External exporter', 'metrics_path=/metrics');
+    await api.grafanaApi.waitForMetric(
+      `redis_uptime_in_seconds{service_name="${noPathServiceName}"}`,
+      Timeouts.TWO_MINUTES,
+      'now-5m',
+    );
+  },
+);
+
+pmmTest(
+  'PMM-T3049 - Verify MongoDB without authentication can be added with an empty username and password @fb-instances',
+  async ({ addInstancePage, api, cliHelper, dockerHelper, page }) => {
+    await pmmTest.step('Start a MongoDB without authentication', async () => {
+      cliHelper.removeContainer(noAuthMongodb.container);
+      dockerHelper.startContainer(noAuthMongodb.container, 'percona/percona-server-mongodb:8.0');
+      await expect
+        .poll(
+          () =>
+            cliHelper
+              .execSilent(
+                `docker exec ${noAuthMongodb.container} mongosh --quiet --eval 'db.adminCommand("ping").ok'`,
+              )
+              .stdout.trim(),
+          {
+            message: `MongoDB in ${noAuthMongodb.container} accepts connections`,
+            timeout: Timeouts.TWO_MINUTES,
+          },
+        )
+        .toBe('1');
+    });
+
+    await pmmTest.step('Add it with an empty username and password', async () => {
+      await page.goto(addInstancePage.url);
+      await addInstancePage.fillRemoteDatabase('mongodb', 'pmm-server', {
+        host: noAuthMongodb.container,
+        serviceName: noAuthMongodb.serviceName,
+      });
+      expect((await addInstancePage.addService()).status()).toEqual(200);
+    });
+
+    await expect
+      .poll(() => api.inventoryApi.verifyAgentsAreRunning(noAuthMongodb.serviceName), {
+        message: `One or more agents are not running for ${noAuthMongodb.serviceName}`,
+        timeout: Timeouts.TWO_MINUTES,
+      })
+      .toBe(true);
+  },
+);

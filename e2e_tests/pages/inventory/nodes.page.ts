@@ -10,8 +10,11 @@ export default class NodesPage extends BasePage {
   readonly apiUrl = '';
   readonly pagination = new InventoryPagination(this.page);
   builders = {
+    expandRowButton: (nodeName: string) =>
+      this.builders.nodeRow(nodeName).getByRole('button', { exact: true, name: 'Expand' }),
     monitoringLinkByIndex: (index: number) =>
       this.elements.nodeRows.nth(index).getByTestId('monitoring-status-link'),
+    nodeAttribute: (attribute: string) => this.elements.nodeDetails.getByText(attribute, { exact: true }),
     nodeCheckbox: (nodeName: string) =>
       this.builders.nodeRow(nodeName).getByRole('checkbox', { name: 'Toggle select row' }),
     nodeRoleLabel: (nodeName: string) => this.builders.nodeRow(nodeName).getByTestId('ha-role-chip'),
@@ -34,6 +37,7 @@ export default class NodesPage extends BasePage {
     detailsContent: this.page.locator(
       '[data-testid="node-details"], [data-testid="service-details"], [data-testid="agent-details"]',
     ),
+    nodeDetails: this.page.getByTestId('node-details'),
     nodeRows: this.page.locator(tableDataRows),
     runningAgents: this.page.getByTestId('agents-status-chip').getByRole('link'),
     unauthorized: this.page.getByTestId('unauthorized'),
