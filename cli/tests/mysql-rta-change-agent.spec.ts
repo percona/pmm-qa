@@ -1,10 +1,11 @@
 import { expect, requirePmmClient, test } from '@helpers/test';
 import * as cli from '@helpers/cli-helper';
+import { psConnection } from '@helpers/constants';
+import * as mysql from '@helpers/mysql';
 import * as pmmAdmin from '@helpers/pmm-admin';
 import * as pmmApi from '@helpers/pmm-api-helper';
 import * as pmmCli from '@helpers/pmm-cli-helper';
 
-const mysqlPassword = 'GRgrO9301RuF';
 let containerName: string;
 
 test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', { tag: '@mysql-rta-change-agent' }, () => {
@@ -18,13 +19,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
   const sharedPassword = 'rta_mysql_shared_user_password';
   const x509Username = 'rta_mysql_x509_username';
   const x509Password = 'rta_mysql_x509_user_password';
-  // The grants the RTA MySQL documentation asks for, so the tests also prove they are enough.
-  const rtaGrants = 'SELECT, PROCESS, REPLICATION CLIENT, RELOAD';
   const adminPassword = process.env.ADMIN_PASSWORD || 'admin';
-  const mysql = (sql: string) => cli.exec(`docker exec ${containerName} mysql -u root -p${mysqlPassword} -e "${sql}"`);
-  const createUser = async (username: string, password: string) => (await mysql(
-    `DROP USER IF EXISTS '${username}'@'%'; CREATE USER '${username}'@'%' IDENTIFIED BY '${password}'; GRANT ${rtaGrants} ON *.* TO '${username}'@'%';`,
-  )).assertSuccess();
 
   let setupStarted = false;
   let serviceId: string;
@@ -37,26 +32,6 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
   const changeExporter = (flags: string) => pmmAdmin.inventoryChangeAgent(containerName, pmmAdmin.ChangeAgentType.MysqldExporter, exporterId, flags);
   const rtaAgent = () => pmmApi.getServerAgent(rtaAgentId);
   const rtaSession = async () => (await pmmApi.listRtaSessions()).find((session) => session.service_id === serviceId);
-  // The marker is a string literal because the MySQL 8.0 client strips comments.
-  const expectRtaCollects = async (marker: string) => {
-    await (await cli.exec(`docker exec -d ${containerName} mysql -u root -p${mysqlPassword} -e "SELECT '${marker}', SLEEP(20)"`)).assertSuccess();
-    await expect(async () => {
-      expect((await pmmApi.searchRtaQueries(serviceId)).map((query) => query.query_text).join('\n'), `RTA did not report ${marker}`).toContain(marker);
-    }).toPass({ intervals: [2_000], timeout: 30_000 });
-  };
-  // The RTA agent keeps one connection open and tags its statements, so this is how the running agent connected,
-  // whatever PMM Server stored.
-  const expectRtaConnectedAs = async (username: string, connectionType: 'TCP/IP' | 'SSL/TLS') => {
-    await expect(async () => {
-      const output = await cli.exec(`docker exec ${containerName} mysql -u root -p${mysqlPassword} -N -B -e "${[
-        'SELECT DISTINCT CONCAT(t.PROCESSLIST_USER, \' \', t.CONNECTION_TYPE) FROM performance_schema.threads t',
-        'JOIN performance_schema.events_statements_history h USING (THREAD_ID)',
-        'WHERE h.SQL_TEXT LIKE \'%pmm-agent:rta%\' AND t.PROCESSLIST_ID <> CONNECTION_ID()',
-      ].join(' ')}"`);
-      await output.assertSuccess();
-      expect(output.getStdOutLines().map((line) => line.trim()).filter(Boolean), 'User and connection type of the RTA agent').toEqual([`${username} ${connectionType}`]);
-    }).toPass({ intervals: [3_000], timeout: 60_000 });
-  };
 
   test.beforeAll(async ({}) => {
     test.setTimeout(4 * 60_000);
@@ -72,14 +47,14 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     const pmmAgentId = (await pmmAdmin.listAgents(containerName)).find((agent) => agent.agent_type === 'AGENT_TYPE_PMM_AGENT')?.agent_id;
     expect(pmmAgentId, `pmm-agent of ${containerName} not found`).toBeTruthy();
 
-    const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory add agent rta-mysql-agent ${pmmAgentId} ${serviceId} root --password=${mysqlPassword}`);
+    const output = await cli.exec(`docker exec ${containerName} pmm-admin inventory add agent rta-mysql-agent ${pmmAgentId} ${serviceId} root --password=${psConnection.password}`);
     await output.assertSuccess();
     await output.outContains('Real-Time Analytics MySQL agent added.');
     rtaAgentId = output.stdout.match(/^Agent ID\s*:\s*(\S+)/m)?.[1] ?? '';
     expect(rtaAgentId, `Agent ID not found in: ${output.stdout}`).toBeTruthy();
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
 
-    await createUser(sharedUsername, sharedPassword);
+    await mysql.createRtaUser(containerName, sharedUsername, sharedPassword);
   });
 
   // The other @mysql specs run on this container next.
@@ -91,14 +66,14 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
         if (pmmAgentListenPortChanged) await pmmCli.setPmmAgentListenPort(containerName, 7778, 7777);
       },
       async () => {
-        if (secureTransportRequired) await (await mysql('SET GLOBAL require_secure_transport=OFF;')).assertSuccess();
+        if (secureTransportRequired) await (await mysql.query(containerName, 'SET GLOBAL require_secure_transport=OFF;')).assertSuccess();
       },
       async () => {
         if ((await pmmAdmin.listServices(containerName)).some((service) => service.service_name === serviceName)) {
           await pmmAdmin.removeMySQLService(containerName, serviceName);
         }
       },
-      async () => (await mysql([newUsername, sharedUsername, x509Username].map((username) => `DROP USER IF EXISTS '${username}'@'%';`).join(' '))).assertSuccess(),
+      async () => (await mysql.query(containerName, [newUsername, sharedUsername, x509Username].map((username) => `DROP USER IF EXISTS '${username}'@'%';`).join(' '))).assertSuccess(),
     ]);
   });
 
@@ -115,8 +90,8 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       },
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
-    await expectRtaConnectedAs(sharedUsername, 'TCP/IP');
-    await expectRtaCollects('pmm_qa_rta_exporter_credentials');
+    await mysql.expectRtaConnectedAs(containerName, sharedUsername, 'TCP/IP');
+    await mysql.expectRtaCollects(containerName, serviceId, 'pmm_qa_rta_exporter_credentials');
   });
 
   test('PMM-T3036 - Verify pmm-admin update mysql changes the credentials of the RTA MySQL agent that shares them', async ({}) => {
@@ -124,23 +99,23 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await pmmAdmin.updateServiceUntilPersisted(
       containerName,
       'mysql',
-      `--service-id=${serviceId} --username=root --password=${mysqlPassword}`,
+      `--service-id=${serviceId} --username=root --password=${psConnection.password}`,
       async () => {
         expect((await pmmApi.getServerAgent(exporterId)).username, 'Username was not persisted on the mysqld_exporter').toEqual('root');
         expect((await rtaAgent()).username, 'Username did not reach the rta_mysql_agent').toEqual('root');
       },
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
-    await expectRtaConnectedAs('root', 'TCP/IP');
+    await mysql.expectRtaConnectedAs(containerName, 'root', 'TCP/IP');
   });
 
   test('PMM-T3008 - Verify RTA MySQL Change agent username and password', async ({}) => {
     test.setTimeout(4 * 60_000);
-    await createUser(newUsername, `${newPassword}-wrong`);
+    await mysql.createRtaUser(containerName, newUsername, `${newPassword}-wrong`);
     await cli.expectFailure(await cli.exec(change(`--username=${newUsername} --password=${newPassword}`)), `Access denied for user '${newUsername}'`);
     expect((await rtaAgent()).username, 'A rejected change replaced the username').toEqual('root');
 
-    await (await mysql(`ALTER USER '${newUsername}'@'%' IDENTIFIED BY '${newPassword}';`)).assertSuccess();
+    await (await mysql.query(containerName, `ALTER USER '${newUsername}'@'%' IDENTIFIED BY '${newPassword}';`)).assertSuccess();
     await cli.execUntilPersisted(
       [change(`--username=${newUsername} --password=${newPassword}`)],
       ['Real-Time Analytics MySQL agent configuration updated.', `Username : ${newUsername}`, '- updated username', '- updated password'],
@@ -149,8 +124,8 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       },
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
-    await expectRtaConnectedAs(newUsername, 'TCP/IP');
-    await expectRtaCollects('pmm_qa_rta_new_credentials');
+    await mysql.expectRtaConnectedAs(containerName, newUsername, 'TCP/IP');
+    await mysql.expectRtaCollects(containerName, serviceId, 'pmm_qa_rta_new_credentials');
 
     await test.step('The RTA agent keeps its own credentials when the exporter\'s change', async () => {
       await cli.execUntilPersisted(
@@ -161,7 +136,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
         },
       );
       expect((await rtaAgent()).username, 'The exporter change replaced the credentials of the rta_mysql_agent').toEqual(newUsername);
-      await expectRtaConnectedAs(newUsername, 'TCP/IP');
+      await mysql.expectRtaConnectedAs(containerName, newUsername, 'TCP/IP');
     });
   });
 
@@ -379,7 +354,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       () => pmmAdmin.expectAgentsRunning(containerName, [rtaAgentId], true, 30_000),
       150_000,
     );
-    await expectRtaConnectedAs(newUsername, 'TCP/IP');
+    await mysql.expectRtaConnectedAs(containerName, newUsername, 'TCP/IP');
     await expect(async () => {
       expect((await rtaSession())?.status, `RTA session of ${serviceName}`).toEqual('SESSION_STATUS_RUNNING');
     }).toPass({ intervals: [2_000], timeout: 30_000 });
@@ -393,7 +368,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     const tlsFlags = '--tls --tls-skip-verify --tls-ca-file=/certs/ca.pem --tls-cert-file=/certs/client-cert.pem --tls-key-file=/certs/client-key.pem';
 
     secureTransportRequired = true;
-    await (await mysql('SET GLOBAL require_secure_transport=ON;')).assertSuccess();
+    await (await mysql.query(containerName, 'SET GLOBAL require_secure_transport=ON;')).assertSuccess();
 
     await cli.execUntilPersisted(
       [change(tlsFlags)],
@@ -406,8 +381,8 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       120_000,
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
-    await expectRtaConnectedAs(newUsername, 'SSL/TLS');
-    await expectRtaCollects('pmm_qa_rta_tls');
+    await mysql.expectRtaConnectedAs(containerName, newUsername, 'SSL/TLS');
+    await mysql.expectRtaCollects(containerName, serviceId, 'pmm_qa_rta_tls');
 
     // With verification on, the agent checks the server certificate, and mysqld's auto-generated one doesn't name 127.0.0.1.
     await cli.expectFailure(await cli.exec(change('--tls-skip-verify=false')), 'tls: failed to verify certificate: x509:');
@@ -417,7 +392,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
     await cli.expectFailure(await cli.exec(change('--tls=false')), 'Connections using insecure transport are prohibited');
     expect((await rtaAgent()).tls, 'A rejected change turned TLS off').toBe(true);
 
-    await (await mysql('SET GLOBAL require_secure_transport=OFF;')).assertSuccess();
+    await (await mysql.query(containerName, 'SET GLOBAL require_secure_transport=OFF;')).assertSuccess();
     secureTransportRequired = false;
 
     await cli.execUntilPersisted(
@@ -431,14 +406,12 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       120_000,
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
-    await expectRtaConnectedAs(newUsername, 'TCP/IP');
+    await mysql.expectRtaConnectedAs(containerName, newUsername, 'TCP/IP');
   });
 
   test('PMM-T3037 - Verify RTA MySQL Change agent sends the TLS client certificate for a user that requires X509', async ({}) => {
     test.setTimeout(6 * 60_000);
-    await (await mysql(
-      `DROP USER IF EXISTS '${x509Username}'@'%'; CREATE USER '${x509Username}'@'%' IDENTIFIED BY '${x509Password}' REQUIRE X509; GRANT ${rtaGrants} ON *.* TO '${x509Username}'@'%';`,
-    )).assertSuccess();
+    await mysql.createRtaUser(containerName, x509Username, x509Password, 'REQUIRE X509');
     const credentials = `--username=${x509Username} --password=${x509Password} --tls --tls-skip-verify --tls-ca-file=/certs/ca.pem`;
 
     await cli.expectFailure(await cli.exec(change(credentials)), `Access denied for user '${x509Username}'`);
@@ -453,8 +426,8 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       120_000,
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
-    await expectRtaConnectedAs(x509Username, 'SSL/TLS');
-    await expectRtaCollects('pmm_qa_rta_x509');
+    await mysql.expectRtaConnectedAs(containerName, x509Username, 'SSL/TLS');
+    await mysql.expectRtaCollects(containerName, serviceId, 'pmm_qa_rta_x509');
 
     await cli.execUntilPersisted(
       [change(`--username=${newUsername} --password=${newPassword} --tls=false --tls-skip-verify=false --tls-ca-file= --tls-cert-file= --tls-key-file=`)],
@@ -467,7 +440,7 @@ test.describe('MySQL pmm-admin inventory change agent for the RTA MySQL agent', 
       120_000,
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
-    await expectRtaConnectedAs(newUsername, 'TCP/IP');
+    await mysql.expectRtaConnectedAs(containerName, newUsername, 'TCP/IP');
   });
 
   test('PMM-T3020 - Verify RTA MySQL Change agent pmm-agent listen port', async ({}) => {

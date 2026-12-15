@@ -36,19 +36,6 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     pgstatmonitorId,
     flags,
   );
-  // Every RTA query starts with this CTE, so pg_stat_activity shows which user the RTA agent connected as.
-  const rtaBackendUsers = async () => {
-    const output = await pg.psql(containerName, 'SELECT DISTINCT usename FROM pg_stat_activity WHERE query LIKE \'WITH pmm_agent_rta AS%\'');
-    await output.assertSuccess();
-
-    return output.getStdOutLines().map((line) => line.trim()).filter(Boolean);
-  };
-  const expectRtaConnectedAs = async (username: string) => {
-    await expect(async () => {
-      expect(await rtaBackendUsers(), 'Users the RTA agent is connected as').toEqual([username]);
-      expect((await rtaSession())?.status, `RTA session of ${serviceName}`).toEqual('SESSION_STATUS_RUNNING');
-    }).toPass({ intervals: [2_000], timeout: 60_000 });
-  };
 
   test.beforeAll(async ({}) => {
     test.setTimeout(4 * 60_000);
@@ -122,7 +109,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     // The collect interval is fixed for PostgreSQL.
     expect((agent.rta_options as { collect_interval?: string }).collect_interval).toEqual('2s');
     expect(session.collect_interval).toEqual('2s');
-    await expectRtaConnectedAs(firstUser.username);
+    await pg.expectRtaConnectedAs(containerName, serviceId, firstUser.username);
   });
 
   test('PMM-T3023 - Verify stopping and starting the RTA session disables and enables the same RTA PostgreSQL agent', async ({}) => {
@@ -135,7 +122,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     await pmmApi.startRtaSession(serviceId);
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
     expect(await rtaAgentsOfService(), 'Starting the session again created another RTA agent').toEqual([rtaAgentId]);
-    await expectRtaConnectedAs(firstUser.username);
+    await pg.expectRtaConnectedAs(containerName, serviceId, firstUser.username);
   });
 
   test('PMM-T3024 - Verify Change agent username and password of postgres-exporter also changes the RTA PostgreSQL agent', async ({}) => {
@@ -157,7 +144,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     );
     expect((await pmmApi.getServerAgent(pgstatmonitorId)).username, 'The exporter change reached the QAN agent').toEqual(firstUser.username);
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
-    await expectRtaConnectedAs(secondUser.username);
+    await pg.expectRtaConnectedAs(containerName, serviceId, secondUser.username);
 
     // The QAN agent has other credentials than the RTA agent now, so changing them leaves the RTA agent alone.
     for (const user of [thirdUser, secondUser]) {
@@ -172,7 +159,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       );
       expect((await rtaAgent()).username, `The QAN agent change to ${user.username} reached the rta_postgresql_agent`).toEqual(secondUser.username);
     }
-    await expectRtaConnectedAs(secondUser.username);
+    await pg.expectRtaConnectedAs(containerName, serviceId, secondUser.username);
   });
 
   test('PMM-T3025 - Verify a password rotated with Change agent of the QAN agent recovers a failed RTA PostgreSQL session', async ({}) => {
@@ -194,7 +181,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     await cli.execUntilPersisted(
       [changeQan(`--password=${rotatedPassword}`)],
       ['- updated password'],
-      () => expectRtaConnectedAs(secondUser.username),
+      () => pg.expectRtaConnectedAs(containerName, serviceId, secondUser.username),
       120_000,
     );
     secondUser.password = rotatedPassword;
@@ -239,14 +226,14 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
         },
       );
       await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId], 120_000);
-      await expectRtaConnectedAs(secondUser.username);
+      await pg.expectRtaConnectedAs(containerName, serviceId, secondUser.username);
 
       // Without skip verification the agents connect with sslmode=verify-ca, so the CA file has to verify the server.
       await pmmAdmin.updateServiceUntilPersisted(containerName, 'postgresql', `--service-id=${serviceId} --tls-skip-verify=false`, async () => {
         expect((await rtaAgent()).tls_skip_verify, 'TLS skip verification is still on for the rta_postgresql_agent').toBe(false);
       });
       await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId], 120_000);
-      await expectRtaConnectedAs(secondUser.username);
+      await pg.expectRtaConnectedAs(containerName, serviceId, secondUser.username);
 
       // A reconnection passes with the right CA whether or not the agent verifies, so the server switches to a certificate it cannot.
       untrustedCertificate = true;
@@ -262,7 +249,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       untrustedCertificate = false;
       await restartRtaSession();
       await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId], 120_000);
-      await expectRtaConnectedAs(secondUser.username);
+      await pg.expectRtaConnectedAs(containerName, serviceId, secondUser.username);
     } finally {
       await pmmCli.runEach([
         async () => {
@@ -292,7 +279,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
       },
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, pgstatmonitorId, rtaAgentId]);
-    await expectRtaConnectedAs(thirdUser.username);
+    await pg.expectRtaConnectedAs(containerName, serviceId, thirdUser.username);
   });
 
   test('PMM-T3035 - Verify Change agent of postgres-exporter with skip connection check passes a refused password to the RTA PostgreSQL agent until a valid one is set', async ({}) => {
@@ -314,7 +301,7 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     await cli.execUntilPersisted(
       [changeExporter(`--password=${thirdUser.password}`)],
       ['- updated password'],
-      () => expectRtaConnectedAs(thirdUser.username),
+      () => pg.expectRtaConnectedAs(containerName, serviceId, thirdUser.username),
       150_000,
     );
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [exporterId, rtaAgentId]);
@@ -358,6 +345,6 @@ test.describe('PD PostgreSQL RTA PostgreSQL agent in pmm-admin', { tag: '@pdpgsq
     expect(rtaAgentId, 'The new session brought back the removed agent').not.toEqual(removedAgentId);
     await pmmAdmin.expectAgentsRunningResyncingStatus(containerName, [rtaAgentId]);
     expect((await rtaAgent()).username, 'The new agent did not take the current credentials').toEqual(thirdUser.username);
-    await expectRtaConnectedAs(thirdUser.username);
+    await pg.expectRtaConnectedAs(containerName, serviceId, thirdUser.username);
   });
 });

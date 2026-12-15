@@ -3,6 +3,7 @@ import { expect } from '@playwright/test';
 import { ChangeAgentType, inventoryChangeAgent } from '@helpers/pmm-admin';
 import ExecReturn from '@support/types/exec-return.class';
 import * as cli from '@helpers/cli-helper';
+import { listRtaSessions } from '@helpers/pmm-api-helper';
 
 const hbaBackup = '/tmp/pmm-qa-pg_hba.conf.orig';
 const hbaBackupPath = '/tmp/pmm-qa-pg_hba.conf.path';
@@ -34,6 +35,34 @@ export async function psql(containerName: string, ...statements: string[]): Prom
   const commands = statements.map((statement) => `-c ${cli.shellQuote(statement)}`).join(' ');
 
   return cli.exec(`docker exec --user postgres ${containerName} psql -v ON_ERROR_STOP=1 -qAt ${commands}`);
+}
+
+/**
+ * Users the RTA PostgreSQL agent is connected as.
+ * Every RTA query starts with the pmm_agent_rta CTE, so pg_stat_activity shows the agent's backends.
+ *
+ * @param   containerName   docker container running PostgreSQL
+ */
+export async function rtaBackendUsers(containerName: string): Promise<string[]> {
+  const output = await psql(containerName, 'SELECT DISTINCT usename FROM pg_stat_activity WHERE query LIKE \'WITH pmm_agent_rta AS%\'');
+  await output.assertSuccess();
+
+  return output.getStdOutLines().map((line) => line.trim()).filter(Boolean);
+}
+
+/**
+ * Wait until the RTA PostgreSQL agent is connected as one user only and the service's RTA session runs
+ *
+ * @param   containerName   docker container running PostgreSQL
+ * @param   serviceId       PostgreSQL service ID
+ * @param   username        user the agent should be connected as
+ */
+export async function expectRtaConnectedAs(containerName: string, serviceId: string, username: string) {
+  await expect(async () => {
+    expect(await rtaBackendUsers(containerName), 'Users the RTA agent is connected as').toEqual([username]);
+    const session = (await listRtaSessions()).find((rtaSession) => rtaSession.service_id === serviceId);
+    expect(session?.status, `RTA session of service ${serviceId}`).toEqual('SESSION_STATUS_RUNNING');
+  }).toPass({ intervals: [2_000], timeout: 60_000 });
 }
 
 /**
