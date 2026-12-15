@@ -2,9 +2,9 @@
   {
     "version": "3.12.0",
     "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-    "updated": "2026-12-15T17:43:52Z",
-    "run": "https://claude.ai/code/session_01N2LqFErsq7CFL3smjTNaNs",
-    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797356527055219?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+    "updated": "2026-12-15T19:45:00Z",
+    "run": "https://claude.ai/code/session_01N2LqFE7cKZiz3htUHsSp9y",
+    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797363764680009?thread_ts=1796806064.341619&cid=C07RY25R4EA",
     "steps": [
       {
         "n": "1",
@@ -161,10 +161,10 @@
         "phase": "Sign-off",
         "name": "Sign-off: SEC",
         "owner": "SEC",
-        "state": "waiting",
-        "at": "",
-        "link": "",
-        "note": "Waits on SEC."
+        "state": "done",
+        "at": "2026-12-15T19:42:44Z",
+        "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797363764680009?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+        "note": "RC #109"
       },
       {
         "n": "27-DOCS",
