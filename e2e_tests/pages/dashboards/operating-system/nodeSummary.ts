@@ -65,6 +65,13 @@ export default class NodeSummaryDashboard implements DashboardInterface {
     >,
     panelName: 'Service Types',
   };
+  systemSummaryReport = {
+    heading: '# Percona Toolkit System Summary Report',
+    hostname: (nodeName: string) => new RegExp(`Hostname \\| ${nodeName}\\b`),
+    replicaRefusal: (pmmAgentId: string, replica: string, leader: string) =>
+      `pmm-agent with ID ${pmmAgentId} is connected to PMM Server replica ${replica}, not to ${leader}; ` +
+      'in HA mode, a PMM Server replica can reach only the pmm-agents connected to it',
+  };
 
   expectedServiceRows = (services: GetService[], nodeId: string, status: string) =>
     services

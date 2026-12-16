@@ -51,7 +51,7 @@ on:
 jobs:
   # Canonical CLI tag mapping (defined in cli/tests/*.spec.ts):
   # @help, @server-only, @client-docker, @generic, @unregister,
-  # @service-removal, @ps, @mysql, @mysql-conf-file, @pdpgsql, @pdpgsql-change-agent,
+  # @service-removal, @ps, @mysql, @mysql-conf-file, @mysql-rta-change-agent, @pdpgsql, @pdpgsql-change-agent, @pdpgsql-rta-agent,
   # @psmdb, @shard-psmdb, @haproxy, @proxysql, @mongoDb, @valkey, @external, @pgsql-pgss, @pgsql-pgss-change-agent, @ssl-psmdb, @ssl-pdpgsql
   help-tests:
     name: 'CLI / Integration'
@@ -176,7 +176,7 @@ jobs:
       pmm_server_image: ${{ inputs.pmm_server_image || 'perconalab/pmm-server:3-dev-latest' }}
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
-      cli_tag: '@mysql|@mysql-conf-file|@mysql-perfschema-change-agent'
+      cli_tag: '@mysql|@mysql-conf-file|@mysql-perfschema-change-agent|@mysql-rta-change-agent'
       services_list: '--database mysql=8.0'
       test_name: 'MySQL 8.0'
 
@@ -189,7 +189,7 @@ jobs:
       pmm_server_image: ${{ inputs.pmm_server_image || 'perconalab/pmm-server:3-dev-latest' }}
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
-      cli_tag: '@mysql|@mysql-conf-file|@mysql-perfschema-change-agent'
+      cli_tag: '@mysql|@mysql-conf-file|@mysql-perfschema-change-agent|@mysql-rta-change-agent'
       services_list: '--database mysql=8.4'
       test_name: 'MySQL 8.4'
 
@@ -202,7 +202,7 @@ jobs:
       pmm_server_image: ${{ inputs.pmm_server_image || 'perconalab/pmm-server:3-dev-latest' }}
       pmm_client_image: ${{ inputs.pmm_client_image || 'perconalab/pmm-client:3-dev-latest' }}
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
-      cli_tag: '@mysql|@mysql-conf-file|@mysql-perfschema-change-agent'
+      cli_tag: '@mysql|@mysql-conf-file|@mysql-perfschema-change-agent|@mysql-rta-change-agent'
       services_list: '--database mysql=9.7'
       test_name: 'MySQL 9.7'
 

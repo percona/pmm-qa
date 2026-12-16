@@ -27,7 +27,7 @@ pmmTest.beforeAll(async ({ browser }) => {
 
   if (created) createdEditorId = id;
 
-  await grafanaHelper.promoteToEditor(id);
+  await grafanaHelper.setRole(id, 'Editor');
   await page.close();
 });
 

@@ -94,6 +94,54 @@ export async function waitForMongod(containerName: string, probe: string, timeou
   }).toPass({ intervals: [5_000], timeout });
 }
 
+const mongodOptions = '/etc/sysconfig/mongod';
+
+/**
+ * Restart mongod with requireTLS and a fresh CA, server and client certificate in /certs, keeping its options in a backup.
+ * mongod reads its options from /etc/sysconfig/mongod; /etc/mongod/mongod.conf is a bind mount shared with rs102 and rs103.
+ *
+ * @param   containerName   docker container running mongod, also the host name in the server certificate
+ * @param   mongoUri        connection string with directConnection=true, to check plain connections are refused
+ * @param   backupPath      where {@link restoreMongodOptions} finds the original options
+ */
+export async function requireMongodTls(containerName: string, mongoUri: string, backupPath: string) {
+  const ext = 'basicConstraints=CA:FALSE\\nextendedKeyUsage=serverAuth,clientAuth';
+  const certCommands = [
+    'mkdir -p /certs',
+    'openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=pmm-qa-ca -keyout /certs/ca.key -out /certs/ca-certs.pem',
+    ...['server', 'client'].flatMap((name) => [
+      `openssl req -newkey rsa:2048 -nodes -subj /CN=${name === 'server' ? containerName : 'pmm-test'} -keyout /certs/${name}.key -out /certs/${name}.csr`,
+      `printf "${ext}${name === 'server' ? `\\nsubjectAltName=DNS:${containerName}` : ''}" > /certs/${name}.ext && openssl x509 -req -in /certs/${name}.csr -CA /certs/ca-certs.pem -CAkey /certs/ca.key -CAcreateserial -days 1 -extfile /certs/${name}.ext -out /certs/${name}.crt`,
+      `cat /certs/${name}.crt /certs/${name}.key > /certs/${name}.pem`,
+    ]),
+    'chown mongod:mongod /certs/server.pem /certs/ca-certs.pem && chmod 600 /certs/server.pem && chmod 644 /certs/ca-certs.pem',
+  ];
+
+  await (await cli.exec(`docker exec ${containerName} bash -c '${certCommands.join(' && ')}'`)).assertSuccess();
+
+  // A backup left by an interrupted run holds the original options: never overwrite it with the TLS ones.
+  await (await cli.exec(`docker exec ${containerName} sh -c 'test -f ${backupPath} || cp ${mongodOptions} ${backupPath}'`)).assertSuccess();
+  await (await cli.exec(`docker exec ${containerName} sed -i '/^OPTIONS=/s#"$# --tlsMode requireTLS --tlsCertificateKeyFile /certs/server.pem --tlsCAFile /certs/ca-certs.pem"#' ${mongodOptions}`)).assertSuccess();
+  await (await cli.exec(`docker exec ${containerName} grep -q requireTLS ${mongodOptions}`)).assertSuccess();
+  await (await cli.exec(`docker exec ${containerName} systemctl restart mongod`)).assertSuccess();
+
+  // The unit is Type=simple, so the restart returns before mongod validates the TLS config.
+  await waitForMongod(containerName, `docker exec ${containerName} mongo --tls --host localhost --port 27017 --tlsCAFile /certs/ca-certs.pem --tlsCertificateKeyFile /certs/client.pem --tlsAllowInvalidCertificates --quiet --eval 'db.hello()'`);
+  expect((await cli.exec(mongoEval(containerName, mongoUri, 'db.hello()'))).code, 'mongod should reject connections without TLS').not.toEqual(0);
+}
+
+/**
+ * Put back the mongod options {@link requireMongodTls} replaced, when there is a backup, and restart mongod
+ *
+ * @param   containerName   docker container running mongod
+ * @param   mongoUri        connection string with directConnection=true, to wait for mongod
+ * @param   backupPath      the backup requireMongodTls made
+ */
+export async function restoreMongodOptions(containerName: string, mongoUri: string, backupPath: string) {
+  await (await cli.exec(`docker exec ${containerName} sh -c 'test ! -f ${backupPath} || { mv ${backupPath} ${mongodOptions} && systemctl restart mongod; }'`)).assertSuccess();
+  await waitForMongod(containerName, mongoEval(containerName, mongoUri, 'db.hello()'));
+}
+
 /**
  * Manage a root user of the admin database, applying each change on the primary
  *

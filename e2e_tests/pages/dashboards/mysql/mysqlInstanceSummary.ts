@@ -58,6 +58,10 @@ export default class MysqlInstanceSummary implements DashboardInterface {
     'Top Process States Hourly',
   ];
   metricsWithData = this.metrics.filter((metric) => !this.noDataMetrics.includes(metric.name));
+  peakConnectionLegends = [
+    { panel: 'MySQL Client Thread Activity', series: 'Peak Threads Connected' },
+    { panel: 'MySQL Connections', series: 'Connections' },
+  ];
   remoteNoDataMetrics: string[] = [
     ...this.noDataMetrics,
     'Buffer Pool Size of Total RAM',
@@ -72,5 +76,13 @@ export default class MysqlInstanceSummary implements DashboardInterface {
     'CPU Saturation and Max Core Usage',
     'Disk I/O and Swap Activity',
     'Network Traffic',
+  ];
+  serviceSummaryReport = { heading: '# Percona Toolkit MySQL Summary Report' };
+  // Table Definition Cache passes 1,000 without load, through its table_definition_cache line (2,000).
+  thousandsAxisPanels = [
+    'MySQL Connections',
+    'MySQL Client Thread Activity',
+    'Process States',
+    'MySQL Table Definition Cache',
   ];
 }
