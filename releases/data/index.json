@@ -2,9 +2,9 @@
   {
     "version": "3.12.0",
     "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-    "updated": "2026-12-16T12:17:22Z",
-    "run": "https://claude.ai/code/session_01N2LqFCMQVaftz1osmGaFuj",
-    "trigger": "https://pmm.cd.percona.com/job/pmm3-post-release-testing/52/",
+    "updated": "2026-12-16T12:20:00Z",
+    "run": "https://claude.ai/code/session_01N2LqFEnmGzWZMRSMAE76Bj",
+    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797423441969079?thread_ts=1796806064.341619&cid=C07RY25R4EA",
     "steps": [
       {
         "n": "1",
@@ -272,7 +272,7 @@
         "name": "Port PRs merged",
         "owner": "Engineering lead",
         "state": "done",
-        "at": "2026-12-16T12:16:38Z",
+        "at": "2026-12-16T12:16:36Z",
         "link": "https://github.com/percona/pmm/pull/6584",
         "note": ""
       },
@@ -281,10 +281,10 @@
         "phase": "Post-release",
         "name": "mongodb_exporter release",
         "owner": "mongodb_exporter",
-        "state": "failed",
-        "at": "2026-12-16T10:49:26Z",
-        "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797418166616629?thread_ts=1796806064.341619&cid=C07RY25R4EA",
-        "note": "Failed, see the release thread."
+        "state": "done",
+        "at": "2026-12-16T12:08:43Z",
+        "link": "https://github.com/percona/mongodb_exporter/releases/tag/v0.56.0",
+        "note": ""
       },
       {
         "n": "32",
