@@ -2,9 +2,9 @@
   {
     "version": "3.12.0",
     "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-    "updated": "2026-12-16T17:36:00Z",
-    "run": "https://claude.ai/code/session_01N2LqFELw1jR4131kPuLHDf",
-    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797442378487299?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+    "updated": "2026-12-16T19:12:53Z",
+    "run": "https://claude.ai/code/session_01N2LqFEgAtyfpdRyCHt2gie",
+    "trigger": "https://pmm.cd.percona.com/job/pmm3-post-release-testing/52/",
     "steps": [
       {
         "n": "1",
@@ -251,9 +251,9 @@
         "phase": "Post-release",
         "name": "Helm tags, merge PR, next Helm branch",
         "owner": "Engineering lead",
-        "state": "running",
-        "at": "2026-12-16T17:32:14Z",
-        "link": "https://github.com/percona/percona-helm-charts/pull/1041",
+        "state": "done",
+        "at": "2026-12-16T19:12:53Z",
+        "link": "https://github.com/percona/percona-helm-charts/tree/pmm-3.12.1",
         "note": ""
       },
       {
@@ -291,8 +291,8 @@
         "phase": "Post-release",
         "name": "Post-release tests passed",
         "owner": "bot",
-        "state": "running",
-        "at": "",
+        "state": "done",
+        "at": "2026-12-16T19:08:27Z",
         "link": "https://pmm.cd.percona.com/job/pmm3-post-release-testing/52/",
         "note": ""
       },
@@ -321,19 +321,19 @@
         "phase": "Close",
         "name": "Fix version released",
         "owner": "bot",
-        "state": "pending",
+        "state": "waiting",
         "at": "",
         "link": "",
-        "note": ""
+        "note": "Waits on Release coordinator."
       },
       {
         "n": "46",
         "phase": "Close",
         "name": "Tickets moved to Done, resolutions kept",
         "owner": "bot",
-        "state": "pending",
-        "at": "",
-        "link": "",
+        "state": "done",
+        "at": "2026-12-16T19:12:53Z",
+        "link": "https://perconadev.atlassian.net/projects/PMM/versions/20199/tab/release-report-all-issues",
         "note": ""
       }
     ]
