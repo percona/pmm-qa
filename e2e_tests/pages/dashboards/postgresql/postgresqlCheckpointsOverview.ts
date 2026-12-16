@@ -33,4 +33,5 @@ export default class PostgresqlCheckpointsOverview implements DashboardInterface
     { name: 'Background Writer Stops due to LRU max Reached', type: 'timeSeries' },
   ];
   noDataMetrics: string[] = ['WAL Writes'];
+  title = 'PostgreSQL Checkpoints, Buffers and WAL Usage';
 }

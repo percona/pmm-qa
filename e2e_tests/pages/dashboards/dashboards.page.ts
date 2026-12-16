@@ -48,6 +48,8 @@ export default class Dashboards extends BasePage {
       this.grafanaIframe().locator(
         `//button[@data-testid="data-testid dashboard-row-title-${rowName}" and starts-with(@aria-label, "Collapse row")]`,
       ),
+    dashboardBreadcrumb: (dashboardTitle: string) =>
+      this.grafanaIframe().getByTestId(`data-testid ${dashboardTitle} breadcrumb`),
     dashboardTitle: (dashboardName: string) => this.grafanaIframe().getByText(dashboardName),
     expandRowByName: (rowName: string) =>
       this.grafanaIframe().locator(
@@ -681,7 +683,11 @@ export default class Dashboards extends BasePage {
     expect.soft(missingMetrics, `Metrics without data are: ${missingMetrics}`).toHaveLength(0);
   };
 
-  verifyEnvironmentFilterPosition = async (nextFilter: DropdownName) => {
+  verifyEnvironmentFilterPosition = async (dashboardTitle: string, nextFilter: DropdownName) => {
+    await expect(this.builders.dashboardBreadcrumb(dashboardTitle)).toBeVisible({
+      timeout: Timeouts.THIRTY_SECONDS,
+    });
+
     for (const [index, label] of ['Interval', 'Environment', nextFilter].entries()) {
       await expect(this.elements.templateVariableLabels.nth(index)).toHaveText(label, {
         timeout: Timeouts.THIRTY_SECONDS,

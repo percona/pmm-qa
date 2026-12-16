@@ -28,7 +28,10 @@ pmmTest(
         to: 'now',
       }),
     );
-    await dashboard.verifyEnvironmentFilterPosition('Cluster');
+    await dashboard.verifyEnvironmentFilterPosition(
+      dashboard.postgresql.postgresqlInstanceSummary.title,
+      'Cluster',
+    );
     await expect
       .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
       .toEqual(['All', environment]);
@@ -90,7 +93,10 @@ pmmTest(
         to: 'now',
       }),
     );
-    await dashboard.verifyEnvironmentFilterPosition('Node Name');
+    await dashboard.verifyEnvironmentFilterPosition(
+      dashboard.postgresql.postgresqlInstancesCompare.title,
+      'Node Name',
+    );
 
     await pmmTest.step(`Select ${environment}: Node Name lists only the replication nodes`, async () => {
       await dashboard.selectVariableValue('Environment', environment);
@@ -124,7 +130,10 @@ pmmTest(
         to: 'now',
       }),
     );
-    await dashboard.verifyEnvironmentFilterPosition('Service Name');
+    await dashboard.verifyEnvironmentFilterPosition(
+      dashboard.postgresql.postgresqlCheckpointsOverview.title,
+      'Service Name',
+    );
 
     await pmmTest.step(`Select ${environment}: Service Name lists only the replication setup`, async () => {
       await dashboard.selectVariableValue('Environment', environment);

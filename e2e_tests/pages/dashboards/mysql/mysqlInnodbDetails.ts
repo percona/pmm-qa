@@ -33,4 +33,5 @@ export default class MysqlInnodbDetails implements DashboardInterface {
     { name: 'InnoDB Group Commit Batch Size', type: 'timeSeries' },
   ];
   noDataMetrics: string[] = ['Log Writes Details', 'Log Padding Written'];
+  title = 'MySQL InnoDB Details';
 }

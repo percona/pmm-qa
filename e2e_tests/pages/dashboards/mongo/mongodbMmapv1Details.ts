@@ -40,4 +40,5 @@ export default class MongodbMmapv1Details implements DashboardInterface {
     'MMAPv1 Memory Usage',
     'MMAPv1 Memory Dirty Pages',
   ];
+  title = 'MongoDB MMAPv1 Details';
 }

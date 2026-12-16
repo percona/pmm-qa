@@ -203,7 +203,6 @@ jobs:
       pmm_qa_branch: ${{ github.event_name == 'pull_request' && github.head_ref || (inputs.pmm_qa_branch || 'main') }}
       sha: ${{ inputs.sha || github.event.pull_request.head.sha ||  'null' }}
       arch: ${{ inputs.arch || 'amd64' }}
-      # PMM-T3030 needs PostgreSQL in an environment and cluster next to this one with neither.
       setup_services: '--database pgsql --database pdpgsql,SETUP_TYPE=replication'
       pmm_test_flag: '@pgss-pmm-integration'
 

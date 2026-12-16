@@ -18,4 +18,5 @@ export default class MysqlMyisamAriaDetails implements DashboardInterface {
     'Aria Transaction Log Syncs',
     'Aria Pagecache Blocks',
   ];
+  title = 'MySQL MyISAM/Aria Details';
 }

@@ -11,4 +11,5 @@ export default class MysqlTableDetails implements DashboardInterface {
     { name: 'Top Tables by Auto Increment Usage', type: 'table' },
   ];
   noDataMetrics: string[] = [];
+  title = 'MySQL Table Details';
 }

@@ -36,7 +36,7 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
         await page.goto(
           urlHelper.buildUrlWithParameters(dashboard.mysql[name].url, { from: 'now-15m', to: 'now' }),
         );
-        await dashboard.verifyEnvironmentFilterPosition('Service Name');
+        await dashboard.verifyEnvironmentFilterPosition(dashboard.mysql[name].title, 'Service Name');
         await expect(dashboard.builders.selectedVariableValues('Environment')).toHaveText('All');
         await expect
           .poll(() => dashboard.getVariableValues('Service Name'), { timeout: Timeouts.ONE_MINUTE })
@@ -73,7 +73,10 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
           to: 'now',
         }),
       );
-      await dashboard.verifyEnvironmentFilterPosition('Service Name');
+      await dashboard.verifyEnvironmentFilterPosition(
+        dashboard.mysql.mysqlMyRocksDetails.title,
+        'Service Name',
+      );
       await expect
         .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
         .toEqual(['All', 'ps-replication-dev']);
@@ -122,7 +125,10 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
             to: 'now',
           }),
         );
-        await dashboard.verifyEnvironmentFilterPosition('Service Name');
+        await dashboard.verifyEnvironmentFilterPosition(
+          dashboard.mysql.mysqlQueryResponseTimeDetails.title,
+          'Service Name',
+        );
         await expect
           .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
           .toEqual(['All', 'mariadb-dev']);
@@ -168,6 +174,8 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
         const { password, username } = credentials.perconaServer.ps_84;
         const groupMembers = await api.inventoryApi.getServiceNamesByEnvironment('ps-gr-dev');
 
+        expect(groupMembers, 'ps-gr-dev has the group replication members').not.toHaveLength(0);
+
         await pmmTest.step('Add group replication member 1 again in environment ps-gr-staging', async () => {
           cliHelper.addService(
             container,
@@ -192,7 +200,10 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
             to: 'now',
           }),
         );
-        await dashboard.verifyEnvironmentFilterPosition('Replication Set');
+        await dashboard.verifyEnvironmentFilterPosition(
+          dashboard.mysql.mysqlGroupReplicationSummary.title,
+          'Replication Set',
+        );
         await expect
           .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
           .toEqual(['All', 'ps-gr-dev', 'ps-gr-staging']);
@@ -295,7 +306,7 @@ pmmTest.describe('PXC/Galera, HAProxy and ProxySQL dashboards Environment filter
           to: 'now',
         }),
       );
-      await dashboard.verifyEnvironmentFilterPosition('Cluster');
+      await dashboard.verifyEnvironmentFilterPosition(dashboard.mysql.pxcGaleraNodeSummary.title, 'Cluster');
       await expect
         .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
         .toEqual(['All', 'pxc-dev', 'pxc-staging']);
@@ -329,13 +340,14 @@ pmmTest.describe('PXC/Galera, HAProxy and ProxySQL dashboards Environment filter
     async ({ api, dashboard, page, urlHelper }) => {
       const pxcNodes = await api.inventoryApi.getServiceNamesByEnvironment('pxc-dev');
 
+      expect(pxcNodes, 'the PXC setup adds three node services').toHaveLength(3);
       await page.goto(
         urlHelper.buildUrlWithParameters(dashboard.mysql.pxcGaleraNodesCompare.url, {
           from: 'now-15m',
           to: 'now',
         }),
       );
-      await dashboard.verifyEnvironmentFilterPosition('Cluster');
+      await dashboard.verifyEnvironmentFilterPosition(dashboard.mysql.pxcGaleraNodesCompare.title, 'Cluster');
 
       await pmmTest.step(
         'Select pxc-staging: Service Name lists All and only the node added again',
@@ -365,13 +377,17 @@ pmmTest.describe('PXC/Galera, HAProxy and ProxySQL dashboards Environment filter
       const latencyPanel = 'Average Galera Replication Latency';
       const pxcNodes = await api.inventoryApi.getServiceNamesByEnvironment('pxc-dev');
 
+      expect(pxcNodes, 'the PXC setup adds three node services').toHaveLength(3);
       await page.goto(
         urlHelper.buildUrlWithParameters(dashboard.mysql.pxcGaleraClusterSummary.url, {
           from: 'now-15m',
           to: 'now',
         }),
       );
-      await dashboard.verifyEnvironmentFilterPosition('Cluster');
+      await dashboard.verifyEnvironmentFilterPosition(
+        dashboard.mysql.pxcGaleraClusterSummary.title,
+        'Cluster',
+      );
       await dashboard.loadAllPanels();
 
       await pmmTest.step('Select pxc-dev: the latency legend lists only the three PXC nodes', async () => {
@@ -405,7 +421,10 @@ pmmTest.describe('PXC/Galera, HAProxy and ProxySQL dashboards Environment filter
           to: 'now',
         }),
       );
-      await dashboard.verifyEnvironmentFilterPosition('HAProxy Instance');
+      await dashboard.verifyEnvironmentFilterPosition(
+        dashboard.mysql.haproxyInstanceSummary.title,
+        'HAProxy Instance',
+      );
       await expect
         .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
         .toEqual(['All', 'haproxy', 'haproxy-staging']);
@@ -451,7 +470,10 @@ pmmTest.describe('PXC/Galera, HAProxy and ProxySQL dashboards Environment filter
           to: 'now',
         }),
       );
-      await dashboard.verifyEnvironmentFilterPosition('ProxySQL Instance');
+      await dashboard.verifyEnvironmentFilterPosition(
+        dashboard.mysql.proxysqlInstanceSummary.title,
+        'ProxySQL Instance',
+      );
       await expect
         .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
         .toEqual(['All']);

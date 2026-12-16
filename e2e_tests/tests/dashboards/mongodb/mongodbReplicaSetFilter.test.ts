@@ -160,7 +160,7 @@ pmmTest.describe('MongoDB replica set filter and Environment', () => {
       await page.goto(
         urlHelper.buildUrlWithParameters(dashboard.mongo.instanceSummary.url, { from: 'now-15m', to: 'now' }),
       );
-      await dashboard.verifyEnvironmentFilterPosition('Cluster');
+      await dashboard.verifyEnvironmentFilterPosition(dashboard.mongo.instanceSummary.title, 'Cluster');
       await expect
         .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
         .toEqual(['All', 'pcsm-dev', 'psmdb-dev']);
@@ -198,7 +198,7 @@ pmmTest.describe('MongoDB replica set filter and Environment', () => {
       await page.goto(
         urlHelper.buildUrlWithParameters(dashboard.mongo.mmapv1Details.url, { from: 'now-15m', to: 'now' }),
       );
-      await dashboard.verifyEnvironmentFilterPosition('Cluster');
+      await dashboard.verifyEnvironmentFilterPosition(dashboard.mongo.mmapv1Details.title, 'Cluster');
 
       await pmmTest.step('Select psmdb-dev: Cluster lists only the replica set', async () => {
         await dashboard.selectVariableValue('Environment', 'psmdb-dev');

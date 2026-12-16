@@ -10,4 +10,5 @@ export default class MysqlQueryResponseTimeDetails implements DashboardInterface
     { name: 'Write Query Response Time Distribution', type: 'timeSeries' },
   ];
   noDataMetrics: string[] = [];
+  title = 'MySQL Query Response Time Details';
 }
