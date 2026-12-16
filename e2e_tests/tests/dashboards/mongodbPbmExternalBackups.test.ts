@@ -136,8 +136,13 @@ pmmTest(
         }),
       );
       await dashboard.loadAllPanels();
-      await dashboard.verifyPanelTextAfterRefresh('Backup history', 'No data', Timeouts.ONE_MINUTE);
-      await expect(dashboard.builders.panelStatus('Backup history', 'error')).toHaveCount(0);
+      await dashboard.builders.panelByExactName('Backup history').scrollIntoViewIfNeeded();
+      await expect(dashboard.builders.panelContentByExactName('Backup history')).not.toBeEmpty();
+      await expect(
+        dashboard.builders.panelStatus('Backup history', 'error'),
+        'Backup history should show no red error icon',
+      ).toHaveCount(0);
+      await expect(dashboard.builders.panelContentByExactName('Backup history')).toHaveText('No data');
     });
   },
 );
