@@ -1,7 +1,7 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
-import { replicaSetMembers } from '@helpers/operationsEnv';
+import { replicaSetMembers } from '@helpers/operationsStack';
 import { expectedFault } from '@testdata/operationsFaults';
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
@@ -10,18 +10,21 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 
 pmmTest(
   'PMM-TXXXX - Verify Fleet refreshes on demand and shows every cluster healthy and every replica set member in its member state and MongoDB version @operations',
-  async ({ operationsEnv, operationsFleetPage, page }) => {
-    const members = replicaSetMembers(operationsEnv);
+  async ({ operationsFleetPage, operationsStack, page }) => {
+    const members = replicaSetMembers(operationsStack);
 
     expect(members, 'the stack has replica set members').not.toHaveLength(0);
     expect(
-      members.map((member) => member.pmm_service_name),
-      'every replica set member is a PMM service',
-    ).not.toContain(null);
-    expect(
-      operationsEnv.clusters.map((cluster) => cluster.mongodb_version),
+      operationsStack.clusters.map((cluster) => cluster.mongodbVersion),
       'every cluster runs a known MongoDB version',
     ).not.toContain(null);
+
+    for (const cluster of operationsStack.clusters.filter(({ kind }) => kind === 'replicaset')) {
+      expect(
+        cluster.members.filter(({ role }) => role === 'primary'),
+        `${cluster.name} has one primary in the topology`,
+      ).toHaveLength(1);
+    }
 
     await pmmTest.step('Refresh Fleet and wait until it says it is updated', async () => {
       await page.goto(operationsFleetPage.url);
@@ -34,7 +37,7 @@ pmmTest(
       await operationsFleetPage.buttons.expandAll.click();
     });
 
-    for (const cluster of operationsEnv.clusters) {
+    for (const cluster of operationsStack.clusters) {
       const type = operationsFleetPage.clusterTypeLabels[cluster.kind];
       const up = `${cluster.members.length}/${cluster.members.length}`;
 
@@ -50,16 +53,16 @@ pmmTest(
       });
     }
 
-    for (const cluster of operationsEnv.clusters.filter(({ kind }) => kind === 'replicaset')) {
+    for (const cluster of operationsStack.clusters.filter(({ kind }) => kind === 'replicaset')) {
       for (const member of cluster.members) {
-        const serviceName = String(member.pmm_service_name);
+        const serviceName = member.serviceName;
         const process =
           member.role === 'arbiter'
             ? operationsFleetPage.processLabels.arbiter
             : operationsFleetPage.processLabels.mongod;
 
         await pmmTest.step(`Verify ${serviceName}`, async () => {
-          for (const text of [member.role.toUpperCase(), process, String(cluster.mongodb_version)]) {
+          for (const text of [member.role.toUpperCase(), process, String(cluster.mongodbVersion)]) {
             await expect(operationsFleetPage.builders.memberCell(serviceName, text)).toBeVisible();
           }
         });
@@ -70,21 +73,17 @@ pmmTest(
 
 pmmTest(
   "PMM-TXXXX - Verify Fleet Services lists every replica set member up, and a member's details say where it runs and what it is @operations",
-  async ({ operationsEnv, operationsFleetPage, page }) => {
-    const replicaSets = operationsEnv.clusters.filter((cluster) => cluster.kind === 'replicaset');
+  async ({ operationsFleetPage, operationsStack, page }) => {
+    const replicaSets = operationsStack.clusters.filter((cluster) => cluster.kind === 'replicaset');
 
     expect(replicaSets, 'the stack has replica sets').not.toHaveLength(0);
-    expect(
-      replicaSetMembers(operationsEnv).map((member) => member.pmm_service_name),
-      'every replica set member is a PMM service',
-    ).not.toContain(null);
 
     await page.goto(operationsFleetPage.url);
     await operationsFleetPage.buttons.servicesTab.click();
 
     for (const cluster of replicaSets) {
       for (const member of cluster.members) {
-        const serviceName = String(member.pmm_service_name);
+        const serviceName = member.serviceName;
         const memberState = member.role.toUpperCase();
 
         await pmmTest.step(`Verify ${serviceName}`, async () => {
@@ -97,9 +96,9 @@ pmmTest(
             Cluster: cluster.name,
             Endpoint: `${member.host}:${member.port}`,
             'Member state': memberState,
-            Node: member.node_name,
-            'Replication set': String(member.replica_set),
-            Version: String(cluster.mongodb_version),
+            Node: member.nodeName,
+            'Replication set': String(member.replicaSet),
+            Version: String(cluster.mongodbVersion),
           })) {
             await expect(operationsFleetPage.builders.serviceDetail(serviceName, label)).toHaveText(value);
           }
@@ -130,9 +129,9 @@ pmmTest(
       const { scanError, serviceStatus } = expectedFault(node.fault);
       const texts = [serviceStatus, scanError].filter((text) => text !== undefined);
 
-      await pmmTest.step(`Verify ${node.node_name}`, async () => {
+      await pmmTest.step(`Verify ${node.nodeName}`, async () => {
         for (const text of texts) {
-          await expect(operationsFleetPage.builders.memberText(node.node_name, text)).toBeVisible();
+          await expect(operationsFleetPage.builders.memberText(node.nodeName, text)).toBeVisible();
         }
       });
     }
@@ -141,18 +140,18 @@ pmmTest(
       await operationsFleetPage.buttons.failingFilter.click();
 
       for (const node of failing) {
-        await expect(operationsFleetPage.builders.memberRow(node.node_name)).toBeVisible();
+        await expect(operationsFleetPage.builders.memberRow(node.nodeName)).toBeVisible();
       }
 
       for (const node of answering) {
-        await expect(operationsFleetPage.builders.memberRow(node.node_name)).toHaveCount(0);
+        await expect(operationsFleetPage.builders.memberRow(node.nodeName)).toHaveCount(0);
       }
     });
 
     await pmmTest.step(
       'Open a failing database, whose details say why and link to the scan that failed',
       async () => {
-        const [{ fault, node_name: nodeName }] = failing;
+        const [{ fault, nodeName }] = failing;
         const scanError = String(expectedFault(fault).scanError);
 
         await operationsFleetPage.builders.memberText(nodeName, scanError).click();

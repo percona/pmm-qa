@@ -1,7 +1,7 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { expectedFault } from '@testdata/operationsFaults';
-import { replicaSetMembers } from '@helpers/operationsEnv';
+import { replicaSetMembers } from '@helpers/operationsStack';
 import { Timeouts } from '@helpers/timeouts';
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
@@ -10,27 +10,25 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 
 pmmTest(
   'PMM-TXXXX - Verify Nodes offers an install on every node with no database, opening the install wizard on it @operations',
-  async ({ operationsEnv, operationsInstallPage, operationsNodesPage, page }) => {
-    const targets = operationsEnv.install_targets.filter((target) => target.empty);
-
-    expect(targets, 'the stack has empty install targets').not.toHaveLength(0);
+  async ({ operationsInstallPage, operationsInstallTarget, operationsNodesPage, operationsStack, page }) => {
+    const targets = operationsStack.installTargets.filter((target) => target.empty);
 
     await page.goto(operationsNodesPage.url);
     await expect(operationsNodesPage.elements.title).toBeVisible();
 
     for (const target of targets) {
-      await pmmTest.step(`Verify ${target.node_name}`, async () => {
+      await pmmTest.step(`Verify ${target.nodeName}`, async () => {
         await expect(
-          operationsNodesPage.builders.nodeText(target.node_name, operationsNodesPage.noDatabase),
+          operationsNodesPage.builders.nodeText(target.nodeName, operationsNodesPage.noDatabase),
         ).toBeVisible();
-        await expect(operationsNodesPage.builders.installButton(target.node_name)).toBeEnabled();
+        await expect(operationsNodesPage.builders.installButton(target.nodeName)).toBeEnabled();
       });
     }
 
     await pmmTest.step(
       'Open the install wizard from a node, which reads ready, then cancel back to Nodes',
       async () => {
-        const [{ node_name: nodeName }] = targets;
+        const { nodeName } = operationsInstallTarget;
 
         await operationsNodesPage.builders.installButton(nodeName).click();
         await expect(operationsInstallPage.builders.title(nodeName)).toBeVisible();
@@ -55,12 +53,12 @@ pmmTest(
           ? [expected.automation, operationsNodesPage.scansFailing(String(expected.scanError))]
           : [expected.automation];
 
-      await pmmTest.step(`Verify ${node.node_name}`, async () => {
+      await pmmTest.step(`Verify ${node.nodeName}`, async () => {
         for (const text of texts) {
-          await expect(operationsNodesPage.builders.nodeText(node.node_name, text)).toBeVisible();
+          await expect(operationsNodesPage.builders.nodeText(node.nodeName, text)).toBeVisible();
         }
 
-        await expect(operationsNodesPage.builders.installButton(node.node_name)).toBeEnabled({
+        await expect(operationsNodesPage.builders.installButton(node.nodeName)).toBeEnabled({
           enabled: expected.automation === 'Ready',
         });
       });
@@ -73,25 +71,24 @@ pmmTest(
   async ({
     operationsApi,
     operationsAutomationsPage,
-    operationsEnv,
     operationsNodesPage,
     operationsSpareTarget,
+    operationsStack,
     page,
   }) => {
-    const [member, otherMember] = replicaSetMembers(operationsEnv);
+    const [member, otherMember] = replicaSetMembers(operationsStack);
 
     expect(member, 'the stack has a replica set member').toBeDefined();
-    expect(member.pmm_node_id, 'PMM monitors the member').not.toBeNull();
     expect(otherMember, 'the stack has a second replica set member').toBeDefined();
 
     const scanId = await pmmTest.step('Scan the member from its row once no other scan runs', async () => {
       await page.goto(operationsNodesPage.url);
-      await expect(operationsNodesPage.builders.scanButton(member.node_name)).toBeEnabled({
+      await expect(operationsNodesPage.builders.scanButton(member.nodeName)).toBeEnabled({
         timeout: Timeouts.TEN_MINUTES,
       });
 
       const scan = await operationsAutomationsPage.startScan(
-        operationsNodesPage.builders.scanButton(member.node_name),
+        operationsNodesPage.builders.scanButton(member.nodeName),
       );
 
       expect(scan.status, 'PMM Extensions starts the scan').toEqual(200);
@@ -108,20 +105,17 @@ pmmTest(
 
         for (const cell of [
           operationsAutomationsPage.builders.expandedScanStatus('Success'),
-          operationsAutomationsPage.builders.expandedScanCell(String(member.pmm_node_id)),
+          operationsAutomationsPage.builders.expandedScanCell(member.nodeId),
           operationsAutomationsPage.builders.expandedScanReach(1),
         ]) {
           await expect(cell).toBeVisible();
         }
 
         await expect(
-          operationsAutomationsPage.builders.scannedNodeAnswered(member.node_name, 'yes'),
+          operationsAutomationsPage.builders.scannedNodeAnswered(member.nodeName, 'yes'),
         ).toBeVisible();
         await expect(
-          operationsAutomationsPage.builders.scannedNodeService(
-            member.node_name,
-            String(member.pmm_service_name),
-          ),
+          operationsAutomationsPage.builders.scannedNodeService(member.nodeName, member.serviceName),
         ).toBeVisible();
         await expect(
           operationsAutomationsPage.builders.scannedNode(operationsSpareTarget.nodeName),
@@ -133,10 +127,10 @@ pmmTest(
       'Select the member and an empty node, then scan the selection',
       async () => {
         await page.goto(operationsNodesPage.url);
-        await expect(operationsNodesPage.builders.scanButton(member.node_name)).toBeEnabled({
+        await expect(operationsNodesPage.builders.scanButton(member.nodeName)).toBeEnabled({
           timeout: Timeouts.TEN_MINUTES,
         });
-        await operationsNodesPage.selectNodes([member.node_name, operationsSpareTarget.nodeName]);
+        await operationsNodesPage.selectNodes([member.nodeName, operationsSpareTarget.nodeName]);
 
         const scan = await operationsAutomationsPage.startScan(operationsNodesPage.buttons.scanSelected);
 
@@ -156,11 +150,11 @@ pmmTest(
         await expect(operationsAutomationsPage.builders.expandedScanStatus('Success')).toBeVisible();
         await expect(operationsAutomationsPage.builders.expandedScanReach(2)).toBeVisible();
 
-        for (const nodeName of [member.node_name, operationsSpareTarget.nodeName]) {
+        for (const nodeName of [member.nodeName, operationsSpareTarget.nodeName]) {
           await expect(operationsAutomationsPage.builders.scannedNodeAnswered(nodeName, 'yes')).toBeVisible();
         }
 
-        await expect(operationsAutomationsPage.builders.scannedNode(otherMember.node_name)).toHaveCount(0);
+        await expect(operationsAutomationsPage.builders.scannedNode(otherMember.nodeName)).toHaveCount(0);
       },
     );
   },
@@ -168,8 +162,8 @@ pmmTest(
 
 pmmTest(
   "PMM-TXXXX - Verify a node's details on Nodes list the services PMM monitors on it, or say there are none @operations",
-  async ({ operationsEnv, operationsNodesPage, operationsSpareTarget, page }) => {
-    const [cluster] = operationsEnv.clusters.filter((candidate) => candidate.kind === 'replicaset');
+  async ({ operationsNodesPage, operationsSpareTarget, operationsStack, page }) => {
+    const [cluster] = operationsStack.clusters.filter((candidate) => candidate.kind === 'replicaset');
 
     expect(cluster?.members ?? [], 'the stack has a replica set with members').not.toHaveLength(0);
 
@@ -180,12 +174,12 @@ pmmTest(
     await pmmTest.step(
       "Verify a replica set member's details list its service with its port and version",
       async () => {
-        await operationsNodesPage.builders.expandButton(member.node_name).click();
+        await operationsNodesPage.builders.expandButton(member.nodeName).click();
         await expect(operationsNodesPage.builders.servicesHeading(1)).toBeVisible();
         await expect(
-          operationsNodesPage.builders.serviceDetail(String(member.pmm_service_name), member.port),
-        ).toContainText(String(cluster.mongodb_version));
-        await operationsNodesPage.builders.expandButton(member.node_name).click();
+          operationsNodesPage.builders.serviceDetail(member.serviceName, member.port),
+        ).toContainText(String(cluster.mongodbVersion));
+        await operationsNodesPage.builders.expandButton(member.nodeName).click();
       },
     );
 
@@ -201,13 +195,13 @@ pmmTest(
   'PMM-TXXXX - Verify Install MongoDB in Automations opens Nodes on the nodes PMM does not monitor, and each Nodes filter keeps only the nodes it names @operations',
   async ({
     operationsAutomationsPage,
-    operationsEnv,
     operationsFaultNodes,
     operationsNodesPage,
     operationsSpareTarget,
+    operationsStack,
     page,
   }) => {
-    const [member] = replicaSetMembers(operationsEnv);
+    const [member] = replicaSetMembers(operationsStack);
     const failingNodes = operationsFaultNodes.filter(
       (node) => expectedFault(node.fault).scanFails === 'node',
     );
@@ -216,7 +210,7 @@ pmmTest(
     expect(failingNodes, 'the stack has fault nodes whose scan fails').not.toHaveLength(0);
 
     const emptyRow = operationsNodesPage.builders.nodeRow(operationsSpareTarget.nodeName);
-    const memberRow = operationsNodesPage.builders.nodeRow(member.node_name);
+    const memberRow = operationsNodesPage.builders.nodeRow(member.nodeName);
 
     await pmmTest.step('Open Nodes from Install MongoDB in Automations', async () => {
       await page.goto(operationsAutomationsPage.url);
@@ -237,7 +231,7 @@ pmmTest(
       await expect(memberRow).toHaveCount(0);
 
       for (const node of failingNodes) {
-        await expect(operationsNodesPage.builders.nodeRow(node.node_name)).toBeVisible();
+        await expect(operationsNodesPage.builders.nodeRow(node.nodeName)).toBeVisible();
       }
 
       await expect(operationsNodesPage.elements.rows).toHaveCount(failingNodes.length);

@@ -11,7 +11,7 @@ interface OperationsInstallFaultExpectation {
   failsAt: string;
 }
 
-// What each fault node of the pom-workspace harness shows once a scan has run, keyed by its fault.
+// What each fault node shows once a scan has run, keyed by the fault its operations_e2e_fault label names.
 export const operationsFaults: Record<string, OperationsFaultExpectation> = {
   crash: { automation: 'Needs attention', scanError: 'Scan crashed', scanFails: 'node' },
   'db-auth': { automation: 'Not a target', serviceStatus: 'Up' },
@@ -39,7 +39,7 @@ export const expectedFault = (fault: string): OperationsFaultExpectation => {
   return expected;
 };
 
-// Where an install on each install fault node of the harness stops, keyed by its fault.
+// Where an install on each install fault node stops, keyed by its fault.
 export const operationsInstallFaults: Record<string, OperationsInstallFaultExpectation> = {
   'low-disk': { diskWarnings: 1, error: 'needs at least 5 GiB free', failsAt: 'Checking the node' },
   'no-repo': { diskWarnings: 0, error: 'repo.percona.com', failsAt: 'Configuring the Percona repository' },
