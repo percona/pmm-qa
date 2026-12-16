@@ -29,6 +29,8 @@ export const minPmmClientVersion: Record<string, string> = {
   'PMM-T2459': '3.7.0',
   'PMM-T2460': '3.7.0',
   'PMM-T2309': '3.9.0',
+  'PMM-T2317': '3.9.0',
+  'PMM-T2318': '3.9.0',
   'PMM-T2435': '3.9.0',
   'PMM-T2436': '3.9.0',
   'PMM-T2445': '3.9.0',

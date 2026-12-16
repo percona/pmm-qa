@@ -65,8 +65,12 @@ free_cgroup_root() {
 
 start_server() {
   bash "$QA_DIR/.github/scripts/prepare-gh-runner.sh" 80 443 9000 4647 || return 1
+  local p publish=()
+  for p in 80:8080 443:8443 9000:9000 4647:4647; do
+    publish+=(-p "127.0.0.1:$p" -p "$gateway:$p")
+  done
   sudo podman run -d --name pmm-server \
-    -p 80:8080 -p 443:8443 -p 9000:9000 -p 4647:4647 \
+    "${publish[@]}" \
     --volume pmm-data:/srv \
     -e GF_SECURITY_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
     -e PMM_ENABLE_TELEMETRY=0 \

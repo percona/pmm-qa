@@ -1,6 +1,8 @@
 import { expect, Locator, test } from '@playwright/test';
 import { GrafanaPanel } from '@interfaces/grafanaPanel';
 import { GetService } from '@interfaces/inventory';
+import { HaPmmAgentConnection } from '@interfaces/ha';
+import UrlHelper from '@helpers/url.helper';
 import apiEndpoints from '@helpers/apiEndpoints';
 import { replaceWildcards } from '@helpers/metrics.helper';
 import { Timeouts } from '@helpers/timeouts';
@@ -198,7 +200,9 @@ export default class Dashboards extends BasePage {
     variableOptions: this.grafanaIframe().getByTestId('data-testid Select option'),
   };
   inputs = {};
-  messages = {};
+  messages = {
+    errorAlert: this.grafanaIframe().getByTestId('data-testid Alert error'),
+  };
 
   readonly panels = () => Panels(this.page);
 
@@ -517,6 +521,41 @@ export default class Dashboards extends BasePage {
     });
   };
 
+  // A collapsed Service Summary row starts its summary only when expanded; the status is that request's.
+  openServiceSummary = async (url: string, serviceId: string) => {
+    await this.page.goto(url);
+    await this.waitForDashboardToLoad();
+
+    const summary = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(apiEndpoints.actions.startServiceAction) &&
+        (response.request().postData() ?? '').includes(`"service_id":"${serviceId}"`),
+      { timeout: Timeouts.THIRTY_SECONDS },
+    );
+
+    await this.expandRow('Service Summary');
+
+    return (await summary).status();
+  };
+
+  // System Summary first queries the default node, pmm-server, until a refresh (PMM-9884); the status is the refresh's.
+  openSystemSummary = async (url: string, nodeId: string) => {
+    await this.page.goto(url);
+    await this.waitForDashboardToLoad();
+    await this.builders.panelByExactName('System Summary').scrollIntoViewIfNeeded();
+
+    const summary = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(apiEndpoints.actions.startNodeAction) &&
+        (response.request().postData() ?? '').includes(`"node_id":"${nodeId}"`),
+      { timeout: Timeouts.THIRTY_SECONDS },
+    );
+
+    await this.elements.refreshButton.click();
+
+    return (await summary).status();
+  };
+
   // Grafana pins a graph tooltip only on a click right at a series point (closestSeriesIdx in
   // TooltipPlugin2): hover up the plot until uPlot draws the point, then click on the point.
   // A series that started minutes ago has points only near the right edge, where a point at zero can
@@ -607,6 +646,35 @@ export default class Dashboards extends BasePage {
     }
 
     expect.soft(missingMetrics, `Metrics without data are: ${missingMetrics}`).toHaveLength(0);
+  };
+
+  /** The leader serves the UI and reaches only the pmm-agents connected to it; any other shows a refusal naming both. */
+  verifyHaSystemSummaries = async (leader: string, connections: HaPmmAgentConnection[]) => {
+    const { systemSummaryReport, url } = this.os.nodeSummary;
+
+    for (const { hostname, nodeId, nodeName, pmmAgentId, replica } of connections) {
+      const nodeUrl = new UrlHelper().buildUrlWithParameters(url, { from: 'now-5m', nodeName, to: 'now' });
+      const [status, texts] =
+        replica === leader
+          ? [200, [systemSummaryReport.heading, systemSummaryReport.hostname(hostname)]]
+          : [400, [systemSummaryReport.replicaRefusal(pmmAgentId, replica, leader)]];
+
+      await pmmTest.step(
+        `Verify the System Summary of "${nodeName}", connected to "${replica}"`,
+        async () => {
+          expect(
+            await this.openSystemSummary(nodeUrl, nodeId),
+            `${apiEndpoints.actions.startNodeAction} status`,
+          ).toEqual(status);
+
+          for (const text of texts) {
+            await expect(this.elements.summaryFingerprint).toContainText(text, {
+              timeout: Timeouts.ONE_MINUTE,
+            });
+          }
+        },
+      );
+    }
   };
 
   verifyLegendCalcIsSum = async (

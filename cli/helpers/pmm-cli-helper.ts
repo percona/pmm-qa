@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import ExecReturn from '@support/types/exec-return.class';
-import { exec, execSilent } from '@helpers/cli-helper';
+import { exec, execSilent, shellQuote } from '@helpers/cli-helper';
 import { getAgentPort } from '@helpers/pmm-admin';
 
 /**
@@ -56,6 +56,41 @@ export async function scrapeExporterFromPmmServer(containerName: string, agentId
  */
 export async function scrapeExporter(containerName: string, agentId: string, agentPassword: string): Promise<ExecReturn> {
   return execSilent(`docker exec ${containerName} curl -sSf -m 5 -u pmm:${agentPassword} http://127.0.0.1:${await getAgentPort(containerName, agentId)}/metrics`);
+}
+
+/**
+ * HTTP status of an exporter's /metrics requested on the exporter's own host
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   agentId         exporter agent ID
+ * @param   agentPassword   password of the pmm user; none sends no credentials
+ */
+export async function exporterLocalHttpStatus(containerName: string, agentId: string, agentPassword?: string): Promise<string> {
+  const credentials = agentPassword === undefined ? '' : ` -u ${shellQuote(`pmm:${agentPassword}`)}`;
+  const output = await execSilent(`docker exec ${containerName} curl -s -o /dev/null -m 5 -w '%{http_code}'${credentials} http://127.0.0.1:${await getAgentPort(containerName, agentId)}/metrics`);
+
+  return output.stdout.trim();
+}
+
+/**
+ * Move pmm-agent's local API from one port to another, restart pmm-agent under systemd and wait until it is connected again
+ *
+ * @param   containerName   docker container running pmm-agent
+ * @param   from            current listen port
+ * @param   to              new listen port
+ */
+export async function setPmmAgentListenPort(containerName: string, from: number, to: number) {
+  const configFile = '/usr/local/percona/pmm/config/pmm-agent.yaml';
+  await (await exec(`docker exec ${containerName} sed -i 's/listen-port: ${from}/listen-port: ${to}/' ${configFile}`)).assertSuccess();
+  await (await exec(`docker exec ${containerName} grep -q 'listen-port: ${to}' ${configFile}`)).assertSuccess();
+  await (await exec(`docker exec ${containerName} systemctl restart pmm-agent`)).assertSuccess();
+
+  await expect(async () => {
+    const status = await exec(`docker exec ${containerName} pmm-admin status --pmm-agent-listen-port=${to}`);
+    await status.assertSuccess();
+    // A disconnected agent still exits 0 and prints "Connected : false".
+    expect(status.stdout).toMatch(/Connected\s+:\s+true/);
+  }).toPass({ intervals: [2_000], timeout: 60_000 });
 }
 
 /**

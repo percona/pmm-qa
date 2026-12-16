@@ -524,6 +524,8 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics', { tag: ['@psmdb', '@
       const installed = (await cli.exec(`docker exec ${packageHost} rpm -q --qf "%{VERSION}-%{RELEASE}" percona-backup-mongodb`)).stdout.trim();
       const original = installed.split('-')[0];
       const target = original === '2.9.0' ? '2.9.1' : '2.9.0';
+      // A PMM Client package install runs `percona-release enable-only pmm3-client`, which removes the PBM repository.
+      await (await cli.exec(`docker exec ${packageHost} percona-release enable pbm release`)).assertSuccess();
       const install = async (version: string, action: 'downgrade' | 'install') => {
         await (await cli.exec(`docker exec ${packageHost} dnf ${action} -y percona-backup-mongodb-${version}-${installed.split('-').slice(1).join('-')}`)).assertSuccess();
         await pbm.setAgents([member], 'stop');
@@ -587,8 +589,7 @@ test.describe('Percona Server MongoDB (PSMDB) PBM metrics', { tag: ['@psmdb', '@
       await test.step('two backups to a storage that cannot be written count 2', async () => {
         await pbm.breakStorage(pbmHost);
         for (let i = 0; i < 2; i++) {
-          const backup = await pbm.pbm(pbmHost, 'backup');
-          expect(backup.code, 'pbm backup to a missing bucket should fail').not.toEqual(0);
+          await pbm.startOperation(pbmHost, 'backup');
         }
         await expectFailures('logical', 2);
       });

@@ -294,6 +294,25 @@ export default class EditServicePage extends BasePage {
     return response;
   };
 
+  // pmm-managed saves an Agent status change over the whole Agent row, so a status the exporter reported while it
+  // restarted can write the old settings back just after the save (PMM-15835); save again until they stay.
+  saveUntilKept = async (
+    serviceId: string,
+    edit: () => Promise<void>,
+    readStored: () => Promise<unknown>,
+    expected: unknown,
+    message: string,
+  ) => {
+    await expect(async () => {
+      await this.open(serviceId);
+      await edit();
+      await this.verifySaved(await this.saveChanges(serviceId));
+      await new Promise((resolve) => setTimeout(resolve, Timeouts.TWO_SECONDS));
+
+      expect(await readStored(), message).toEqual(expected);
+    }).toPass({ timeout: Timeouts.TWO_MINUTES });
+  };
+
   // The form lists custom labels in the order the API returns them, which is sorted by name.
   toCustomLabelsText = (customLabels: Record<string, string>) =>
     Object.entries(customLabels)
@@ -523,18 +542,17 @@ export default class EditServicePage extends BasePage {
     shownCertificates: TlsCertificateField[],
     getExporter: () => Promise<ServiceAgent>,
   ) => {
-    // pmm-managed saves an Agent status change over the whole Agent row, so a status the exporter reported while it
-    // restarted can write the old TLS settings back just after the save (PMM-15835); save again until they stay.
-    await expect(async () => {
-      await this.open(serviceId);
-      await this.editTls(settings, certificates);
-      await this.verifySaved(await this.saveChanges(serviceId));
-      await new Promise((resolve) => setTimeout(resolve, Timeouts.TWO_SECONDS));
+    await this.saveUntilKept(
+      serviceId,
+      () => this.editTls(settings, certificates),
+      async () => {
+        const { tls, tlsSkipVerify } = exporterTlsState(await getExporter());
 
-      const { tls, tlsSkipVerify } = exporterTlsState(await getExporter());
-
-      expect({ tls, tlsSkipVerify }, 'PMM Server keeps the saved TLS settings').toEqual(settings);
-    }).toPass({ timeout: Timeouts.TWO_MINUTES });
+        return { tls, tlsSkipVerify };
+      },
+      settings,
+      'PMM Server keeps the saved TLS settings',
+    );
     await expect
       .poll(async () => exporterTlsState(await getExporter()), {
         message: `the exporter runs with ${JSON.stringify(settings)}`,

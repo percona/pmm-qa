@@ -2,6 +2,7 @@ import { APIRequestContext, expect } from '@playwright/test';
 import GrafanaHelper from '@helpers/grafana.helper';
 import { Timeouts } from '@helpers/timeouts';
 import apiEndpoints from '@helpers/apiEndpoints';
+import { readZipFile } from '@helpers/archive.helper';
 
 export interface PmmVersion {
   major: number;
@@ -21,14 +22,25 @@ interface ServerVersionResponse {
 export default class ServerApi {
   constructor(private request: APIRequestContext) {}
 
-  getDistributionMethod = async (): Promise<string> => {
+  getDistributionMethod = async (referer?: string): Promise<string> => {
     const response = await this.request.get(apiEndpoints.server.serverVersion, {
-      headers: GrafanaHelper.getAuthHeader(),
+      headers: { ...GrafanaHelper.getAuthHeader(), ...(referer ? { Referer: referer } : {}) },
     });
 
     expect(response.status()).toEqual(200);
 
     return ((await response.json()) as ServerVersionResponse).distribution_method;
+  };
+
+  // The last 50,000 lines of a file in the server's logs.zip.
+  getLogFile = async (fileName: string): Promise<string> => {
+    const response = await this.request.get(apiEndpoints.server.logs, {
+      headers: GrafanaHelper.getAuthHeader(),
+    });
+
+    expect(response.status(), response.statusText()).toEqual(200);
+
+    return readZipFile(await response.body(), fileName);
   };
 
   getPmmVersion = async (): Promise<PmmVersion> => {

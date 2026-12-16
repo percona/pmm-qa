@@ -2,12 +2,14 @@ import { APIRequestContext, APIResponse, expect } from '@playwright/test';
 import GrafanaHelper from '@helpers/grafana.helper';
 import {
   AgentStatus,
+  ConnectedPmmAgent,
   GetAgents,
   GetNode,
   GetService,
   GetServices,
   QanAgentType,
   ServiceType,
+  UpdateServiceResponse,
 } from '@interfaces/inventory';
 import apiEndpoints from '@helpers/apiEndpoints';
 import { Timeouts } from '@helpers/timeouts';
@@ -298,10 +300,16 @@ export default class InventoryApi {
       headers,
     });
 
-  updateService = async (serviceId: string, serviceType: string, changes: Record<string, unknown>) => {
+  updateService = async (
+    serviceId: string,
+    serviceType: string,
+    changes: Record<string, unknown>,
+  ): Promise<UpdateServiceResponse> => {
     const response = await this.requestServiceUpdate(serviceId, serviceType, changes);
 
     expect(response.status(), await response.text()).toEqual(200);
+
+    return (await response.json()) as UpdateServiceResponse;
   };
 
   verifyAgentsAreRunning = async (serviceName: string) =>
@@ -340,5 +348,29 @@ export default class InventoryApi {
         timeout: Timeouts.FIVE_MINUTES,
       })
       .toBe(true);
+  };
+
+  waitForPmmAgentsConnected = async (
+    nodeNames: string[],
+    timeout: Timeouts = Timeouts.TWO_MINUTES,
+  ): Promise<ConnectedPmmAgent[]> => {
+    let connected: ConnectedPmmAgent[] = [];
+
+    await expect(async () => {
+      const nodes = await this.getAllNodes();
+
+      connected = nodeNames.map((nodeName) => {
+        const node = nodes.find(({ node_name }) => node_name === nodeName);
+        const pmmAgent = node?.agents?.find(({ agent_type }) => agent_type === 'pmm-agent');
+
+        if (!node || !pmmAgent?.is_connected) {
+          throw new Error(`The pmm-agent of Node "${nodeName}" is not connected`);
+        }
+
+        return { nodeId: node.node_id, nodeName, pmmAgentId: pmmAgent.agent_id };
+      });
+    }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout });
+
+    return connected;
   };
 }
