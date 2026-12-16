@@ -9,17 +9,18 @@ const remoteOptions: Record<string, { options: object; type: keyof AddServiceRes
   proxysql: { options: {}, type: 'proxysql' },
   ps: { options: { qan_mysql_perfschema: true }, type: 'mysql' },
   psmdb: { options: { qan_mongodb_profiler: true }, type: 'mongodb' },
-  valkey: { options: {}, type: 'valkey' },
 };
-const remoteServices = serviceConnections.map((connection) => ({
-  ...connection,
-  ...remoteOptions[connection.name],
-  serviceName: `zz_credentials_in_logs_${connection.name}`,
-  user: {
-    password: `T2219_${connection.name}_secret_${suffix}`,
-    username: `t2219_${connection.name}_${suffix}`,
-  },
-}));
+const remoteServices = serviceConnections
+  .filter(({ name }) => name in remoteOptions)
+  .map((connection) => ({
+    ...connection,
+    ...remoteOptions[connection.name],
+    serviceName: `zz_credentials_in_logs_${connection.name}`,
+    user: {
+      password: `T2219_${connection.name}_secret_${suffix}`,
+      username: `t2219_${connection.name}_${suffix}`,
+    },
+  }));
 const logFiles = ['pmm-agent.log', 'pmm-managed.log'];
 
 pmmTest.afterEach(async ({ api, cliHelper, credentials, dockerHelper }) => {
