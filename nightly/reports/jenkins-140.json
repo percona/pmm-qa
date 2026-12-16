@@ -4186,6 +4186,16 @@
       "link": "https://perconadev.atlassian.net/browse/PMM-15786",
       "by": "Investigator routine",
       "at": "2026-12-16T04:52:46Z"
+    },
+    {
+      "suites": [
+        "Nightly"
+      ],
+      "verdict": "product bug",
+      "summary": "HA: a pg-db sidecar's exporter stays AGENT_STATUS_UNKNOWN with an empty process_exec_path because its status write is lost while pg-db switches primaries; PMM-T1226 failed on both installs, PMM-T2007 (8 of 9 PostgreSQL services on the home panel) on the re-run.",
+      "link": "https://perconadev.atlassian.net/browse/PMM-15716",
+      "by": "Investigator routine",
+      "at": "2026-12-16T04:53:09Z"
     }
   ],
   "claims": []
