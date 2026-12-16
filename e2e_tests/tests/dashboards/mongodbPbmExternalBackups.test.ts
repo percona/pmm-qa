@@ -115,7 +115,7 @@ pmmTest(
 
     await pmmTest.step('Before the first backup, Backup history shows No data and no error', async (step) => {
       step.skip(
-        serverVersionBelow(await getServerVersion(api.serverApi), '3.13.0'),
+        serverVersionBelow(await getServerVersion(api.serverApi), '3.11.1'),
         'PMM-15808 is fixed in PMM Server 3.13.0',
       );
 
