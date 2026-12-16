@@ -316548,15 +316548,18 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
-    "claims": [
+    "investigations": [
       {
-        "by": "Investigator routine",
-        "at": "2026-12-16T03:14:20Z",
         "suites": [
           "Nightly"
-        ]
+        ],
+        "verdict": "product bug",
+        "summary": "HA: PMM's own PostgreSQL (pg-db) shut down at 01:57:33 and the liveness probe restarted the PMM replicas about 60 s later, so 90 s of 502/503 failed PMM-T2087, PMM-T2036, PMM-T317, PMM-T318, PMM-T319 and PMM-T99; all passed on the re-run.",
+        "link": "https://perconadev.atlassian.net/browse/PMM-15786",
+        "by": "Investigator routine",
+        "at": "2026-12-16T04:52:46Z"
       }
-    ]
+    ],
+    "claims": []
   }
 ]
