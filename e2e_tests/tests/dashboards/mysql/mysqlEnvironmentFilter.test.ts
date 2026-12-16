@@ -98,6 +98,8 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
     });
 
     pmmTest.afterEach(({ credentials }) => {
+      if (!container) return;
+
       uninstallQueryResponseTime(container, credentials.perconaServer.password);
     });
 
@@ -155,6 +157,8 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
     });
 
     pmmTest.afterEach(({ cliHelper }) => {
+      if (!container) return;
+
       cliHelper.removeService(container, ServiceType.mysql, stagingService);
     });
 
