@@ -477,7 +477,7 @@ psmdb_replica_set() {
 
   step 'Load data' psmdb_rs_data
   if [[ $mongot == true ]]; then
-    step 'Create search indexes' psmdb_search_data
+    step 'Create search indexes' psmdb_search_data "${#mongots[@]}"
   fi
   report_agent_status "${nodes[@]}"
 }
@@ -507,6 +507,7 @@ psmdb_mongot_start() {
 }
 
 # One full-text and one vector index on search.movies, each proven with a query.
+# Usage: psmdb_search_data MONGOTS  (how many mongots must serve both indexes)
 psmdb_search_data() {
   # shellcheck disable=SC2016 # $search and friends are MongoDB's
   psmdb_js rs101 "$PSMDB_ROOT_URI" '
@@ -521,9 +522,10 @@ psmdb_search_data() {
       { name: "vector_index", type: "vectorSearch",
         definition: { fields: [{ type: "vector", path: "embedding", numDimensions: 3, similarity: "cosine" }] } }] });' >/dev/null ||
     die 'Creating the search indexes failed.'
-  # shellcheck disable=SC2016
-  retry 180 'the search indexes to become queryable' psmdb_true rs101 "$PSMDB_ROOT_URI" \
-    'db.getSiblingDB("search").movies.aggregate([{ $listSearchIndexes: {} }]).toArray().filter(i => i.queryable).length == 2'
+  # The top-level queryable covers only the mongots that have reported so far, so rs101's own can still be in INITIAL_SYNC.
+  retry 180 "the search indexes to become queryable on all $1 mongots" psmdb_true rs101 "$PSMDB_ROOT_URI" \
+    "db.getSiblingDB('search').movies.aggregate([{ \$listSearchIndexes: {} }]).toArray()
+      .filter(i => (i.statusDetail || []).filter(h => h.queryable).length == $1).length == 2"
   # shellcheck disable=SC2016
   psmdb_true rs101 "$PSMDB_ROOT_URI" '
     const movies = db.getSiblingDB("search").movies;
