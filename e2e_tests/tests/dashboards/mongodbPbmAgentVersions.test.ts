@@ -13,11 +13,18 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 
 pmmTest.describe('Sharded cluster', () => {
   pmmTest.afterEach(async ({ cliHelper, dashboard, mongoDbHelper }) => {
-    for (const member of ['rs102', 'rs202']) {
-      mongoDbHelper.setPbmVersion(member, dashboard.mongo.backupDetails.pbmAgentVersions.versions.current);
-    }
+    const { current } = dashboard.mongo.backupDetails.pbmAgentVersions.versions;
+    const restores = await Promise.allSettled([
+      (async () => mongoDbHelper.setPbmVersion('rs102', current))(),
+      (async () => mongoDbHelper.setPbmVersion('rs202', current))(),
+      (async () =>
+        cliHelper.execute('docker exec rs203 systemctl start pbm-agent pmm-agent').assertSuccess())(),
+    ]);
 
-    cliHelper.execute('docker exec rs203 systemctl start pbm-agent pmm-agent').assertSuccess();
+    expect(
+      restores.filter(({ status }) => status === 'rejected'),
+      'restores that failed',
+    ).toEqual([]);
   });
 
   pmmTest(

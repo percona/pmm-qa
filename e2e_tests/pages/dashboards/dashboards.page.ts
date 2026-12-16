@@ -329,7 +329,6 @@ export default class Dashboards extends BasePage {
     await expect(this.elements.tableFilterPopup).toBeHidden();
   };
 
-  // A paginated table renders one page at a time, so read each page and then go back to the first.
   getAllTableRowsAfterRefresh = async (panelName: string): Promise<Record<string, string>[]> => {
     await this.builders.panelByExactName(panelName).scrollIntoViewIfNeeded();
 
