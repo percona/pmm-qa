@@ -1,9 +1,9 @@
 {
   "version": "3.12.0",
   "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-  "updated": "2026-12-15T19:56:00Z",
-  "run": "https://claude.ai/code/session_01N2LqFCsPXdcKrujGdJ2f3W",
-  "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797364508876469?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+  "updated": "2026-12-16T09:14:53Z",
+  "run": "https://claude.ai/code/session_01N2LqFDVXRgW82qdpCGTbjm",
+  "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797412422336019?thread_ts=1796806064.341619&cid=C07RY25R4EA",
   "steps": [
     {
       "n": "1",
@@ -130,10 +130,10 @@
       "phase": "RC",
       "name": "Release notes PR merged",
       "owner": "Tech writer",
-      "state": "waiting",
-      "at": "",
-      "link": "",
-      "note": "Waits on Tech writer."
+      "state": "done",
+      "at": "2026-12-16T09:11:22Z",
+      "link": "https://github.com/percona/pmm/pull/6551",
+      "note": ""
     },
     {
       "n": "27-QA",
@@ -170,10 +170,10 @@
       "phase": "Sign-off",
       "name": "Sign-off: DOCS",
       "owner": "DOCS",
-      "state": "waiting",
-      "at": "",
-      "link": "",
-      "note": "Waits on DOCS."
+      "state": "done",
+      "at": "2026-12-16T09:13:42Z",
+      "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797412422336019?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+      "note": "RC #109"
     },
     {
       "n": "27-RC",
@@ -200,10 +200,10 @@
       "phase": "Release",
       "name": "pmm3-release",
       "owner": "anyone",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
       "link": "",
-      "note": ""
+      "note": "Waits on anyone."
     },
     {
       "n": "28",
