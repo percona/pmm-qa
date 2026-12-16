@@ -171,13 +171,13 @@ export const installQueryResponseTime = (container: string, password: string) =>
     "INSTALL SONAME 'query_response_time'; SET GLOBAL query_response_time_stats=ON;",
   );
 
-// Leaves a plugin that is not installed alone, so it also runs after a test that failed before installing.
+// UNINSTALL SONAME still removes the rest when one plugin is gone: none installed, or an audit plugin a session held last time.
 export const uninstallQueryResponseTime = (container: string, password: string) => {
   const removal = cliHelper.execSilent(
     rootSqlCommand(container, password, "UNINSTALL SONAME 'query_response_time'"),
   );
 
-  if (!removal.stderr.includes('SONAME query_response_time.so does not exist')) removal.assertSuccess();
+  if (!/ERROR 1305 \(42000\).* does not exist/.test(removal.stderr)) removal.assertSuccess();
 };
 
 // The client stops first, so it opens no connection after the list of the ones to kill is read.
