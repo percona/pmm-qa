@@ -1,9 +1,9 @@
 {
   "version": "3.12.0",
   "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-  "updated": "2026-12-16T16:36:33Z",
-  "run": "https://claude.ai/code/session_01N2LqFCMQVaftz1osmGaFuj",
-  "trigger": "https://github.com/percona/percona-helm-charts/pull/1055",
+  "updated": "2026-12-16T16:45:00Z",
+  "run": "https://claude.ai/code/session_01N2LqFCkS5UwjVceMHyHEiM",
+  "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797438961713269?thread_ts=1796806064.341619&cid=C07RY25R4EA",
   "steps": [
     {
       "n": "1",
@@ -300,10 +300,10 @@
       "phase": "Post-release",
       "name": "AMI on the AWS Marketplace",
       "owner": "Build",
-      "state": "waiting",
-      "at": "",
-      "link": "",
-      "note": "Waits on Build."
+      "state": "done",
+      "at": "2026-12-16T13:30:24Z",
+      "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797432624183879?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+      "note": ""
     },
     {
       "n": "36",
