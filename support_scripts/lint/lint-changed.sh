@@ -156,7 +156,7 @@ fi
 if [ ${#test_files[@]} -gt 0 ]; then
   echo "==> duplicate test IDs"
   mapfile -t dup_ids < <(
-    git grep -ohE "[\"'\`]PMM-T[0-9]+( \+ PMM-T[0-9]+)*( - |[\"'\`])" -- '*.test.ts' '*.spec.ts' |
+    git grep --untracked -ohE "[\"'\`]PMM-T[0-9]+( \+ PMM-T[0-9]+)*( - |[\"'\`])" -- '*.test.ts' '*.spec.ts' |
       grep -oE 'PMM-T0[0-9]{4}' | sort | uniq -d
   )
   for id in "${dup_ids[@]}"; do
