@@ -27,7 +27,6 @@ export interface CombinedIostat {
 // node_exporter's default --collector.diskstats.device-exclude: these never reach PMM.
 const ignoredByNodeExporter = /^(z?ram|loop|fd|(h|s|v|xv)d[a-z]|nvme\d+n\d+p)\d+$/;
 const stackedDevice = /^(dm-|md)/;
-const fioJobPrefix = 'pmm-io-';
 const sum = (rows: IostatRow[], column: string) => rows.reduce((total, row) => total + row[column], 0);
 
 // What the dashboards add up: every device PMM collects, except LVM (dm-*) and software RAID (md*).
@@ -151,7 +150,7 @@ export default class DiskLoadHelper {
       'date +%s > fio_start',
       ...Object.entries(fioJobs).map(
         ([name, args]) =>
-          `fio --name=${fioJobPrefix}${name} ${args} --ioengine=libaio --time_based --runtime=600 --output=fio-${name}.txt & pid_${name}=$!`,
+          `fio --name=pmm-io-${name} ${args} --ioengine=libaio --time_based --runtime=600 --output=fio-${name}.txt & pid_${name}=$!`,
       ),
       'while [ $(( $(date +%s) % 300 )) -ne 0 ]; do sleep 0.2; done',
       'iostat -dxyt 300 1 > iostat.txt || fail "iostat exited $?"',
@@ -179,7 +178,6 @@ export default class DiskLoadHelper {
       .assertSuccess();
   };
 
-  // Different read and write load on each disk, as PMM-T2944 and PMM-T2945 give it, over 2 GiB of each.
   // The prepare step writes both first, so disk B's backing file holds data instead of holes.
   twoDiskLoad = (fileA: string, fileB: string) => ({
     jobs: {
