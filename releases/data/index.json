@@ -2,9 +2,9 @@
   {
     "version": "3.12.0",
     "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-    "updated": "2026-12-16T16:45:00Z",
-    "run": "https://claude.ai/code/session_01N2LqFCkS5UwjVceMHyHEiM",
-    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797438961713269?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+    "updated": "2026-12-16T17:36:00Z",
+    "run": "https://claude.ai/code/session_01N2LqFELw1jR4131kPuLHDf",
+    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797442378487299?thread_ts=1796806064.341619&cid=C07RY25R4EA",
     "steps": [
       {
         "n": "1",
@@ -251,10 +251,10 @@
         "phase": "Post-release",
         "name": "Helm tags, merge PR, next Helm branch",
         "owner": "Engineering lead",
-        "state": "waiting",
-        "at": "",
+        "state": "running",
+        "at": "2026-12-16T17:32:14Z",
         "link": "https://github.com/percona/percona-helm-charts/pull/1041",
-        "note": "Waits on Engineering lead."
+        "note": ""
       },
       {
         "n": "37",
