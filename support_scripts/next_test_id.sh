@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.." || exit 1
 
 last=$(
   {
-    git grep -ohE 'PMM-T0[0-9]{4}' -- '*.ts' '*.js' || true
+    git grep --untracked -ohE 'PMM-T0[0-9]{4}' -- '*.ts' '*.js' || true
     git grep -ohE 'PMM-T0[0-9]{4}' origin/main -- '*.ts' '*.js' 2>/dev/null || true
   } | cut -c7- | sort -n | tail -1
 )

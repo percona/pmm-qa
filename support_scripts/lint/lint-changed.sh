@@ -151,15 +151,16 @@ fi
 
 # IDs from support_scripts/next_test_id.sh have no Zephyr case behind them, so
 # nothing else stops two PRs from taking the same one. The whole tree is read,
-# because the clash is with a title in a file the PR did not touch.
+# because the clash is with a title in a file the PR did not touch. A quoted
+# bare ID counts too: a data-driven test keeps it in a table and builds the title.
 if [ ${#test_files[@]} -gt 0 ]; then
   echo "==> duplicate test IDs"
   mapfile -t dup_ids < <(
-    git grep -ohE "[\"'\`]PMM-T[0-9]+( \+ PMM-T[0-9]+)* - " -- '*.ts' '*.js' |
+    git grep -ohE "[\"'\`]PMM-T[0-9]+( \+ PMM-T[0-9]+)*( - |[\"'\`])" -- '*.test.ts' '*.spec.ts' |
       grep -oE 'PMM-T0[0-9]{4}' | sort | uniq -d
   )
   for id in "${dup_ids[@]}"; do
-    [ -n "$id" ] && fail "$id is in more than one test title -- take a new one with support_scripts/next_test_id.sh"
+    [ -n "$id" ] && fail "$id is used by more than one test -- take a new one with support_scripts/next_test_id.sh"
   done
 fi
 
