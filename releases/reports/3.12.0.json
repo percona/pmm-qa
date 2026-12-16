@@ -1,7 +1,7 @@
 {
   "version": "3.12.0",
   "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-  "updated": "2026-12-16T10:50:12Z",
+  "updated": "2026-12-16T11:11:41Z",
   "run": "https://claude.ai/code/session_01N2LqFCMQVaftz1osmGaFuj",
   "trigger": "https://pmm.cd.percona.com/job/pmm3-post-release-testing/52/",
   "steps": [
@@ -260,10 +260,10 @@
       "phase": "Post-release",
       "name": "Submodules VERSION bump merged",
       "owner": "QA lead",
-      "state": "waiting",
-      "at": "",
+      "state": "done",
+      "at": "2026-12-16T11:11:35Z",
       "link": "https://github.com/Percona-Lab/pmm-submodules/pull/4809",
-      "note": "Waits on QA lead."
+      "note": ""
     },
     {
       "n": "43",
