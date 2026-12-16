@@ -164,28 +164,20 @@ const rootSqlCommand = (container: string, password: string, sql: string) =>
 export const execRootSql = (container: string, password: string, sql: string) =>
   cliHelper.execSilent(rootSqlCommand(container, password, sql)).assertSuccess();
 
-// Percona Server 5.7 ships the query response time plugin; 8.x dropped it.
-const queryResponseTimePlugins = [
-  'QUERY_RESPONSE_TIME_AUDIT',
-  'QUERY_RESPONSE_TIME',
-  'QUERY_RESPONSE_TIME_READ',
-  'QUERY_RESPONSE_TIME_WRITE',
-];
-
 export const installQueryResponseTime = (container: string, password: string) =>
   execRootSql(
     container,
     password,
-    `${queryResponseTimePlugins.map((plugin) => `INSTALL PLUGIN ${plugin} SONAME 'query_response_time.so';`).join(' ')} SET GLOBAL query_response_time_stats=ON;`,
+    "INSTALL SONAME 'query_response_time'; SET GLOBAL query_response_time_stats=ON;",
   );
 
 // Leaves a plugin that is not installed alone, so it also runs after a test that failed before installing.
 export const uninstallQueryResponseTime = (container: string, password: string) => {
-  for (const plugin of queryResponseTimePlugins) {
-    const removal = cliHelper.execSilent(rootSqlCommand(container, password, `UNINSTALL PLUGIN ${plugin}`));
+  const removal = cliHelper.execSilent(
+    rootSqlCommand(container, password, "UNINSTALL SONAME 'query_response_time'"),
+  );
 
-    if (!removal.stderr.includes(`PLUGIN ${plugin} does not exist`)) removal.assertSuccess();
-  }
+  if (!removal.stderr.includes('SONAME query_response_time.so does not exist')) removal.assertSuccess();
 };
 
 // The client stops first, so it opens no connection after the list of the ones to kill is read.

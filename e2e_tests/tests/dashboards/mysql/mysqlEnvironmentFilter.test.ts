@@ -10,26 +10,26 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 
 pmmTest.describe('MySQL dashboards Environment filter', () => {
   pmmTest.beforeEach(async ({ api }) => {
-    for (const service of await api.inventoryApi.getServiceNamesByRegex('^ps_pmm_')) {
+    for (const service of await api.inventoryApi.getServiceNamesByRegex('^(ps|mariadb)_pmm_')) {
       await api.grafanaApi.waitForMetric(`mysql_up{service_name="${service}"}`, Timeouts.TWO_MINUTES);
     }
   });
 
-  for (const { environment, name, options } of [
+  for (const { environment, name, options, services = '^(ps|mariadb)_pmm_' } of [
     { environment: 'ps-gr-dev', name: 'mysqlInnodbDetails', options: [] },
     { environment: 'ps-replication-dev', name: 'mysqlInnodbCompressionDetails', options: [] },
     { environment: 'ps-replication-dev', name: 'mysqlMyisamAriaDetails', options: [] },
     { environment: 'ps-gr-dev', name: 'mysqlPerformanceSchemaDetails', options: [] },
     { environment: 'ps-gr-dev', name: 'mysqlWaitEventAnalysesDetails', options: [] },
     { environment: 'ps-replication-dev', name: 'mysqlTableDetails', options: ['All'] },
-    { environment: 'ps-gr-dev', name: 'mysqlUserDetails', options: [] },
+    { environment: 'ps-gr-dev', name: 'mysqlUserDetails', options: [], services: '^ps_pmm_' },
     { environment: 'ps-replication-dev', name: 'mysqlCommandHandlerCountersCompare', options: [] },
     { environment: 'ps-gr-dev', name: 'mysqlInstancesCompare', options: [] },
   ] as const) {
     pmmTest(
       `PMM-T3029 - Verify the Environment filter on MySQL dashboards lists only the selected environment's services, and every one for All @pmm-ps-integration | ${name}`,
       async ({ api, dashboard, page, urlHelper }) => {
-        const allServices = await api.inventoryApi.getServiceNamesByRegex('^ps_pmm_');
+        const allServices = await api.inventoryApi.getServiceNamesByRegex(services);
         const environmentServices = await api.inventoryApi.getServiceNamesByEnvironment(environment);
 
         expect(environmentServices, `${environment} has services of its own`).not.toHaveLength(0);
@@ -93,11 +93,8 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
   pmmTest.describe(() => {
     let container: string;
 
-    // eslint-disable-next-line playwright/no-skipped-test -- PS 5.7, the last one with the query response time plugin, has no arm64 build.
-    pmmTest.skip(process.arch === 'arm64', 'PS 5.7 has no arm64 build');
-
     pmmTest.beforeEach(({ dockerHelper }) => {
-      container = dockerHelper.getContainerName('^ps_pmm_5_7_');
+      container = dockerHelper.getContainerName('^mariadb_pmm_');
     });
 
     pmmTest.afterEach(({ credentials }) => {
@@ -105,11 +102,11 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
     });
 
     pmmTest(
-      'PMM-T3029 - Verify the Environment filter on MySQL Query Response Time Details offers only the environment of the PS 5.7 service @pmm-ps-integration',
+      'PMM-T3029 - Verify the Environment filter on MySQL Query Response Time Details offers only the environment of the MariaDB service @pmm-ps-integration',
       async ({ api, credentials, dashboard, page, urlHelper }) => {
-        const { service_name } = await api.inventoryApi.getServiceDetailsByRegex('^ps_pmm_5_7_');
+        const { service_name } = await api.inventoryApi.getServiceDetailsByRegex('^mariadb_pmm_');
 
-        await pmmTest.step('Install the query response time plugin on PS 5.7', async () => {
+        await pmmTest.step('Install the query response time plugin on MariaDB', async () => {
           installQueryResponseTime(container, credentials.perconaServer.password);
           await api.grafanaApi.waitForMetric(
             `mysql_info_schema_query_response_time_seconds_sum{service_name="${service_name}"}`,
@@ -126,17 +123,17 @@ pmmTest.describe('MySQL dashboards Environment filter', () => {
         await dashboard.verifyEnvironmentFilterPosition('Service Name');
         await expect
           .poll(() => dashboard.getVariableValues('Environment'), { timeout: Timeouts.ONE_MINUTE })
-          .toEqual(['All', 'ps-dev']);
+          .toEqual(['All', 'mariadb-dev']);
 
-        await pmmTest.step('Select ps-dev: Service Name lists only the PS 5.7 service', async () => {
-          await dashboard.selectVariableValue('Environment', 'ps-dev');
+        await pmmTest.step('Select mariadb-dev: Service Name lists only the MariaDB service', async () => {
+          await dashboard.selectVariableValue('Environment', 'mariadb-dev');
           await expect
             .poll(() => dashboard.getVariableValues('Service Name'), { timeout: Timeouts.ONE_MINUTE })
             .toEqual([service_name]);
         });
 
         await pmmTest.step(
-          'Set Environment to All: Service Name still lists only the PS 5.7 service',
+          'Set Environment to All: Service Name still lists only the MariaDB service',
           async () => {
             await dashboard.selectVariableValue('Environment', 'All');
             await expect

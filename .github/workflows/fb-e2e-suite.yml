@@ -310,10 +310,8 @@ jobs:
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       pmm_qa_branch: ${{ github.event_name == 'pull_request' && github.head_ref || (inputs.pmm_qa_branch || 'main') }}
       arch: ${{ inputs.arch }}
-      # PMM-T3029 needs PS 5.7, the only Percona Server with the query response time plugin, which has no arm64 build.
-      setup_services: >-
-        --database ps,SETUP_TYPE=replication,MY_ROCKS=true --database ps,SETUP_TYPE=gr,QUERY_SOURCE=slowlog
-        ${{ (inputs.arch || 'amd64') == 'amd64' && '--database ps=5.7' || '' }}
+      # PMM-T3029 needs MariaDB for the query response time plugin, which Percona Server dropped in 8.0.
+      setup_services: '--database ps,SETUP_TYPE=replication,MY_ROCKS=true --database ps,SETUP_TYPE=gr,QUERY_SOURCE=slowlog --database mariadb'
       pmm_test_flag: '@pmm-ps-integration'
 
   rbac:
