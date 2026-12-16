@@ -41,7 +41,6 @@ WORKERS=1
 | `HEADLESS`       | `true`                  | Browser visibility; use `false` for a visible browser. |
 | `WORKERS`        | `1`                     | Playwright worker count.                               |
 | `MAILPIT_URL`    | `http://127.0.0.1:8025` | Mailpit API the Advisors email tests read.             |
-| `OM_E2E_ENV`     | unset                   | Stack description the `@operations` tests read.        |
 
 `@pmm-ha` and `@ha-backup-restore` tests need `kubectl` on the runner and a `KUBECONFIG`
 pointing at the PMM HA cluster. The namespace defaults to `pmm` in the [`K8sHelper`](./helpers/k8s.helper.ts)
@@ -51,10 +50,34 @@ chart's backups on, which [`k8s/install_pmm_ha.sh`](../k8s/install_pmm_ha.sh) `-
 sets up; without them it fails on the missing backup-tools Deployment. It is kept out of
 `@pmm-ha` because a restore takes the cluster down for about ten minutes.
 
-`@operations` tests run against the Operations for MongoDB stack of the
-[pom-workspace](https://github.com/Percona-Lab/pom-workspace) harness, through its `./om e2e`. They read the clusters,
-members and nodes from the JSON `OM_E2E_ENV` names, which `./om e2e env` writes with this suite's `.env`, and skip
-when it is unset. The fault node tests also skip until `./om start faults` runs the fault nodes, and need all of them.
+`@operations` tests run against a PMM with Operations for MongoDB on, and skip when it is off. They read the stack
+from PMM's API: the nodes, clusters and members from PMM's inventory, and each member's state and MongoDB version from
+the Operations topology, waiting up to two minutes for it to show every MongoDB service. Node labels mark the nodes the
+tests may change, and a node gets them when it registers, for example with
+`pmm-agent setup --custom-labels=operations_e2e_target=install`:
+
+| Label                           | Node                                                             |
+| ------------------------------- | ---------------------------------------------------------------- |
+| `operations_e2e_target=install` | An empty client host the install tests may install MongoDB onto. |
+| `operations_e2e_fault=<fault>`  | A host broken in the one way its fault names, as below.          |
+
+The install and node tests skip without an empty install target, the fault tests without fault nodes, and the
+fault tests need every fault in [`operationsFaults`](./testdata/operationsFaults.ts):
+
+| Fault            | How the node is broken                                            |
+| ---------------- | ----------------------------------------------------------------- |
+| `no-pypi`        | pip cannot reach a package index.                                 |
+| `no-python`      | `/usr/bin/python3` is missing.                                    |
+| `crash`          | The scan's payload dies with a traceback.                         |
+| `silent`         | The scan's payload exits 0 and prints nothing.                    |
+| `hang`           | The scan's payload never returns.                                 |
+| `mongod-present` | A `mongod` binary is on the `PATH`, with no server behind it.     |
+| `low-disk`       | Less than 5 GiB free under `/var/lib/mongo`.                      |
+| `no-repo`        | `repo.percona.com` resolves to an address that refuses it.        |
+| `port-busy`      | Something already listens on port 27017.                          |
+| `db-auth`        | A MongoDB node whose saved MongoDB password is wrong.             |
+| `db-down`        | A MongoDB node whose `mongod` stops answering after it registers. |
+
 The install tests start MongoDB installs on the install fault nodes and on one empty install target; the fault
 installs fail and the other is aborted, each rolling back, and `afterEach` aborts any install a failed test left
 running. The role tests create a Viewer and an Editor user, sign in as each, and delete them again. The Settings test

@@ -1,6 +1,8 @@
 import { APIRequestContext, expect } from '@playwright/test';
 import apiEndpoints from '@helpers/apiEndpoints';
 import { Timeouts } from '@helpers/timeouts';
+import { GetService, ServiceType } from '@interfaces/inventory';
+import { OperationsCluster, OperationsMemberRole, OperationsStack } from '@interfaces/operations';
 
 interface BootstrapRun {
   cancel_requested?: boolean;
@@ -17,9 +19,60 @@ interface InventorySetting {
 
 interface InventoryHost {
   automation_eligible: boolean;
+  node_id: string;
+  observed?: { os_id?: string };
 }
 
-// PMM Extensions refuses Basic auth, so this client rides the page's login session.
+interface PmmNode {
+  custom_labels?: Record<string, string>;
+  node_id: string;
+  node_name: string;
+}
+
+interface TopologyService {
+  host?: string;
+  process_role?: string;
+  service_id?: string;
+  state?: string;
+  version?: string;
+}
+
+interface TopologyCluster {
+  name: string;
+  services?: TopologyService[];
+  type?: string;
+}
+
+export const operationsNodeLabels = { fault: 'operations_e2e_fault', installTarget: 'operations_e2e_target' };
+
+const clusterKinds: Record<string, OperationsCluster['kind']> = {
+  CLUSTER_TYPE_REPLICA_SET: 'replicaset',
+  CLUSTER_TYPE_SHARDED: 'sharded',
+  CLUSTER_TYPE_STANDALONE: 'standalone',
+};
+const memberStates = new Set<string>([
+  'arbiter',
+  'down',
+  'primary',
+  'recovering',
+  'rollback',
+  'secondary',
+  'startup',
+  'startup2',
+]);
+
+const memberRole = (service: TopologyService, kind: OperationsCluster['kind']): OperationsMemberRole => {
+  if (service.process_role === 'PROCESS_ROLE_MONGOS') return 'mongos';
+  if (service.process_role === 'PROCESS_ROLE_CONFIGSVR') return 'configsvr';
+
+  const state = (service.state ?? '').toLowerCase();
+
+  if (memberStates.has(state)) return state as OperationsMemberRole;
+
+  return kind === 'standalone' ? 'standalone' : 'unknown';
+};
+
+// PMM Extensions refuses Basic auth, so this client needs a login session.
 export default class OperationsApi {
   constructor(private request: APIRequestContext) {}
 
@@ -65,6 +118,14 @@ export default class OperationsApi {
     expect(response.status(), await response.text()).toEqual(200);
 
     return ((await response.json()) as { host: InventoryHost }).host;
+  };
+
+  getJson = async <T>(url: string) => {
+    const response = await this.request.get(url);
+
+    expect(response.status(), `GET ${url}: ${await response.text()}`).toEqual(200);
+
+    return (await response.json()) as T;
   };
 
   getSetting = async (key: string) => {
@@ -126,6 +187,81 @@ export default class OperationsApi {
 
   runningInstalls = async (replicaSetPrefix: string) =>
     (await this.installs(replicaSetPrefix)).filter((run) => run.status === 'running');
+
+  // The clusters PMM's inventory names, each member as the topology sees it, without the fault nodes' own.
+  stack = async (services: GetService[]): Promise<OperationsStack> => {
+    const nodeKinds = await this.getJson<Record<string, PmmNode[] | undefined>>(apiEndpoints.inventory.nodes);
+    const { hosts = [] } = await this.getJson<{ hosts?: InventoryHost[] }>(apiEndpoints.operations.hosts);
+    const mongodb = services.filter((service) => service.service_type === ServiceType.mongodb);
+    let topology = new Map<string, { cluster: TopologyCluster; service: TopologyService }>();
+
+    // pmm-managed rebuilds the topology every 30 seconds, so a service added just now is not in it yet.
+    await expect(async () => {
+      const { environments = [] } = await this.getJson<{ environments?: { clusters?: TopologyCluster[] }[] }>(
+        apiEndpoints.operations.topology,
+      );
+
+      topology = new Map(
+        environments
+          .flatMap((environment) => environment.clusters ?? [])
+          .flatMap((cluster) =>
+            (cluster.services ?? []).map(
+              (service) => [String(service.service_id), { cluster, service }] as const,
+            ),
+          ),
+      );
+      expect(
+        mongodb.filter((service) => !topology.has(service.service_id)).map((service) => service.service_name),
+        'MongoDB services missing from the Operations topology',
+      ).toEqual([]);
+    }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TWO_MINUTES });
+
+    const nodes = Object.values(nodeKinds).flatMap((kind) => kind ?? []);
+    const faultNodes = nodes
+      .filter((node) => node.custom_labels?.[operationsNodeLabels.fault])
+      .map((node) => ({
+        fault: String(node.custom_labels?.[operationsNodeLabels.fault]),
+        nodeId: node.node_id,
+        nodeName: node.node_name,
+      }));
+    const faultNodeIds = new Set(faultNodes.map(({ nodeId }) => nodeId));
+    const installTargets = nodes
+      .filter(
+        (node) =>
+          node.custom_labels?.[operationsNodeLabels.installTarget] === 'install' &&
+          !faultNodeIds.has(node.node_id),
+      )
+      .map((node) => ({
+        empty: !mongodb.some((service) => service.node_id === node.node_id),
+        nodeId: node.node_id,
+        nodeName: node.node_name,
+        os: hosts.find((host) => host.node_id === node.node_id)?.observed?.os_id ?? null,
+      }));
+    const clusters = [...new Set(mongodb.map((service) => service.cluster))]
+      .map((name) => {
+        const clusterServices = mongodb.filter((service) => service.cluster === name);
+        const seen = clusterServices.map((service) => topology.get(service.service_id));
+        const kind = clusterKinds[String(seen[0]?.cluster.type)];
+
+        return {
+          kind,
+          members: clusterServices.map((service, index) => ({
+            host: String(seen[index]?.service.host),
+            nodeId: service.node_id,
+            nodeName: service.node_name,
+            port: service.port,
+            replicaSet: service.replication_set || null,
+            role: memberRole(seen[index]?.service ?? {}, kind),
+            serviceName: service.service_name,
+          })),
+          mongodbVersion: seen.find((projected) => projected?.service.version)?.service.version ?? null,
+          name,
+        };
+      })
+      .filter((cluster) => cluster.members.every(({ nodeId }) => !faultNodeIds.has(nodeId)));
+
+    return { clusters, faultNodes, installTargets };
+  };
 
   waitForScan = async (scanId: string) => {
     await expect(async () => {

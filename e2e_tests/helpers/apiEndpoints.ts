@@ -84,6 +84,7 @@ const apiEndpoints = {
     hosts: '/v1/om/inventory/hosts',
     scans: '/v1/om/inventory/runs',
     services: '/v1/om/inventory/services',
+    topology: '/v1/om/topology',
   },
   platform: {
     connect: '/v1/platform:connect',
