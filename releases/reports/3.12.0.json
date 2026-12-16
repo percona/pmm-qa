@@ -1,9 +1,9 @@
 {
   "version": "3.12.0",
   "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-  "updated": "2026-12-16T09:14:53Z",
-  "run": "https://claude.ai/code/session_01N2LqFDVXRgW82qdpCGTbjm",
-  "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797412422336019?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+  "updated": "2026-12-16T10:50:12Z",
+  "run": "https://claude.ai/code/session_01N2LqFCMQVaftz1osmGaFuj",
+  "trigger": "https://pmm.cd.percona.com/job/pmm3-post-release-testing/52/",
   "steps": [
     {
       "n": "1",
@@ -200,19 +200,19 @@
       "phase": "Release",
       "name": "pmm3-release",
       "owner": "anyone",
-      "state": "waiting",
-      "at": "",
-      "link": "",
-      "note": "Waits on anyone."
+      "state": "done",
+      "at": "2026-12-16T09:35:44Z",
+      "link": "https://pmm.cd.percona.com/job/pmm3-release/33/",
+      "note": ""
     },
     {
       "n": "28",
       "phase": "Release",
       "name": "Docs, release notes and GitHub release published",
       "owner": "bot",
-      "state": "pending",
-      "at": "",
-      "link": "",
+      "state": "done",
+      "at": "2026-12-16T10:24:01Z",
+      "link": "https://github.com/percona/pmm/releases/tag/v3.12.0",
       "note": ""
     },
     {
@@ -220,9 +220,9 @@
       "phase": "Release",
       "name": "Short link per.co.na/pmm/3.12.0",
       "owner": "bot",
-      "state": "pending",
-      "at": "",
-      "link": "",
+      "state": "done",
+      "at": "2026-12-16T10:24:01Z",
+      "link": "https://per.co.na/pmm/3.12.0",
       "note": ""
     },
     {
@@ -230,9 +230,9 @@
       "phase": "Post-release",
       "name": "Downloads, repos, GSSAPI, fresh install",
       "owner": "bot",
-      "state": "pending",
-      "at": "",
-      "link": "",
+      "state": "done",
+      "at": "2026-12-16T10:44:03Z",
+      "link": "https://pmm.cd.percona.com/job/pmm3-post-release-testing/52/",
       "note": ""
     },
     {
@@ -240,59 +240,59 @@
       "phase": "Post-release",
       "name": "Production Version Service PR merged",
       "owner": "Release coordinator",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
-      "link": "",
-      "note": ""
+      "link": "https://github.com/Percona-Lab/percona-version-service/pull/619",
+      "note": "Waits on Release coordinator."
     },
     {
       "n": "35",
       "phase": "Post-release",
       "name": "Helm tags, merge PR, next Helm branch",
       "owner": "Engineering lead",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
-      "link": "",
-      "note": ""
+      "link": "https://github.com/percona/percona-helm-charts/pull/1055",
+      "note": "Waits on Engineering lead."
     },
     {
       "n": "37",
       "phase": "Post-release",
       "name": "Submodules VERSION bump merged",
       "owner": "QA lead",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
-      "link": "",
-      "note": ""
+      "link": "https://github.com/Percona-Lab/pmm-submodules/pull/4809",
+      "note": "Waits on QA lead."
     },
     {
       "n": "43",
       "phase": "Post-release",
       "name": "Port PRs merged",
       "owner": "Engineering lead",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
-      "link": "",
-      "note": ""
+      "link": "https://github.com/percona/pmm/pull/6584",
+      "note": "Waits on Engineering lead."
     },
     {
       "n": "42",
       "phase": "Post-release",
       "name": "mongodb_exporter release",
       "owner": "mongodb_exporter",
-      "state": "pending",
-      "at": "",
-      "link": "",
-      "note": ""
+      "state": "failed",
+      "at": "2026-12-16T10:49:26Z",
+      "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797418166616629?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+      "note": "Failed, see the release thread."
     },
     {
       "n": "32",
       "phase": "Post-release",
       "name": "Post-release tests passed",
       "owner": "bot",
-      "state": "pending",
+      "state": "running",
       "at": "",
-      "link": "",
+      "link": "https://pmm.cd.percona.com/job/pmm3-post-release-testing/52/",
       "note": ""
     },
     {
@@ -300,10 +300,10 @@
       "phase": "Post-release",
       "name": "AMI on the AWS Marketplace",
       "owner": "Build",
-      "state": "pending",
+      "state": "waiting",
       "at": "",
       "link": "",
-      "note": ""
+      "note": "Waits on Build."
     },
     {
       "n": "36",
