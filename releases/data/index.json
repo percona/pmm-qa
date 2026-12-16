@@ -2,9 +2,9 @@
   {
     "version": "3.12.0",
     "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-    "updated": "2026-12-16T12:47:07Z",
-    "run": "https://claude.ai/code/session_01N2LqFCMQVaftz1osmGaFuj",
-    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797423441969079?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+    "updated": "2026-12-16T12:55:00Z",
+    "run": "https://claude.ai/code/session_01N2LqFELDburXcamueH9pNy",
+    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797425238730589?thread_ts=1796806064.341619&cid=C07RY25R4EA",
     "steps": [
       {
         "n": "1",
@@ -242,7 +242,7 @@
         "name": "Production Version Service PR merged",
         "owner": "Release coordinator",
         "state": "done",
-        "at": "2026-12-16T12:47:00Z",
+        "at": "2026-12-16T12:46:58Z",
         "link": "https://github.com/Percona-Lab/percona-version-service/pull/619",
         "note": ""
       },
