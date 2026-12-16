@@ -316568,6 +316568,16 @@
         "link": "https://perconadev.atlassian.net/browse/PMM-15716",
         "by": "Investigator routine",
         "at": "2026-12-16T04:53:09Z"
+      },
+      {
+        "suites": [
+          "Nightly"
+        ],
+        "verdict": "unstable",
+        "summary": "HA: PMM-T2401 (no data in DBs, Chunks, Total Data Size) and PMM-T1698 (MongoDB panels still loading after 60 s) failed before the pg-db outage and passed on a fresh install; cause not found.",
+        "link": "https://github.com/percona/pmm-qa/actions/runs/49713424893/job/153139252988",
+        "by": "Investigator routine",
+        "at": "2026-12-16T04:53:40Z"
       }
     ],
     "claims": []
