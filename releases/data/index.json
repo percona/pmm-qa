@@ -2,7 +2,7 @@
   {
     "version": "3.12.0",
     "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-    "updated": "2026-12-16T11:11:41Z",
+    "updated": "2026-12-16T12:17:22Z",
     "run": "https://claude.ai/code/session_01N2LqFCMQVaftz1osmGaFuj",
     "trigger": "https://pmm.cd.percona.com/job/pmm3-post-release-testing/52/",
     "steps": [
@@ -271,10 +271,10 @@
         "phase": "Post-release",
         "name": "Port PRs merged",
         "owner": "Engineering lead",
-        "state": "waiting",
-        "at": "",
+        "state": "done",
+        "at": "2026-12-16T12:16:38Z",
         "link": "https://github.com/percona/pmm/pull/6584",
-        "note": "Waits on Engineering lead."
+        "note": ""
       },
       {
         "n": "42",
