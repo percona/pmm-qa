@@ -50,11 +50,13 @@ Run commands from `cli/`.
 - `@mysql`
 - `@mysql-conf-file`
 - `@mysql-perfschema-change-agent`
+- `@mysql-rta-change-agent`
 - `@pbm-arbiter-external`
 - `@pbm-external`
 - `@pbm-metrics-shard`
 - `@pdpgsql`
 - `@pdpgsql-change-agent`
+- `@pdpgsql-rta-agent`
 - `@percona-server`
 - `@pgsql`
 - `@pgsql-pgss`
