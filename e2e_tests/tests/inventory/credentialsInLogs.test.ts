@@ -22,18 +22,25 @@ const remoteServices = serviceConnections
     },
   }));
 const logFiles = ['pmm-agent.log', 'pmm-managed.log'];
+const created = {
+  nodeIds: [] as string[],
+  users: [] as { container: string; service: (typeof remoteServices)[number] }[],
+};
 
-pmmTest.afterEach(async ({ api, cliHelper, credentials, dockerHelper }) => {
-  await api.inventoryApi.removeNodesByName(remoteServices.map(({ serviceName }) => serviceName));
+pmmTest.afterEach(async ({ api, cliHelper, credentials }) => {
+  const failures: string[] = [];
 
-  for (const { dropUser, serviceRegex, user } of remoteServices) {
-    const container = await dockerHelper.getServiceContainer(
-      api,
-      await api.inventoryApi.getServiceDetailsByRegex(serviceRegex),
-    );
-
-    cliHelper.execSilent(dropUser(container, credentials, user)).assertSuccess();
+  for (const nodeId of created.nodeIds.splice(0)) {
+    await api.inventoryApi.deleteNode(nodeId, true).catch((error: Error) => failures.push(error.message));
   }
+
+  for (const { container, service } of created.users.splice(0)) {
+    const { code, stderr } = cliHelper.execSilent(service.dropUser(container, credentials, service.user));
+
+    if (code !== 0) failures.push(`${service.name} user drop in ${container}: ${stderr}`);
+  }
+
+  expect(failures, 'every node and user the test created must be removed').toEqual([]);
 });
 
 pmmTest(
@@ -44,23 +51,16 @@ pmmTest(
       async () => {
         const ids: string[] = [];
 
-        for (const {
-          createUser,
-          exporterType,
-          options,
-          serviceName,
-          serviceRegex,
-          type,
-          user,
-        } of remoteServices) {
+        for (const service of remoteServices) {
+          const { createUser, exporterType, options, serviceName, serviceRegex, type, user } = service;
           const framework = await api.inventoryApi.getServiceDetailsByRegex(serviceRegex);
           const address = await api.inventoryApi.getNodeAddress(framework.node_id);
+          const container = dockerHelper.getContainerByAddress(address);
 
-          cliHelper
-            .execSilent(createUser(dockerHelper.getContainerByAddress(address), credentials, user))
-            .assertSuccess();
+          cliHelper.execSilent(createUser(container, credentials, user)).assertSuccess();
+          created.users.push({ container, service });
 
-          const { service_id } = await api.managementApi.addRemoteDatabase(
+          const { node_id, service_id } = await api.managementApi.addRemoteDatabase(
             type,
             serviceName,
             framework.port,
@@ -71,6 +71,7 @@ pmmTest(
             },
           );
 
+          created.nodeIds.push(node_id);
           await api.inventoryApi.waitForExporterRunning(service_id, exporterType);
           ids.push((await api.inventoryApi.getServiceExporter(service_id, exporterType)).agent_id);
         }
