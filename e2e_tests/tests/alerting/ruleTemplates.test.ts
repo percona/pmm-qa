@@ -55,16 +55,18 @@ pmmTest.afterAll(async ({ browser }) => {
 
 pmmTest(
   'PMM-T510 - Verify built-in rule templates are non-editable @fb-alerting @grafana-pr',
-  async ({ alertTemplatesPage }) => {
+  async ({ alertTemplatesPage, page }) => {
     const builtIn = alertTemplatesPage.builders.rowsBySource('Built-in');
     const summary = 'MySQL down';
 
     await alertTemplatesPage.open();
-    await expect(alertTemplatesPage.builders.createRuleBySource('Built-in')).toHaveCount(
-      await builtIn.count(),
-    );
+    await expect(alertTemplatesPage.builders.menuBySource('Built-in')).toHaveCount(await builtIn.count());
 
     await pmmTest.step('The row menu offers no edit or delete for a built-in template', async () => {
+      await alertTemplatesPage.openMenu(summary);
+      await expect(alertTemplatesPage.buttons.createRule).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(alertTemplatesPage.buttons.view).toBeHidden();
       await alertTemplatesPage.verifyEditable(summary, false);
     });
 
@@ -354,7 +356,7 @@ pmmTest(
     }
 
     await alertTemplatesPage.open();
-    await expect(alertTemplatesPage.builders.createRule('Custom parameter template')).toBeVisible();
+    await expect(alertTemplatesPage.builders.row('Custom parameter template')).toBeVisible();
     await expect(alertTemplatesPage.builders.row('Space in parameter')).toHaveCount(0);
     await alertTemplatesPage.verifyEditable('Custom parameter template', false);
   },
@@ -366,7 +368,7 @@ pmmTest(
     const summary = 'MySQL down';
 
     await alertTemplatesPage.open();
-    await alertTemplatesPage.builders.createRule(summary).click();
+    await alertTemplatesPage.openCreateRule(summary);
     await expect(page).toHaveURL(new RegExp(createAlertRulePage.url));
     await expect(createAlertRulePage.inputs.template).toHaveValue(summary);
     await expect(createAlertRulePage.buttons.submit).toHaveText('Create alert rule');

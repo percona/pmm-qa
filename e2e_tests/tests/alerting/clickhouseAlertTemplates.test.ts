@@ -89,7 +89,7 @@ pmmTest(
     );
 
     await pmmTest.step('The create form shows query A on ClickHouse and the reduce step', async () => {
-      await alertTemplatesPage.builders.createRule(qanTemplate.summary).click();
+      await alertTemplatesPage.openCreateRule(qanTemplate.summary);
       await expect(createAlertRulePage.inputs.template).toHaveValue(qanTemplate.summary, {
         timeout: Timeouts.THIRTY_SECONDS,
       });

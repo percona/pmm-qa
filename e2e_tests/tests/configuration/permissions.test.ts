@@ -586,8 +586,8 @@ pmmTest(
       async () => {
         await alertTemplatesPage.open();
         await expect(alertTemplatesPage.buttons.addTemplate).toBeHidden();
-        await expect(alertTemplatesPage.builders.createRule('MySQL down')).toBeHidden();
         await alertTemplatesPage.openMenu('MySQL down');
+        await expect(alertTemplatesPage.buttons.createRule).toBeHidden();
         await expect(alertTemplatesPage.buttons.duplicate).toBeHidden();
         await expect(alertTemplatesPage.buttons.edit).toBeHidden();
         await expect(alertTemplatesPage.buttons.delete).toBeHidden();

@@ -9,11 +9,10 @@ export default class AlertTemplatesPage extends BasePage {
     // Sortable headers append "Sort by …" to their name.
     columnHeader: (header: string) =>
       this.page.getByRole('columnheader', { name: new RegExp(`^${header}( |$)`) }),
-    createRule: (summary: string) => this.builders.row(summary).getByTestId('create-alert-rule'),
-    createRuleBySource: (source: 'Built-in' | 'Custom') =>
-      this.builders.rowsBySource(source).getByTestId('create-alert-rule'),
     dynamicBadge: (summary: string) => this.builders.row(summary).getByTestId('dynamic-template-badge'),
-    menu: (summary: string) => this.builders.row(summary).getByTestId('template-actions-menu'),
+    menu: (summary: string) => this.builders.row(summary).getByRole('button', { name: 'Row Actions' }),
+    menuBySource: (source: 'Built-in' | 'Custom') =>
+      this.builders.rowsBySource(source).getByRole('button', { name: 'Row Actions' }),
     row: (summary: string) =>
       this.page.getByRole('row').filter({ has: this.page.getByText(summary, { exact: true }) }),
     rowsBySource: (source: 'Built-in' | 'Custom') =>
@@ -24,6 +23,7 @@ export default class AlertTemplatesPage extends BasePage {
     cancelEditor: this.page.getByTestId('template-editor-cancel'),
     closeDetails: this.page.getByTestId('template-details-close'),
     confirmDelete: this.page.getByTestId('delete-template-confirm'),
+    createRule: this.page.getByTestId('create-alert-rule'),
     delete: this.page.getByTestId('delete-alert-template'),
     discardChanges: this.page.getByTestId('template-editor-discard'),
     duplicate: this.page.getByTestId('duplicate-alert-template'),
@@ -86,6 +86,11 @@ export default class AlertTemplatesPage extends BasePage {
     await this.page.goto(pageSize === 25 ? this.url : `${this.url}?templates.pageSize=${pageSize}`);
     // Loading placeholder rows have no template name, so this waits for the templates themselves.
     await expect(this.elements.names.first()).toBeVisible({ timeout: Timeouts.THIRTY_SECONDS });
+  };
+
+  openCreateRule = async (summary: string) => {
+    await this.openMenu(summary);
+    await this.buttons.createRule.click();
   };
 
   openDetails = async (summary: string) => {
