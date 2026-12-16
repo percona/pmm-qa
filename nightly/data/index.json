@@ -316578,6 +316578,16 @@
         "link": "https://github.com/percona/pmm-qa/actions/runs/49713424893/job/153139252988",
         "by": "Investigator routine",
         "at": "2026-12-16T04:53:40Z"
+      },
+      {
+        "suites": [
+          "Nightly"
+        ],
+        "verdict": "unstable",
+        "summary": "Helm: PMM-T2029 times out after 60 s waiting for the MySQL Replication Summary panels to load on the single-pod OpenShift server; the re-run is green, but 3 of PMM-T2029's 5 attempts failed again before a retry passed. Cause not found.",
+        "link": "https://github.com/percona/pmm-qa/actions/runs/49715912469",
+        "by": "Investigator routine",
+        "at": "2026-12-16T04:54:01Z"
       }
     ],
     "claims": []
