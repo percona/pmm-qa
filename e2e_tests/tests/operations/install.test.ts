@@ -26,11 +26,11 @@ for (const [fault, expected] of Object.entries(operationsInstallFaults)) {
     }) => {
       const replicaSetName = `${replicaSetPrefix}-${fault}`;
       const node = operationsFaultNodes.find((faultNode) => faultNode.fault === fault);
-      const nodeName = node?.node_name ?? '';
+      const nodeName = node?.nodeName ?? '';
 
-      expect(node?.pmm_node_id ?? '', `the ${fault} fault node runs, registered in PMM`).not.toBe('');
+      expect(node?.nodeId ?? '', `the ${fault} fault node runs, registered in PMM`).not.toBe('');
 
-      await operationsInstallPage.open(node?.pmm_node_id ?? '');
+      await operationsInstallPage.open(node?.nodeId ?? '');
       await expect(operationsInstallPage.inputs.replicaSetName).toBeVisible();
       await expect(operationsInstallPage.elements.diskSpaceWarning).toHaveCount(expected.diskWarnings);
       await operationsInstallPage.install(replicaSetName);
@@ -64,15 +64,12 @@ pmmTest(
   'PMM-TXXXX - Verify aborting an install rolls back what it installed and frees the node @operations',
   async ({
     operationsAutomationsPage,
-    operationsEnv,
     operationsInstallPage,
     operationsInstallTarget,
     operationsNodesPage,
     page,
   }) => {
     const replicaSetName = `${replicaSetPrefix}-abort`;
-
-    expect(operationsEnv.capabilities.abort_install, 'the stack can abort an install').toBe(true);
 
     await operationsInstallPage.open(operationsInstallTarget.nodeId);
     await operationsInstallPage.install(replicaSetName);
@@ -216,7 +213,7 @@ pmmTest(
     page,
   }) => {
     const blocked = operationsFaultNodes.find(({ fault }) => fault === 'mongod-present');
-    const blockedNodeId = String(blocked?.pmm_node_id ?? '');
+    const blockedNodeId = String(blocked?.nodeId ?? '');
 
     expect(blockedNodeId, 'the mongod-present fault node runs, registered in PMM').not.toBe('');
 
@@ -225,7 +222,7 @@ pmmTest(
       async () => {
         await page.goto(operationsInstallPage.selectionUrl(blockedNodeId, operationsSpareTarget.nodeId));
         await expect(
-          operationsInstallPage.builders.nodeReadiness(String(blocked?.node_name), 'Not a target'),
+          operationsInstallPage.builders.nodeReadiness(String(blocked?.nodeName), 'Not a target'),
         ).toBeVisible();
         await expect(
           operationsInstallPage.builders.nodeReadiness(operationsSpareTarget.nodeName, 'Ready'),

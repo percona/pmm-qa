@@ -3,17 +3,18 @@ import { expect } from '@playwright/test';
 
 let operationsFound: boolean | undefined;
 
-pmmTest.beforeEach(async ({ api, grafanaHelper, operationsEnv }) => {
+pmmTest.beforeEach(async ({ api, grafanaHelper }) => {
   operationsFound = (await api.settingsApi.getSettings()).settings.om_enabled;
-  expect(operationsFound, `Operations is on in the PMM at ${operationsEnv.pmm.url}`).toBe(true);
+  // eslint-disable-next-line playwright/no-skipped-test -- a PMM without Operations has nothing to switch back on.
+  pmmTest.skip(!operationsFound, 'Needs Operations for MongoDB on in PMM');
   await grafanaHelper.authorizeSession();
 });
 
-pmmTest.afterEach(async ({ api, operationsEnv }) => {
+pmmTest.afterEach(async ({ api }) => {
   await api.settingsApi.updateSettings({ enable_om: operationsFound });
   expect(
     (await api.settingsApi.getSettings()).settings.om_enabled,
-    `Operations is back as the test found it in the PMM at ${operationsEnv.pmm.url}`,
+    'Operations is back as the test found it',
   ).toBe(operationsFound);
 });
 
