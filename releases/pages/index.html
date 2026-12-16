@@ -46,6 +46,14 @@
   main.wrap { padding: 32px 16px 64px; }
   h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.015em; margin: 0; }
   .lede { color: var(--ink-2); margin: 6px 0 20px; max-width: 75ch; }
+  .intro { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+  .keydates { display: grid; grid-template-columns: repeat(3, auto); gap: 6px 18px; align-items: baseline; margin: 4px 0 20px;
+    padding: 12px 16px; font-size: 13px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: var(--shadow); }
+  .keydates .h { color: var(--ink-3); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  .keydates span { white-space: nowrap; }
+  .keydates .none { color: var(--ink-3); }
+  .keydates[hidden] { display: none; }
   .versions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
   .versions a { font: 500 13px "IBM Plex Mono", monospace; text-decoration: none; color: var(--ink-2); background: var(--surface);
     border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; }
@@ -81,6 +89,8 @@
   .s-skipped { text-decoration: line-through; }
   @media (max-width: 700px) {
     .panel { padding: 16px; }
+    .intro { flex-direction: column; gap: 0; }
+    .keydates { margin-top: -8px; }
     .attn .row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     table, tbody { display: block; }
     thead { display: none; }
@@ -102,8 +112,10 @@
   <nav class="tabs" aria-label="Reports"><a href="../nightly/">Nightly</a><a href="../tests/">Tests</a><a href="../performance/">Performance</a><a href="../migration/">Migration</a><span class="sep" aria-hidden="true"></span><a href="./" aria-current="page">Releases</a></nav>
 </div></header>
 <main class="wrap">
+  <div class="intro"><div>
   <h1>PMM Releases</h1>
   <p class="lede">Every step of a release and its state, published by the release-orchestrator agent on each run. A failed step names what failed, so anyone can finish it by hand. The history of this page is the git log of <code>gh-pages</code>.</p>
+  </div><div class="keydates" id="keydates" hidden></div></div>
   <div class="versions" id="versions" role="navigation" aria-label="Releases"></div>
   <div id="view"></div>
 </main>
@@ -114,6 +126,17 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const safeUrl = u => /^https:\/\//.test(u || "") ? u : "";
 const when = iso => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" :
   d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+const day = iso => { if (!iso) return ""; const d = new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso); return isNaN(d) ? "" :
+  d.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }); };
+function keyDates(r) {
+  const rc = (r.steps || []).find(s => s.n === "14" && s.state === "done");
+  const ga = (r.steps || []).find(s => s.n === "29" && s.state === "done");
+  const build = (rc?.link || "").match(/\/(\d+)\/?$/)?.[1];
+  const plan = r.dates || {}, last = day(rc?.at), first = day(plan.rc_cut) || last;
+  const tag = d => d && d === last && build ? `${d} · #${build}` : d;
+  return [["RC", day(plan.rc), tag(first)], ["RC rebuild", "", last !== first ? tag(last) : ""], ["GA", day(plan.ga), day(ga?.at)]]
+    .filter(([, planned, done]) => planned || done);
+}
 const badge = s => `<span class="badge s-${esc(s)}">${esc(s)}</span>`;
 const stepName = st => safeUrl(st.link) ? `<a href="${esc(st.link)}" target="_blank" rel="noopener">${esc(st.name)}</a>` : esc(st.name);
 
@@ -132,6 +155,11 @@ function render(reports) {
     `<span style="width:${100 * count[k] / total}%;background:var(${c})" title="${count[k]} ${k}"></span>`).join("");
   const counts = STATES.filter(([k]) => count[k]).map(([k, label, c]) =>
     `<span><i class="sw" style="background:var(${c})"></i><b>${count[k]}</b>${label}</span>`).join("");
+  const kd = keyDates(r), kdEl = document.getElementById("keydates");
+  kdEl.hidden = !kd.length;
+  const cell = v => v ? `<span>${esc(v)}</span>` : `<span class="none">–</span>`;
+  kdEl.innerHTML = `<span></span><span class="h">Planned</span><span class="h">Done</span>` +
+    kd.map(([label, planned, done]) => `<span class="h">${label}</span>${cell(planned)}${cell(done)}`).join("");
   const ordered = [...new Set(steps.map(s => s.phase))].flatMap(p => steps.filter(s => s.phase === p));
   const pos = new Map(ordered.map((s, i) => [s, i + 1]));
   const attn = ordered.filter(s => s.state === "failed" || s.state === "waiting");
