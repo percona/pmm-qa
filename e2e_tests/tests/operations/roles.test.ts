@@ -21,7 +21,7 @@ for (const role of ['Viewer', 'Editor'] as const) {
     });
 
     pmmTest(
-      `PMM-TXXXX - Verify the ${role} role sees every Operations page but cannot scan, install or change settings @operations`,
+      `PMM-T00019 - Verify the ${role} role sees every Operations page but cannot scan, install or change settings @operations`,
       async ({
         operationsApi,
         operationsAutomationsPage,
