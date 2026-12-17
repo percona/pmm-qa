@@ -82,6 +82,18 @@ export default class MongoDBHelper {
         ' m.priority = 0; m.hidden = true; rs.reconfig(c); print(m.host.split(":")[0]);',
     ).stdout.trim();
 
+  // Kills the queries still running on the collection, such as those simulateLongRunningQuery starts, then drops it.
+  dropCollection = async (dbName: string, collectionName: string) => {
+    const admin = this.client.db('admin');
+    const { inprog } = await admin.command({ currentOp: 1, ns: `${dbName}.${collectionName}` });
+
+    for (const { opid } of inprog as { opid: number | string }[]) {
+      await admin.command({ killOp: 1, op: opid });
+    }
+
+    await this.client.db(dbName).dropCollection(collectionName);
+  };
+
   dropDatabase = async (dbName: string) => this.client.db(dbName).dropDatabase();
 
   dropUser = async (username: string) => this.client.db('admin').command({ dropUser: username });
