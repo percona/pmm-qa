@@ -356,10 +356,11 @@ export async function failBackup(container: string) {
 
   await expect(async () => {
     await startOperation(container, 'backup');
-    await expect.poll(
-      async () => countBackupRecords(container, '{ status: "error" }'),
-      { message: 'failed backups PBM recorded', intervals: [1_000], timeout: 30_000 },
-    ).toBeGreaterThan(failed);
+    await expect.poll(async () => countBackupRecords(container, '{ status: "error" }'), {
+      message: 'failed backups PBM recorded',
+      intervals: [1_000],
+      timeout: 30_000,
+    }).toBeGreaterThan(failed);
   }).toPass({ intervals: [1_000], timeout: 180_000 });
 }
 
