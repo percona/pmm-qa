@@ -187,6 +187,7 @@ All UI tests live here. See [e2e_tests/README.md](e2e_tests/README.md) for full 
 | HA settings | `ha/` | High-availability settings |
 | Inventory | `inventory/` | Nodes, services, agents |
 | Navigation | `navigation.test.ts` | New navigation |
+| Operations | `operations/` | Operations for MongoDB, on a PMM with Operations on and nodes labelled `operations_e2e_*` (`@operations`) |
 | QAN | `qan/` | RTA, stored metrics |
 | Post-release | `postRelease.test.ts` | GA validation (`@post-release`) |
 | Standalone | `standalone/` | Screenshot capture utilities |
