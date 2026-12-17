@@ -36,7 +36,8 @@ export default class UpdatesPage extends BasePage {
   inputs = {};
   messages = {
     internalServerError: this.page.getByText('Internal server error'),
-    updateCheckFailed: this.page.getByText('Failed to check for PMM Server updates.'),
+    // PMM 3.12.0 rewords the message; older servers still send the first form.
+    updateCheckFailed: this.page.getByText(/(Failed to|Couldn't) check for PMM Server updates\./),
   };
 
   clickReleaseNotes = async (link: Locator): Promise<{ href: string | null; newTab: Page }> =>
