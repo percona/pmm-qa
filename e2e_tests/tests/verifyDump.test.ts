@@ -60,9 +60,6 @@ pmmTest(
 pmmTest(
   'PMM-T1835 - Create Dump Archive from the new dataset form @dump',
   async ({ api, dumpPage, page }) => {
-    // pmm-managed forwards both the Basic header and the session cookie to pmm-dump, which rejects more
-    // than one auth method, so drop the header authorize() adds and let the browser use the cookie alone.
-    await page.setExtraHTTPHeaders({});
     await page.goto(dumpPage.url);
     await dumpPage.buttons.createDataset.click();
     await expect(page).toHaveURL(new RegExp(`${dumpPage.newUrl}$`));
