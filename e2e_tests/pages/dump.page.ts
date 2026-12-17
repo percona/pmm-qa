@@ -19,6 +19,7 @@ export default class DumpPage extends BasePage {
   };
   elements = {
     logsDialog: this.page.getByTestId('dump-logs-modal'),
+    pageContainer: this.page.getByTestId('pmm-dump-page'),
     sendToSupportHeading: this.page.getByRole('heading', { name: 'Send this dataset to Percona Support' }),
   };
   inputs = {

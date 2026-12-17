@@ -168,10 +168,16 @@ pmmTest('PMM-T1835 - Verify Dump extraction logs are visible @dump', async ({ ap
   await expect
     .poll(async () => (await api.dumpApi.getDump(dumpId))?.status, { timeout: Timeouts.ONE_MINUTE })
     .toBe(dumpSuccess);
+
+  // pmm-dump timestamps every log line, so its first line belongs to this dataset only.
+  const [firstLine] = (await api.dumpApi.getDumpLogs(dumpId)).filter((line) => line.trim());
+
+  expect(firstLine, `Expected logs for dataset ${dumpId}`).toBeTruthy();
   await page.goto(dumpPage.url);
   await dumpPage.builders.rowMenu(dumpId).click();
   await dumpPage.builders.menuItem('View logs').click();
   await expect(dumpPage.elements.logsDialog).toContainText('Dataset logs');
+  await expect(dumpPage.elements.logsDialog).toContainText(firstLine);
 });
 
 pmmTest('PMM-T1835 - Verify details of Dump based on Service Name @dump', async ({ api, dumpPage, page }) => {
