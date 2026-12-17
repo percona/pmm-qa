@@ -9,8 +9,7 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 
 pmmTest(
   'PMM-T00020 - Verify Settings shows every scan setting on its tab with nothing to save @operations',
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- skips when Operations is off
-  async ({ operationsSettingsPage, operationsStack, page }) => {
+  async ({ operationsSettingsPage, page }) => {
     await page.goto(operationsSettingsPage.url);
     await expect(operationsSettingsPage.elements.title).toBeVisible();
 

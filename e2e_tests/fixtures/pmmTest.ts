@@ -316,7 +316,6 @@ const pmmTest = base.extend<{
     testInfo.skip(!target, emptyTargetNeeded);
     await use(target);
   },
-  // The first empty target of each OS, then the next ones, three in all.
   operationsMixedOsTargets: async ({ operationsStack }, use, testInfo) => {
     const empty = operationsStack.installTargets.filter((target) => target.empty && target.os);
     const firstOfEachOs = empty.filter(
@@ -334,7 +333,9 @@ const pmmTest = base.extend<{
     await use(targets);
   },
   operationsNodesPage: async ({ page }, use) => await use(new OperationsNodesPage(page)),
-  operationsSettingsPage: async ({ page }, use) => await use(new OperationsSettingsPage(page)),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- so a test using it skips when Operations is off
+  operationsSettingsPage: async ({ operationsStack, page }, use) =>
+    await use(new OperationsSettingsPage(page)),
   // The last empty install target; the same node as operationsInstallTarget when the stack has only one.
   operationsSpareTarget: async ({ operationsStack }, use, testInfo) => {
     const [target] = operationsStack.installTargets.filter(({ empty }) => empty).slice(-1);
