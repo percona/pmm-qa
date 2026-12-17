@@ -1,5 +1,6 @@
 import { GrafanaPanel } from '@interfaces/grafanaPanel';
 import DashboardInterface from '@interfaces/dashboard';
+import { ptSummaryHostname } from '@helpers/regex.helper';
 
 export default class MysqlInstanceSummary implements DashboardInterface {
   url = 'graph/d/mysql-instance-summary/mysql-instance-summary';
@@ -80,8 +81,7 @@ export default class MysqlInstanceSummary implements DashboardInterface {
   serviceSummaryReport = {
     communityServerVersion: /^\s*Version \| \S+ MySQL Community Server/m,
     heading: '# Percona Toolkit MySQL Summary Report',
-    hostname: (hostname: string) =>
-      new RegExp(`^\\s*Hostname \\| ${hostname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'),
+    hostname: ptSummaryHostname,
     perconaServerVersion: /^\s*Version \| \S+ Percona Server/m,
   };
   // Table Definition Cache passes 1,000 without load, through its table_definition_cache line (2,000).

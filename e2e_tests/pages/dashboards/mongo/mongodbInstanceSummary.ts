@@ -1,5 +1,6 @@
 import DashboardInterface from '@interfaces/dashboard';
 import { GrafanaPanel } from '@interfaces/grafanaPanel';
+import { escapeRegExp, ptSummaryHostname } from '@helpers/regex.helper';
 
 export default class MongodbInstanceSummary implements DashboardInterface {
   url = 'graph/d/mongodb-instance-summary/mongodb-instance-summary';
@@ -36,10 +37,8 @@ export default class MongodbInstanceSummary implements DashboardInterface {
   ];
   noDataMetrics: string[] = [];
   serviceSummaryReport = {
-    hostname: (hostname: string) =>
-      new RegExp(`^\\s*Hostname \\| ${hostname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'),
+    hostname: ptSummaryHostname,
     instancesHeading: '# Instances',
-    reportOn: (hostname: string) =>
-      new RegExp(`^# Report On ${hostname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} #+$`, 'm'),
+    reportOn: (hostname: string) => new RegExp(`^# Report On ${escapeRegExp(hostname)} #+$`, 'm'),
   };
 }
