@@ -4162,16 +4162,19 @@
       "link": "https://perconadev.atlassian.net/browse/PMM-15716",
       "by": "Investigator routine",
       "at": "2026-12-17T04:54:08Z"
+    },
+    {
+      "suites": [
+        "HA, OpenShift & GSSAPI"
+      ],
+      "verdict": "unstable",
+      "summary": "HA backup-restore: ROSA cluster creation (pmm3-ha-rosa #528) got 403 CLUSTERS-MGMT-403 from Red Hat OCM, 'Organization is not authorized to access AWS Account', and every later stage was skipped. pmm3-ha-rosa #529 created a cluster on the same account 11 s later. The lane re-run (#92) created its cluster and passed: backup-restore 1 passed, HA 31 passed.",
+      "link": "https://pmm.cd.percona.com/job/pmm3-ha-backup-restore-tests/92/",
+      "by": "Investigator routine",
+      "at": "2026-12-17T04:54:33Z"
     }
   ],
   "claims": [
-    {
-      "by": "Investigator routine",
-      "at": "2026-12-17T02:49:01Z",
-      "suites": [
-        "HA, OpenShift & GSSAPI"
-      ]
-    },
     {
       "by": "Investigator routine",
       "at": "2026-12-17T02:49:01Z",
