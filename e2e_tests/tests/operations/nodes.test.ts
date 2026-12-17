@@ -9,7 +9,7 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 });
 
 pmmTest(
-  'PMM-TXXXX - Verify Nodes offers an install on every node with no database, opening the install wizard on it @operations',
+  'PMM-T00013 - Verify Nodes offers an install on every node with no database, opening the install wizard on it @operations',
   async ({ operationsInstallPage, operationsInstallTarget, operationsNodesPage, operationsStack, page }) => {
     const targets = operationsStack.installTargets.filter((target) => target.empty);
 
@@ -41,7 +41,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TXXXX - Verify Nodes offers an install on a fault node only when its scan passed, and says why not @operations',
+  'PMM-T00014 - Verify Nodes offers an install on a fault node only when its scan passed, and says why not @operations',
   async ({ operationsFaultNodes, operationsNodesPage, page }) => {
     await page.goto(operationsNodesPage.url);
     await expect(operationsNodesPage.elements.title).toBeVisible();
@@ -67,7 +67,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TXXXX - Verify Scan on a node, or Scan selected on chosen nodes, in Nodes scans only those nodes, and the scan history shows they answered @operations',
+  'PMM-T00015 - Verify Scan on a node, or Scan selected on chosen nodes, in Nodes scans only those nodes, and the scan history shows they answered @operations',
   async ({
     operationsApi,
     operationsAutomationsPage,
@@ -161,7 +161,7 @@ pmmTest(
 );
 
 pmmTest(
-  "PMM-TXXXX - Verify a node's details on Nodes list the services PMM monitors on it, or say there are none @operations",
+  "PMM-T00016 - Verify a node's details on Nodes list the services PMM monitors on it, or say there are none @operations",
   async ({ operationsNodesPage, operationsSpareTarget, operationsStack, page }) => {
     const [cluster] = operationsStack.clusters.filter((candidate) => candidate.kind === 'replicaset');
 
@@ -192,7 +192,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TXXXX - Verify Install MongoDB in Automations opens Nodes on the nodes PMM does not monitor, and each Nodes filter keeps only the nodes it names @operations',
+  'PMM-T00017 - Verify Install MongoDB in Automations opens Nodes on the nodes PMM does not monitor, and each Nodes filter keeps only the nodes it names @operations',
   async ({
     operationsAutomationsPage,
     operationsFaultNodes,
@@ -254,7 +254,7 @@ pmmTest.describe('Remove a node entry', () => {
   });
 
   pmmTest(
-    "PMM-TXXXX - Verify removing a node's entry drops it from Nodes until Scan all brings it back @operations",
+    "PMM-T00018 - Verify removing a node's entry drops it from Nodes until Scan all brings it back @operations",
     async ({ operationsNodesPage, operationsSpareTarget: { nodeName }, page }) => {
       await page.goto(operationsNodesPage.url);
       await operationsNodesPage.removeEntry(nodeName);

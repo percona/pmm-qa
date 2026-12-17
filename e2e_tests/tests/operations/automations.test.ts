@@ -9,7 +9,7 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 });
 
 pmmTest(
-  'PMM-TXXXX - Verify a scan of every node started from Automations reaches every node but the failing fault nodes, node by node @operations',
+  'PMM-T00003 - Verify a scan of every node started from Automations reaches every node but the failing fault nodes, node by node @operations',
   async ({ operationsApi, operationsAutomationsPage, operationsStack, page }) => {
     pmmTest.setTimeout(Timeouts.THIRTY_MINUTES);
 
@@ -79,7 +79,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TXXXX - Verify each node the latest scan failed on links from the scan history to its row on Nodes, which says why @operations',
+  'PMM-T00004 - Verify each node the latest scan failed on links from the scan history to its row on Nodes, which says why @operations',
   async ({ operationsAutomationsPage, operationsFaultNodes, operationsNodesPage, operationsStack, page }) => {
     const failingNodes = operationsFaultNodes.filter(
       (node) => expectedFault(node.fault).scanFails === 'node',

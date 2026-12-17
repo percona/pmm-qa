@@ -19,7 +19,7 @@ pmmTest.afterEach(async ({ api }) => {
 });
 
 pmmTest(
-  'PMM-TXXXX - Verify switching Operations off in Settings leaves only a notice behind its links, and switching it on brings it back @operations',
+  'PMM-T00022 - Verify switching Operations off in Settings leaves only a notice behind its links, and switching it on brings it back @operations',
   async ({ operationsFleetPage, operationsNodesPage, page, settingsPage }) => {
     const operationsSwitch = settingsPage.buttons.toggles.operations.input;
 
