@@ -91,7 +91,7 @@ pmmTest('PMM-Txxxx - Verify feature behavior @tag', async ({ featurePage }) => {
 
 ## Test Rules
 
-- Titles follow [AGENTS.md "Test titles and Zephyr keys"](../AGENTS.md#test-titles-and-zephyr-keys). A data-driven title appends only the one value that varies: `PMM-Txxxx - Description @tag | ${row.name}`, never `JSON.stringify(row)`.
+- Titles follow [AGENTS.md "Test titles and test IDs"](../AGENTS.md#test-titles-and-test-ids). A data-driven title appends only the one value that varies: `PMM-Txxxx - Description @tag | ${row.name}`, never `JSON.stringify(row)`.
 - Reuse an existing tag that a CI job already selects (`npx playwright test --list --grep @tag`). A new tag must not contain an existing one, since `--grep` matches substrings.
 - Add a test to the feature's file, not to a separate regression file.
 - Set state through the API, not with an `if` in the test.
