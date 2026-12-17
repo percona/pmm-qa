@@ -79,14 +79,18 @@ That job also sets up `ps=8.0`, `psmdb=6.0` and `pgsql=14` with pmm-framework fo
 Tests of PMM Extensions apps and of Operations for MongoDB need PMM Server started with
 [`docker-compose-extensions.yml`](./docker-compose-extensions.yml) beside `docker-compose.yml`. It adds the
 `pmm-extensions` container and starts PMM Server with `PMM_ENABLE_EXTENSIONS=1`, `PMM_ENABLE_NOMAD=1`,
-`PMM_PUBLIC_ADDRESS=pmm-server` and port 4647. `PMM_ENABLE_OM=1` in the environment also turns on Operations
-for MongoDB. Left unset, it stays unset in the container: any value there, `0` included, locks the setting in
-the UI. The images are amd64 only. `PMM_EXTENSIONS_IMAGE` picks the PMM Extensions image (default
+`PMM_PUBLIC_ADDRESS=pmm-server` and port 4647. Turn on Operations for MongoDB through the settings API, and
+repeat the call until PMM says it is on: PMM refuses until it reaches PMM Extensions. `PMM_ENABLE_OM=1` in the
+environment also turns it on, but any value there, `0` included, locks the setting: with `1` a test that
+switches Operations off fails, and with `0` every Operations test skips. Left unset, it stays unset in the
+container. The images are amd64 only. `PMM_EXTENSIONS_IMAGE` picks the PMM Extensions image (default
 `percona/pmm-extensions:3`); keep it on PMM Server's version, or the app pages warn about the mismatch.
 
 ```bash
-PMM_ENABLE_OM=1 docker compose -f docker-compose.yml -f docker-compose-extensions.yml up -d
+docker compose -f docker-compose.yml -f docker-compose-extensions.yml up -d
 curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1/extensions/health   # 200 once it is up
+until curl -sk --user "admin:${ADMIN_PASSWORD:-admin}" -X PUT -H 'Content-Type: application/json' \
+  -d '{"enable_om": true}' https://127.0.0.1/v1/server/settings | jq -e .settings.om_enabled >/dev/null; do sleep 10; done
 ```
 
 In CI, `runner-e2e-tests-playwright.yml` does the same with its `enable_extensions`, `enable_mongodb_operations`
@@ -94,7 +98,8 @@ and `pmm_extensions_image` inputs. Without `pmm_extensions_image` it runs the PM
 `percona/pmm-server` tag or a `perconalab/pmm-server` RC tag, and `percona/pmm-extensions:3` beside a dev or FB
 server, which have no image of their own. It also maps `pmm-extensions` to `127.0.0.1` on the runner, so the
 PMM Client the runner installs can fetch task scripts too, and with Operations for MongoDB on it installs
-`python3-venv` there when a venv does not build, so that node's scans run. Monitored MongoDB nodes
+`python3-venv` there when a venv does not build, so that node's scans run. It turns Operations for MongoDB on
+through the settings API, retrying for five minutes, and fails the job if PMM never turns it on. Monitored MongoDB nodes
 that Operations for MongoDB can scan come from `pmm-framework --database psmdb,OPERATIONS=true`.
 
 ## Running Tests
