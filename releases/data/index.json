@@ -2,9 +2,9 @@
   {
     "version": "3.12.0",
     "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-    "updated": "2026-12-17T07:40:23Z",
-    "run": "https://claude.ai/code/session_01N2LqFFmsEFqjhZ7ZCb7s98",
-    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797493118909129?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+    "updated": "2026-12-17T07:48:24Z",
+    "run": "https://claude.ai/code/session_01N2LqFE6JwbbcHNESNcUUNR",
+    "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797493554959699?thread_ts=1796806064.341619&cid=C07RY25R4EA",
     "steps": [
       {
         "n": "1",
@@ -321,10 +321,10 @@
         "phase": "Close",
         "name": "Fix version released",
         "owner": "bot",
-        "state": "waiting",
-        "at": "",
-        "link": "",
-        "note": "Waits on Release coordinator."
+        "state": "done",
+        "at": "2026-12-17T07:48:24Z",
+        "link": "https://perconadev.atlassian.net/projects/PMM/versions/20199/tab/release-report-all-issues",
+        "note": ""
       },
       {
         "n": "46",
@@ -332,7 +332,7 @@
         "name": "Tickets moved to Done, resolutions kept",
         "owner": "bot",
         "state": "done",
-        "at": "2026-12-16T19:12:53Z",
+        "at": "2026-12-17T07:48:24Z",
         "link": "https://perconadev.atlassian.net/projects/PMM/versions/20199/tab/release-report-all-issues",
         "note": ""
       }
