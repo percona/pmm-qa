@@ -21,7 +21,7 @@ for (const role of ['Viewer', 'Editor'] as const) {
     });
 
     pmmTest(
-      `PMM-TXXXX - Verify the ${role} role sees every Operations page but cannot scan, install or change settings @operations`,
+      `PMM-T00019 - Verify a role below Admin sees every Operations page but cannot scan, install or change settings @operations | ${role}`,
       async ({
         operationsApi,
         operationsAutomationsPage,
@@ -68,7 +68,9 @@ for (const role of ['Viewer', 'Editor'] as const) {
         await pmmTest.step('Verify Settings reads as read-only with nothing to save', async () => {
           await page.goto(operationsSettingsPage.url);
           await operationsSettingsPage.builders.tab('General').click();
-          await expect(operationsSettingsPage.builders.field('Automatic node scans')).toBeDisabled();
+          await expect(
+            operationsSettingsPage.builders.field(operationsSettingsPage.fieldsByTab.General[0]),
+          ).toBeDisabled();
           await expect(operationsSettingsPage.elements.readOnlyNotice).toHaveText(
             operationsSettingsPage.readOnlyText,
           );

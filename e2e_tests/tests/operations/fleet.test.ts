@@ -9,7 +9,7 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 });
 
 pmmTest(
-  'PMM-TXXXX - Verify Fleet refreshes on demand and shows every cluster healthy and every replica set member in its member state and MongoDB version @operations',
+  'PMM-T00005 - Verify Fleet refreshes on demand and shows every cluster healthy and every replica set member in its member state and MongoDB version @operations',
   async ({ operationsFleetPage, operationsStack, page }) => {
     const members = replicaSetMembers(operationsStack);
 
@@ -72,7 +72,7 @@ pmmTest(
 );
 
 pmmTest(
-  "PMM-TXXXX - Verify Fleet Services lists every replica set member up, and a member's details say where it runs and what it is @operations",
+  "PMM-T00006 - Verify Fleet Services lists every replica set member up, and a member's details say where it runs and what it is @operations",
   async ({ operationsFleetPage, operationsStack, page }) => {
     const replicaSets = operationsStack.clusters.filter((cluster) => cluster.kind === 'replicaset');
 
@@ -112,7 +112,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TXXXX - Verify Fleet Services shows each fault database as PMM and the scan sees it, and keeps only those failing a scan on demand, each saying why @operations',
+  'PMM-T00007 - Verify Fleet Services shows each fault database as PMM and the scan sees it, and keeps only those failing a scan on demand, each saying why @operations',
   async ({ operationsAutomationsPage, operationsFaultNodes, operationsFleetPage, page }) => {
     const databases = operationsFaultNodes.filter((node) => expectedFault(node.fault).serviceStatus);
     const failing = databases.filter((node) => expectedFault(node.fault).scanFails === 'service');

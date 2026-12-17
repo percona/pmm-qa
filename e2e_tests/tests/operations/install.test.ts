@@ -16,7 +16,7 @@ pmmTest.afterEach(async ({ operationsApi }) => {
 
 for (const [fault, expected] of Object.entries(operationsInstallFaults)) {
   pmmTest(
-    `PMM-TXXXX - Verify an install on a fault node stops at the step the fault breaks and rolls back @operations | ${fault}`,
+    `PMM-T00008 - Verify an install on a fault node stops at the step the fault breaks and rolls back @operations | ${fault}`,
     async ({
       operationsAutomationsPage,
       operationsFaultNodes,
@@ -61,7 +61,7 @@ for (const [fault, expected] of Object.entries(operationsInstallFaults)) {
 }
 
 pmmTest(
-  'PMM-TXXXX - Verify aborting an install rolls back what it installed and frees the node @operations',
+  'PMM-T00009 - Verify aborting an install rolls back what it installed and frees the node @operations',
   async ({
     operationsAutomationsPage,
     operationsInstallPage,
@@ -116,7 +116,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TXXXX - Verify an install on nodes of different operating systems is refused before it starts, naming each node @operations',
+  'PMM-T00010 - Verify an install on nodes of different operating systems is refused before it starts, naming each node @operations',
   async ({ operationsApi, operationsInstallPage, operationsMixedOsTargets }) => {
     const replicaSetName = `${replicaSetPrefix}-mixed-os`;
 
@@ -138,7 +138,7 @@ pmmTest(
 );
 
 pmmTest(
-  "PMM-TXXXX - Verify the install form refuses a bad replica set name, PMM's monitoring user and a short or unmatched password, and holds Review until each is fixed @operations",
+  "PMM-T00011 - Verify the install form refuses a bad replica set name, PMM's monitoring user and a short or unmatched password, and holds Review until each is fixed @operations",
   async ({ operationsInstallPage, operationsSpareTarget }) => {
     const password = 'e2e-install-form-password';
     const accepted = {
@@ -204,7 +204,7 @@ pmmTest(
 );
 
 pmmTest(
-  'PMM-TXXXX - Verify the install wizard holds Configure on nodes it cannot install, saying why, and sends an empty selection back to Nodes @operations',
+  'PMM-T00012 - Verify the install wizard holds Configure on nodes it cannot install, saying why, and sends an empty selection back to Nodes @operations',
   async ({
     operationsFaultNodes,
     operationsInstallPage,
