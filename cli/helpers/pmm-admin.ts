@@ -26,6 +26,7 @@ export enum ChangeAgentType {
   QanPostgresqlPgstatementsAgent = 'qan-postgresql-pgstatements-agent',
   QanPostgresqlPgstatmonitorAgent = 'qan-postgresql-pgstatmonitor-agent',
   RtaMongodbAgent = 'rta-mongodb-agent',
+  RtaMysqlAgent = 'rta-mysql-agent',
 }
 
 /**

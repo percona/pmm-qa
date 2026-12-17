@@ -82,7 +82,9 @@ stub_prebaked_docker() {
         [[ ${PSMDB_SOURCE_PROBE-rs 8.0.32-14} != none ]] || return 1
         printf '%s\n' "${PSMDB_SOURCE_PROBE-rs 8.0.32-14}"
         ;;
-      *'checkpoints.findOne({ _id: "pcsm" })'*) printf 'true\n' ;;
+      *'checkpoints.findOne({ _id: "pcsm" })'*)
+        if [[ ${PCSM_CHECKPOINT:-finished} == finished ]]; then printf 'true\n'; else printf 'false\n'; fi
+        ;;
       'exec pcsm-'[1-3]' pkill -x pcsm')
         if [[ $2 == "$(pcsm_lease_holder)" ]]; then printf none >"$BATS_TEST_TMPDIR/pcsm.lease"; fi
         ;;
@@ -1362,6 +1364,21 @@ STUB
   parse_database_spec 'pcsm,INSTANCES=1,HANDOVER=true'
   run dispatch_setup
   [[ $status -ne 0 && $output == *'PCSM HANDOVER needs INSTANCES of 2 or 3.'* ]]
+}
+
+@test "PCSM HANDOVER prints every instance's log and the checkpoint when the clone never checkpoints" {
+  stub_prebaked_docker
+  # shellcheck disable=SC2329,SC2317
+  sleep() { :; }
+  PCSM_CHECKPOINT=running
+  parse_database_spec 'pcsm,INSTANCES=2,HANDOVER=true'
+  run dispatch_setup
+
+  [[ $status -ne 0 && $output == *'PCSM saved no checkpoint of the finished clone.'* ]]
+  [[ $output == *'ACTIVE PCSM instance before the wait: pcsm-1'* ]]
+  [[ $(grep -c '^exec pcsm-[12] tail -40 /var/log/pcsm.log$' "$DOCKER_CALLS") -eq 2 ]]
+  grep -Fq 'printjson(db.getSiblingDB("percona_clustersync_mongodb").checkpoints.findOne({ _id: "pcsm" }))' "$DOCKER_CALLS"
+  ! grep -q 'pkill -x pcsm$' "$DOCKER_CALLS" || false
 }
 
 @test "PCSM honours NODES_COUNT, INSTANCES and a cross-version sync, and refuses one PCSM cannot run" {
