@@ -1,8 +1,9 @@
 import { APIRequestContext, expect } from '@playwright/test';
 import apiEndpoints from '@helpers/apiEndpoints';
 import { Timeouts } from '@helpers/timeouts';
-import { GetService, ServiceType } from '@interfaces/inventory';
+import { GetNode, GetService, ServiceType } from '@interfaces/inventory';
 import { OperationsCluster, OperationsMemberRole, OperationsStack } from '@interfaces/operations';
+import { PrometheusSample } from '@interfaces/prometheus';
 
 interface BootstrapRun {
   cancel_requested?: boolean;
@@ -23,18 +24,10 @@ interface InventoryHost {
   observed?: { os_id?: string };
 }
 
-interface PmmNode {
-  custom_labels?: Record<string, string>;
-  node_id: string;
-  node_name: string;
-}
-
 interface TopologyService {
-  host?: string;
   process_role?: string;
   service_id?: string;
   state?: string;
-  version?: string;
 }
 
 interface TopologyCluster {
@@ -61,11 +54,15 @@ const memberStates = new Set<string>([
   'startup2',
 ]);
 
-const memberRole = (service: TopologyService, kind: OperationsCluster['kind']): OperationsMemberRole => {
+const memberRole = (
+  service: TopologyService,
+  kind: OperationsCluster['kind'],
+  reportedState?: string,
+): OperationsMemberRole => {
   if (service.process_role === 'PROCESS_ROLE_MONGOS') return 'mongos';
   if (service.process_role === 'PROCESS_ROLE_CONFIGSVR') return 'configsvr';
 
-  const state = (service.state ?? '').toLowerCase();
+  const state = (reportedState ?? service.state ?? '').toLowerCase();
 
   if (memberStates.has(state)) return state as OperationsMemberRole;
 
@@ -188,9 +185,14 @@ export default class OperationsApi {
   runningInstalls = async (replicaSetPrefix: string) =>
     (await this.installs(replicaSetPrefix)).filter((run) => run.status === 'running');
 
-  // The clusters PMM's inventory names, each member as the topology sees it, without the fault nodes' own.
-  stack = async (services: GetService[]): Promise<OperationsStack> => {
-    const nodeKinds = await this.getJson<Record<string, PmmNode[] | undefined>>(apiEndpoints.inventory.nodes);
+  // The clusters PMM's inventory names, without the fault nodes' own. A member's state and endpoint are what
+  // its replica set reports (mongodb_members_self), not what Fleet renders, falling back to the topology's state.
+  stack = async (
+    nodes: GetNode[],
+    services: GetService[],
+    membersSelf: PrometheusSample[],
+  ): Promise<OperationsStack> => {
+    const reported = new Map(membersSelf.map(({ metric }) => [metric.service_id, metric] as const));
     const { hosts = [] } = await this.getJson<{ hosts?: InventoryHost[] }>(apiEndpoints.operations.hosts);
     const mongodb = services.filter((service) => service.service_type === ServiceType.mongodb);
     let topology = new Map<string, { cluster: TopologyCluster; service: TopologyService }>();
@@ -216,13 +218,13 @@ export default class OperationsApi {
       ).toEqual([]);
     }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TWO_MINUTES });
 
-    const nodes = Object.values(nodeKinds).flatMap((kind) => kind ?? []);
     const faultNodes = nodes
       .filter((node) => node.custom_labels?.[operationsNodeLabels.fault])
       .map((node) => ({
         fault: String(node.custom_labels?.[operationsNodeLabels.fault]),
         nodeId: node.node_id,
         nodeName: node.node_name,
+        serviceName: mongodb.find((service) => service.node_id === node.node_id)?.service_name ?? null,
       }));
     const faultNodeIds = new Set(faultNodes.map(({ nodeId }) => nodeId));
     const installTargets = nodes
@@ -246,15 +248,19 @@ export default class OperationsApi {
         return {
           kind,
           members: clusterServices.map((service, index) => ({
-            host: String(seen[index]?.service.host),
+            endpoint: reported.get(service.service_id)?.member_idx ?? null,
             nodeId: service.node_id,
             nodeName: service.node_name,
             port: service.port,
             replicaSet: service.replication_set || null,
-            role: memberRole(seen[index]?.service ?? {}, kind),
+            role: memberRole(
+              seen[index]?.service ?? {},
+              kind,
+              reported.get(service.service_id)?.member_state,
+            ),
             serviceName: service.service_name,
           })),
-          mongodbVersion: seen.find((projected) => projected?.service.version)?.service.version ?? null,
+          mongodbVersion: clusterServices.find((service) => service.version)?.version ?? null,
           name,
         };
       })

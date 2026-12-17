@@ -1,7 +1,7 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 
-const scansKept = { key: 'RUN_RETENTION', label: 'Scans kept', underMinimum: 9, unit: 'rows' };
+const scansKept = { key: 'RUN_RETENTION', underMinimum: 9 };
 
 pmmTest.beforeEach(async ({ grafanaHelper }) => {
   await grafanaHelper.authorizeSession();
@@ -9,16 +9,17 @@ pmmTest.beforeEach(async ({ grafanaHelper }) => {
 
 pmmTest(
   'PMM-T00020 - Verify Settings shows every scan setting on its tab with nothing to save @operations',
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- skips when Operations is off
-  async ({ operationsSettingsPage, operationsStack, page }) => {
+  async ({ operationsSettingsPage, page }) => {
     await page.goto(operationsSettingsPage.url);
     await expect(operationsSettingsPage.elements.title).toBeVisible();
 
-    for (const [tab, fields] of Object.entries(operationsSettingsPage.fieldsByTab)) {
+    const { fieldsByTab } = operationsSettingsPage;
+
+    for (const tab of Object.keys(fieldsByTab) as (keyof typeof fieldsByTab)[]) {
       await pmmTest.step(`Verify the ${tab} tab`, async () => {
         await operationsSettingsPage.builders.tab(tab).click();
 
-        for (const field of fields) {
+        for (const field of fieldsByTab[tab]) {
           await expect(operationsSettingsPage.builders.field(field)).toBeVisible();
         }
 
@@ -32,7 +33,7 @@ pmmTest.describe('Change a setting', () => {
   pmmTest.afterEach(async ({ operationsApi }) => {
     expect(
       (await operationsApi.resetSetting(scansKept.key)).has_override,
-      `${scansKept.label} is back to its deployed value`,
+      `${scansKept.key} is back to its deployed value`,
     ).toBe(false);
   });
 
@@ -42,14 +43,15 @@ pmmTest.describe('Change a setting', () => {
       const { default_value: defaultValue, has_override: overridden } = await operationsApi.getSetting(
         scansKept.key,
       );
-      const field = operationsSettingsPage.builders.field(`${scansKept.label} (${scansKept.unit})`);
+      const { label, unit } = operationsSettingsPage.scansKept;
+      const field = operationsSettingsPage.builders.field(`${label} (${unit})`);
       const changed = String(Number(defaultValue) + 1);
 
-      expect(overridden, `nothing overrides ${scansKept.label} before the test`).toBe(false);
-      expect(Number(defaultValue), `the deployed ${scansKept.label}`).toBeGreaterThan(0);
+      expect(overridden, `nothing overrides ${label} before the test`).toBe(false);
+      expect(Number(defaultValue), `the deployed ${label}`).toBeGreaterThan(0);
 
       await pmmTest.step(
-        `Verify ${scansKept.label} refuses zero and a value under PMM Extensions' minimum`,
+        `Verify ${label} refuses zero and a value under PMM Extensions' minimum`,
         async () => {
           await page.goto(operationsSettingsPage.url);
           await operationsSettingsPage.builders.tab('Advanced').click();
@@ -66,7 +68,7 @@ pmmTest.describe('Change a setting', () => {
         },
       );
 
-      await pmmTest.step(`Change ${scansKept.label} and save it`, async () => {
+      await pmmTest.step(`Change ${label} and save it`, async () => {
         await page.goto(operationsSettingsPage.url);
         await operationsSettingsPage.builders.tab('Advanced').click();
         await field.fill(changed);
@@ -80,13 +82,13 @@ pmmTest.describe('Change a setting', () => {
         await expect(field).toHaveValue(changed);
         await expect(operationsSettingsPage.elements.overridden).toBeVisible();
         await expect(
-          operationsSettingsPage.builders.defaultValue(`${String(defaultValue)} ${scansKept.unit}`),
+          operationsSettingsPage.builders.defaultValue(`${String(defaultValue)} ${unit}`),
         ).toBeVisible();
       });
 
       await pmmTest.step('Verify Reset puts the default back', async () => {
         await operationsSettingsPage.buttons.reset.click();
-        await expect(operationsSettingsPage.builders.resetMessage(scansKept.label)).toBeVisible();
+        await expect(operationsSettingsPage.builders.resetMessage(label)).toBeVisible();
         await expect(field).toHaveValue(String(defaultValue));
         await expect(operationsSettingsPage.elements.overridden).toBeHidden();
       });

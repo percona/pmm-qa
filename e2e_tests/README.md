@@ -51,8 +51,9 @@ sets up; without them it fails on the missing backup-tools Deployment. It is kep
 `@pmm-ha` because a restore takes the cluster down for about ten minutes.
 
 `@operations` tests run against a PMM with Operations for MongoDB on, and skip when it is off. They read the stack
-from PMM's API: the nodes, clusters and members from PMM's inventory, and each member's state and MongoDB version from
-the Operations topology, waiting up to two minutes for it to show every MongoDB service. Node labels mark the nodes the
+from PMM: nodes, clusters, members and MongoDB versions from its inventory, each member's state and the address its
+replica set knows it by from the `mongodb_members_self` metric, and the rest from the Operations topology, waiting up
+to two minutes for it to show every MongoDB service. Node labels mark the nodes the
 tests may change, and a node gets them when it registers, for example with
 `pmm-agent setup --custom-labels=operations_e2e_target=install`:
 
@@ -61,7 +62,7 @@ tests may change, and a node gets them when it registers, for example with
 | `operations_e2e_target=install` | An empty client host the install tests may install MongoDB onto. |
 | `operations_e2e_fault=<fault>`  | A host broken in the one way its fault names, as below.          |
 
-The install and node tests skip without an empty install target, the fault tests without fault nodes, and the
+The install, node and role tests skip without an empty install target, the fault tests without fault nodes, and the
 fault tests need every fault in [`operationsFaults`](./testdata/operationsFaults.ts):
 
 | Fault            | How the node is broken                                            |

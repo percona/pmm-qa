@@ -91,6 +91,7 @@ pmmTest(
         const memberState = member.role.toUpperCase();
 
         await pmmTest.step(`Verify ${serviceName}`, async () => {
+          expect(member.endpoint, `the address ${serviceName}'s replica set knows it by`).not.toBeNull();
           await expect(
             operationsFleetPage.builders.memberCell(serviceName, operationsFleetPage.statusLabels.up),
           ).toBeVisible();
@@ -98,7 +99,7 @@ pmmTest(
 
           for (const [label, value] of Object.entries({
             Cluster: cluster.name,
-            Endpoint: `${member.host}:${member.port}`,
+            Endpoint: String(member.endpoint),
             'Member state': memberState,
             Node: member.nodeName,
             'Replication set': String(member.replicaSet),
@@ -123,6 +124,10 @@ pmmTest(
     const answering = databases.filter((node) => !expectedFault(node.fault).scanFails);
 
     expect(databases, 'a fault database node runs beside the other fault nodes').not.toHaveLength(0);
+    expect(
+      databases.filter(({ serviceName }) => serviceName === null).map(({ nodeName }) => nodeName),
+      'fault database nodes without a MongoDB service in PMM',
+    ).toEqual([]);
     expect(failing, 'a fault database fails its scan').not.toHaveLength(0);
     expect(answering, 'a fault database answers its scan').not.toHaveLength(0);
 
@@ -133,9 +138,9 @@ pmmTest(
       const { scanError, serviceStatus } = expectedFault(node.fault);
       const texts = [serviceStatus, scanError].filter((text) => text !== undefined);
 
-      await pmmTest.step(`Verify ${node.nodeName}`, async () => {
+      await pmmTest.step(`Verify ${String(node.serviceName)}`, async () => {
         for (const text of texts) {
-          await expect(operationsFleetPage.builders.memberText(node.nodeName, text)).toBeVisible();
+          await expect(operationsFleetPage.builders.memberText(String(node.serviceName), text)).toBeVisible();
         }
       });
     }
@@ -144,23 +149,25 @@ pmmTest(
       await operationsFleetPage.buttons.failingFilter.click();
 
       for (const node of failing) {
-        await expect(operationsFleetPage.builders.memberRow(node.nodeName)).toBeVisible();
+        await expect(operationsFleetPage.builders.memberRow(String(node.serviceName))).toBeVisible();
       }
 
       for (const node of answering) {
-        await expect(operationsFleetPage.builders.memberRow(node.nodeName)).toHaveCount(0);
+        await expect(operationsFleetPage.builders.memberRow(String(node.serviceName))).toHaveCount(0);
       }
     });
 
     await pmmTest.step(
       'Open a failing database, whose details say why and link to the scan that failed',
       async () => {
-        const [{ fault, nodeName }] = failing;
+        const [{ fault, nodeName, serviceName }] = failing;
         const scanError = String(expectedFault(fault).scanError);
 
-        await operationsFleetPage.builders.memberText(nodeName, scanError).click();
-        await expect(operationsFleetPage.builders.serviceScanFailure(nodeName, scanError)).toBeVisible();
-        await operationsFleetPage.builders.serviceOpenFailedScan(nodeName).click();
+        await operationsFleetPage.builders.memberText(String(serviceName), scanError).click();
+        await expect(
+          operationsFleetPage.builders.serviceScanFailure(String(serviceName), scanError),
+        ).toBeVisible();
+        await operationsFleetPage.builders.serviceOpenFailedScan(String(serviceName)).click();
         await expect(operationsAutomationsPage.builders.scannedNodeUnansweredServices(nodeName)).toHaveCount(
           1,
         );

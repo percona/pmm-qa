@@ -2,12 +2,13 @@ import BasePage from '@pages/base.page';
 
 export default class OperationsSettingsPage extends BasePage {
   readonly url = 'pmm-ui/operations/settings';
+  readonly scansKept = { label: 'Scans kept', unit: 'rows' };
   readonly fieldsByTab = {
     Advanced: [
       'Scan job timeout (seconds)',
       'Job poll interval (seconds)',
       'Concurrent scans (jobs at once)',
-      'Scans kept (rows)',
+      `${this.scansKept.label} (${this.scansKept.unit})`,
       'Consider a scan stuck after (seconds)',
     ],
     General: ['Automatic node scans', 'Scan every', 'Period', 'Connect to MongoDB'],
@@ -18,7 +19,8 @@ export default class OperationsSettingsPage extends BasePage {
     defaultValue: (value: string) => this.page.getByText(`Default: ${value}`, { exact: true }),
     field: (label: string) => this.page.getByLabel(label, { exact: true }),
     resetMessage: (label: string) => this.page.getByText(`${label} reset to its default`, { exact: true }),
-    tab: (name: string) => this.page.getByRole('tab', { exact: true, name }),
+    tab: (name: keyof OperationsSettingsPage['fieldsByTab']) =>
+      this.page.getByRole('tab', { exact: true, name }),
   };
   buttons = {
     reset: this.page.getByRole('button', { name: 'Put this back to the value the deployment configured.' }),

@@ -299,7 +299,9 @@ const pmmTest = base.extend<{
   nodesPage: async ({ page }, use) => await use(new NodesPage(page)),
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- so a test or hook calling it skips when Operations is off
   operationsApi: async ({ operationsStack, page }, use) => await use(new OperationsApi(page.request)),
-  operationsAutomationsPage: async ({ page }, use) => await use(new OperationsAutomationsPage(page)),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- so a test using it skips when Operations is off
+  operationsAutomationsPage: async ({ operationsStack, page }, use) =>
+    await use(new OperationsAutomationsPage(page)),
   operationsFaultNodes: async ({ operationsStack }, use, testInfo) => {
     testInfo.skip(
       operationsStack.faultNodes.length === 0,
@@ -308,15 +310,16 @@ const pmmTest = base.extend<{
 
     await use(operationsStack.faultNodes);
   },
-  operationsFleetPage: async ({ page }, use) => await use(new OperationsFleetPage(page)),
-  operationsInstallPage: async ({ page }, use) => await use(new OperationsInstallPage(page)),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- so a test using it skips when Operations is off
+  operationsFleetPage: async ({ operationsStack, page }, use) => await use(new OperationsFleetPage(page)),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- so a test using it skips when Operations is off
+  operationsInstallPage: async ({ operationsStack, page }, use) => await use(new OperationsInstallPage(page)),
   operationsInstallTarget: async ({ operationsStack }, use, testInfo) => {
     const [target] = operationsStack.installTargets.filter(({ empty }) => empty);
 
     testInfo.skip(!target, emptyTargetNeeded);
     await use(target);
   },
-  // The first empty target of each OS, then the next ones, three in all.
   operationsMixedOsTargets: async ({ operationsStack }, use, testInfo) => {
     const empty = operationsStack.installTargets.filter((target) => target.empty && target.os);
     const firstOfEachOs = empty.filter(
@@ -333,8 +336,11 @@ const pmmTest = base.extend<{
     );
     await use(targets);
   },
-  operationsNodesPage: async ({ page }, use) => await use(new OperationsNodesPage(page)),
-  operationsSettingsPage: async ({ page }, use) => await use(new OperationsSettingsPage(page)),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- so a test using it skips when Operations is off
+  operationsNodesPage: async ({ operationsStack, page }, use) => await use(new OperationsNodesPage(page)),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- so a test using it skips when Operations is off
+  operationsSettingsPage: async ({ operationsStack, page }, use) =>
+    await use(new OperationsSettingsPage(page)),
   // The last empty install target; the same node as operationsInstallTarget when the stack has only one.
   operationsSpareTarget: async ({ operationsStack }, use, testInfo) => {
     const [target] = operationsStack.installTargets.filter(({ empty }) => empty).slice(-1);
@@ -357,8 +363,10 @@ const pmmTest = base.extend<{
     expect(login.status(), 'the admin login for reading the Operations stack').toEqual(200);
 
     const { services } = await api.inventoryApi.getServices();
+    const nodes = await api.inventoryApi.getAllNodes();
+    const membersSelf = await api.prometheusApi.instantQuery('mongodb_members_self');
 
-    await use(await new OperationsApi(request).stack(services));
+    await use(await new OperationsApi(request).stack(nodes, services, membersSelf));
   },
   pageNotFoundPage: async ({ page }, use) => await use(new PageNotFoundPage(page)),
   pcsmHelper: async ({ cliHelper }, use) => await use(new PcsmHelper(cliHelper)),

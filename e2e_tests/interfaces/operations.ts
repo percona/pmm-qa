@@ -18,7 +18,7 @@ export interface OperationsNode {
 }
 
 export interface OperationsMember extends OperationsNode {
-  host: string;
+  endpoint: string | null;
   port: number;
   replicaSet: string | null;
   role: OperationsMemberRole;
@@ -39,6 +39,7 @@ export interface OperationsInstallTarget extends OperationsNode {
 
 export interface OperationsFaultNode extends OperationsNode {
   fault: string;
+  serviceName: string | null;
 }
 
 export interface OperationsStack {
