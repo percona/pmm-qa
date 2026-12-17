@@ -200,19 +200,22 @@ Tests use class-based page objects in `e2e_tests/pages/`:
 - Path aliases: `@pages/*`, `@helpers/*`, `@fixtures/*` (via `tsconfig.json`)
 - For POM conventions, see [e2e_tests/CONTRIBUTING.md](e2e_tests/CONTRIBUTING.md) and [.agents/workflows/pomRules.md](.agents/workflows/pomRules.md)
 
-### Test titles and Zephyr keys
+### Test titles and test IDs
 
-Every test title starts with the real key of the Zephyr case it automates.
-No reporter posts Playwright results to Zephyr yet, so the key is for traceability only.
+Every test title starts with its test ID. Version gates (`helpers/versionGates.ts`), quarantine and the nightly report find a test by this ID.
+No reporter posts Playwright results to Zephyr.
 
 | Test covers | Title |
 | --- | --- |
-| One case | `PMM-T2087 - Verify description @tag` |
-| Several cases | `PMM-T948 + PMM-T947 - Verify A, Verify B @tag` |
+| One ID | `PMM-T2087 - Verify description @tag` |
+| Several IDs | `PMM-T948 + PMM-T947 - Verify A, Verify B @tag` |
 
-- Keep both separators exactly: the keys end at ` - ` and are joined by ` + `, so they can be parsed back out of the title.
-- Use the key of the case being automated. A test with no case gets one created in Zephyr first; a key is never invented.
-- When an existing test already covers a case's steps, add the key to that test's title with ` + ` instead of writing a second test.
+- Keep both separators exactly: the IDs end at ` - ` and are joined by ` + `, so they can be parsed back out of the title.
+- A test that automates an existing Zephyr case uses that case's key.
+- Any other new test takes the next ID from `support_scripts/next_test_id.sh` (`PMM-T00003`, `PMM-T00004`, …). Do not create a Zephyr case only to get a key.
+  These IDs start with `PMM-T0`, and a Zephyr key never does, so the two never clash.
+- Lint fails when two test titles carry the same `PMM-T0` ID. After a rebase onto `main`, run the script again and take the ID it prints.
+- When an existing test already covers the same steps, add the ID to that test's title with ` + ` instead of writing a second test.
 
 ### Test tags
 
