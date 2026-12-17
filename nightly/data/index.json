@@ -320746,7 +320746,18 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
+    "investigations": [
+      {
+        "suites": [
+          "Nightly"
+        ],
+        "verdict": "product bug",
+        "summary": "HA: PMM-T1226 failed 3/3 because a node_exporter stayed AGENT_STATUS_UNKNOWN with an empty process_exec_path. Its pmm-agent connected at 00:49:20, and pmm-managed lost that agent's status writes when pg-db shut down at 00:49:22 (57P03, then connection refused). This is PMM-15716 again, the fourth HA nightly (#123, #133, #140, #141).",
+        "link": "https://perconadev.atlassian.net/browse/PMM-15716",
+        "by": "Investigator routine",
+        "at": "2026-12-17T04:54:08Z"
+      }
+    ],
     "claims": [
       {
         "by": "Investigator routine",
@@ -320760,13 +320771,6 @@
         "at": "2026-12-17T02:49:01Z",
         "suites": [
           "Integrations"
-        ]
-      },
-      {
-        "by": "Investigator routine",
-        "at": "2026-12-17T02:49:01Z",
-        "suites": [
-          "Nightly"
         ]
       }
     ]
