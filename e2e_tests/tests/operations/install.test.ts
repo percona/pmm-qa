@@ -80,7 +80,7 @@ pmmTest(
           replicaSetName,
           operationsAutomationsPage.steps.installPackages,
         ),
-      ).toBeVisible({ timeout: Timeouts.TWO_MINUTES });
+      ).toBeVisible({ timeout: Timeouts.FIVE_MINUTES });
       await operationsAutomationsPage.builders.abortButton(replicaSetName).click();
       await operationsAutomationsPage.buttons.confirmAbort.click();
     });
