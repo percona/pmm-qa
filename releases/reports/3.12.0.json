@@ -1,9 +1,9 @@
 {
   "version": "3.12.0",
   "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-  "updated": "2026-12-16T19:12:53Z",
-  "run": "https://claude.ai/code/session_01N2LqFEgAtyfpdRyCHt2gie",
-  "trigger": "https://pmm.cd.percona.com/job/pmm3-post-release-testing/52/",
+  "updated": "2026-12-17T07:40:23Z",
+  "run": "https://claude.ai/code/session_01N2LqFFmsEFqjhZ7ZCb7s98",
+  "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797493118909129?thread_ts=1796806064.341619&cid=C07RY25R4EA",
   "steps": [
     {
       "n": "1",
@@ -310,9 +310,9 @@
       "phase": "Close",
       "name": "Announcement email",
       "owner": "Release coordinator",
-      "state": "pending",
-      "at": "",
-      "link": "",
+      "state": "done",
+      "at": "2026-12-17T07:38:38Z",
+      "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797493118909129?thread_ts=1796806064.341619&cid=C07RY25R4EA",
       "note": ""
     },
     {
