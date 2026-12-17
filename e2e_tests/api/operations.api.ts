@@ -254,7 +254,7 @@ export default class OperationsApi {
             role: memberRole(seen[index]?.service ?? {}, kind),
             serviceName: service.service_name,
           })),
-          mongodbVersion: seen.find((projected) => projected?.service.version)?.service.version ?? null,
+          mongodbVersion: clusterServices.find((service) => service.version)?.version ?? null,
           name,
         };
       })
