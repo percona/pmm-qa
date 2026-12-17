@@ -35,5 +35,11 @@ export default class MongodbInstanceSummary implements DashboardInterface {
     { name: 'Network Traffic', type: 'timeSeries' },
   ];
   noDataMetrics: string[] = [];
-  serviceSummaryReport = { instancesHeading: '# Instances' };
+  serviceSummaryReport = {
+    hostname: (hostname: string) =>
+      new RegExp(`^\\s*Hostname \\| ${hostname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'),
+    instancesHeading: '# Instances',
+    reportOn: (hostname: string) =>
+      new RegExp(`^# Report On ${hostname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} #+$`, 'm'),
+  };
 }

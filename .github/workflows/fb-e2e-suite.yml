@@ -148,6 +148,18 @@ jobs:
       setup_services: '--database ps --database external --database haproxy --database psmdb,SETUP_TYPE=pss --database pgsql --database pxc'
       pmm_test_flag: '@fb-instances'
 
+  service_summary:
+    name: Service Summary tests
+    uses: ./.github/workflows/runner-e2e-tests-playwright.yml
+    with:
+      pmm_server_version: ${{ inputs.pmm_server_image || 'perconalab/pmm-server:3-dev-latest' }}
+      pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
+      pmm_qa_branch: ${{ github.event_name == 'pull_request' && github.head_ref || (inputs.pmm_qa_branch || 'main') }}
+      sha: ${{ inputs.sha || github.event.pull_request.head.sha ||  'null' }}
+      arch: ${{ inputs.arch || 'amd64' }}
+      setup_services: '--database ps --database mysql --database psmdb --database pgsql --database pdpgsql'
+      pmm_test_flag: '@service-summary'
+
   alerting:
     name: Alerting tests
     uses: ./.github/workflows/runner-e2e-tests-playwright.yml
