@@ -4172,15 +4172,17 @@
       "link": "https://pmm.cd.percona.com/job/pmm3-ha-backup-restore-tests/92/",
       "by": "Investigator routine",
       "at": "2026-12-17T04:54:33Z"
-    }
-  ],
-  "claims": [
+    },
     {
-      "by": "Investigator routine",
-      "at": "2026-12-17T02:49:01Z",
       "suites": [
         "Integrations"
-      ]
+      ],
+      "verdict": "unstable",
+      "summary": "Helm: test 6 ('install last released V3 version') failed when 'helm show values --version 1.4.0' timed out downloading pmm-1.4.0.tgz from GitHub releases (Client.Timeout awaiting headers). The URL serves the same file (last modified 2025-01-30) now, and the re-run passed 8/8.",
+      "link": "https://github.com/percona/pmm-qa/actions/runs/49941024678/job/154002322597",
+      "by": "Investigator routine",
+      "at": "2026-12-17T04:54:58Z"
     }
-  ]
+  ],
+  "claims": []
 }
