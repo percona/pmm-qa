@@ -1,9 +1,9 @@
 {
   "version": "3.12.0",
   "thread": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1796806064341619",
-  "updated": "2026-12-17T07:48:24Z",
-  "run": "https://claude.ai/code/session_01N2LqFE6JwbbcHNESNcUUNR",
-  "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797493554959699?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+  "updated": "2026-12-17T13:35:56Z",
+  "run": "https://claude.ai/code/session_01N2LqFD8VPRBa438HDGH2aP",
+  "trigger": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797514467790629?thread_ts=1796806064.341619&cid=C07RY25R4EA",
   "steps": [
     {
       "n": "1",
@@ -60,10 +60,10 @@
       "phase": "Before RC",
       "name": "Last PRs merged or moved",
       "owner": "owners",
-      "state": "waiting",
-      "at": "",
-      "link": "",
-      "note": "Waits on owners."
+      "state": "done",
+      "at": "2026-12-17T13:35:56Z",
+      "link": "https://perconacorp.slack.com/archives/C07RY25R4EA/p1797514467790629?thread_ts=1796806064.341619&cid=C07RY25R4EA",
+      "note": ""
     },
     {
       "n": "13",
