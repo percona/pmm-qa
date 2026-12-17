@@ -28,8 +28,12 @@ pmmTest(
 
     await pmmTest.step('Refresh Fleet and wait until it says it is updated', async () => {
       await page.goto(operationsFleetPage.url);
-      await operationsFleetPage.buttons.refresh.click();
-      await expect(operationsFleetPage.messages.fleetUpdated).toBeVisible({ timeout: Timeouts.TWO_MINUTES });
+      await expect(async () => {
+        await operationsFleetPage.buttons.refresh.click();
+        await expect(operationsFleetPage.messages.fleetUpdated).toBeVisible({
+          timeout: Timeouts.TEN_SECONDS,
+        });
+      }).toPass({ intervals: [Timeouts.FIVE_SECONDS], timeout: Timeouts.TWO_MINUTES });
     });
 
     await pmmTest.step('Unfold every cluster', async () => {
