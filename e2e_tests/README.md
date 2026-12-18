@@ -102,6 +102,12 @@ PMM Client the runner installs can fetch task scripts too, and with Operations f
 through the settings API, retrying for five minutes, and fails the job if PMM never turns it on. Monitored MongoDB nodes
 that Operations for MongoDB can scan come from `pmm-framework --database psmdb,OPERATIONS=true`.
 
+PMM Extensions pulls PMM's inventory every 15 minutes, so the nodes pmm-framework registers stay out of Operations
+for MongoDB until its next pull. After pmm-framework, the runner asks for a pull
+(`POST /extensions/api/apps/inventory/sync/`, which takes only a service account token), runs one sweep
+(`POST /v1/om/inventory/runs:trigger`), and fails the job if a node with a MongoDB service is still not a host in
+Operations for MongoDB. Do the same before a local run, or wait for the next pull.
+
 ## Running Tests
 
 Run commands from `e2e_tests/`.
