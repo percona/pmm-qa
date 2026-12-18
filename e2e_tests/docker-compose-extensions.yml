@@ -36,6 +36,10 @@ services:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
       - BASE_URL=http://pmm-extensions:9000/extensions
+      # The image syncs PMM's inventory every 15 minutes and drops a removed service after two syncs,
+      # longer than a test waits for one to go.
+      - TASKS__INVENTORY_SYNC_INTERVAL__EVERY=1
+      - TASKS__INVENTORY_SYNC_INTERVAL__PERIOD=minutes
     ports:
       - "127.0.0.1:9000:9000"
     volumes:
