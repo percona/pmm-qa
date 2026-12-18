@@ -10,6 +10,7 @@ import AccessControlHelper from '@helpers/accessControl.helper';
 import AccessRolesPage from '@pages/accessRoles.page';
 import ArgoCdHelper from '@helpers/argocd.helper';
 import ClickHouseHelper from '@helpers/clickhouse.helper';
+import OperationsHelper from '@helpers/operations.helper';
 import Credentials from '@helpers/credentials.helper';
 import ExternalPostgresHelper from '@helpers/externalPostgres.helper';
 import GrafanaDatabaseHelper from '@helpers/grafanaDatabase.helper';
@@ -77,7 +78,12 @@ import OperationsFleetPage from '@pages/operations/fleet.page';
 import OperationsInstallPage from '@pages/operations/install.page';
 import OperationsNodesPage from '@pages/operations/nodes.page';
 import OperationsSettingsPage from '@pages/operations/settings.page';
-import { OperationsFaultNode, OperationsNode, OperationsStack } from '@interfaces/operations';
+import {
+  OperationsFaultNode,
+  OperationsInstallShape,
+  OperationsNode,
+  OperationsStack,
+} from '@interfaces/operations';
 import { operationsNodeLabels } from '@api/operations.api';
 
 const emptyTargetNeeded = `Needs an empty node labelled ${operationsNodeLabels.installTarget}=install in PMM`;
@@ -142,8 +148,11 @@ const pmmTest = base.extend<{
   operationsAutomationsPage: OperationsAutomationsPage;
   operationsFaultNodes: OperationsFaultNode[];
   operationsFleetPage: OperationsFleetPage;
+  operationsHelper: OperationsHelper;
   operationsInstallPage: OperationsInstallPage;
+  operationsInstallShape: OperationsInstallShape;
   operationsInstallTarget: OperationsNode;
+  operationsInstallTargets: OperationsNode[];
   operationsMixedOsTargets: OperationsNode[];
   operationsSpareTarget: OperationsNode;
   operationsStack: OperationsStack;
@@ -309,12 +318,33 @@ const pmmTest = base.extend<{
     await use(operationsStack.faultNodes);
   },
   operationsFleetPage: async ({ page }, use) => await use(new OperationsFleetPage(page)),
+  operationsHelper: async ({ api, cliHelper, operationsApi, operationsInstallTargets }, use, testInfo) => {
+    testInfo.skip(
+      operationsInstallTargets.some(
+        ({ nodeName }) => cliHelper.execSilent(`docker inspect --type container ${nodeName}`).code !== 0,
+      ),
+      'Removes its installs with docker exec, so every install target must be a container on this host',
+    );
+    await use(new OperationsHelper(api, cliHelper, operationsApi));
+  },
   operationsInstallPage: async ({ page }, use) => await use(new OperationsInstallPage(page)),
-  operationsInstallTarget: async ({ operationsStack }, use, testInfo) => {
-    const [target] = operationsStack.installTargets.filter(({ empty }) => empty);
+  operationsInstallShape: [{ members: 1, port: 27_017 }, { option: true }],
+  operationsInstallTarget: async ({ operationsInstallTargets }, use) =>
+    await use(operationsInstallTargets[0]),
+  operationsInstallTargets: async (
+    { operationsInstallShape: { members, os }, operationsStack },
+    use,
+    testInfo,
+  ) => {
+    const targets = operationsStack.installTargets
+      .filter((target) => target.empty && (!os || target.os === os))
+      .slice(0, members);
 
-    testInfo.skip(!target, emptyTargetNeeded);
-    await use(target);
+    testInfo.skip(
+      targets.length < members,
+      `Needs ${members} empty node(s)${os ? ` running ${os}` : ''} labelled ${operationsNodeLabels.installTarget}=install in PMM`,
+    );
+    await use(targets);
   },
   operationsMixedOsTargets: async ({ operationsStack }, use, testInfo) => {
     const empty = operationsStack.installTargets.filter((target) => target.empty && target.os);
