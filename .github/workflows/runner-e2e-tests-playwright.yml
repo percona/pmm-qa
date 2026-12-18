@@ -353,7 +353,10 @@ jobs:
           run_id=
           status=
           until [[ $status == RUN_STATUS_SUCCESS || $status == RUN_STATUS_PARTIAL ]]; do
-            if [[ $status == RUN_STATUS_FAILED ]] || ((SECONDS >= deadline)); then
+            if [[ $status == RUN_STATUS_FAILED ]]; then
+              fail "Sweep ${run_id} ended ${status}."
+            fi
+            if ((SECONDS >= deadline)); then
               fail "No sweep finished in 10 minutes (last: ${run_id:-none}, ${status:-none})."
             fi
             status=
@@ -372,7 +375,7 @@ jobs:
           done
           echo "Sweep ${run_id}: ${status}"
 
-          # What the tests need: every node with a MongoDB service is a host in Operations.
+          # Fail here, naming the nodes, rather than in the tests that scan them.
           response=$(api 'http://127.0.0.1/v1/management/services?service_type=SERVICE_TYPE_MONGODB_SERVICE') ||
             fail 'PMM did not list its MongoDB services.'
           missing=()
