@@ -203,7 +203,7 @@ jobs:
       pmm_qa_branch: ${{ github.event_name == 'pull_request' && github.head_ref || (inputs.pmm_qa_branch || 'main') }}
       sha: ${{ inputs.sha || github.event.pull_request.head.sha ||  'null' }}
       arch: ${{ inputs.arch || 'amd64' }}
-      setup_services: '--database pgsql'
+      setup_services: '--database pgsql --database pdpgsql,SETUP_TYPE=replication'
       pmm_test_flag: '@pgss-pmm-integration'
 
   psmdb_replica:
@@ -309,7 +309,8 @@ jobs:
       pmm_client_version: ${{ inputs.pmm_client_version || 'latest-tarball' }}
       pmm_qa_branch: ${{ github.event_name == 'pull_request' && github.head_ref || (inputs.pmm_qa_branch || 'main') }}
       arch: ${{ inputs.arch }}
-      setup_services: '--database ps,SETUP_TYPE=replication,MY_ROCKS=true --database ps,SETUP_TYPE=gr,QUERY_SOURCE=slowlog'
+      # PMM-T3029 needs MariaDB for the query response time plugin, which Percona Server dropped in 8.0.
+      setup_services: '--database ps,SETUP_TYPE=replication,MY_ROCKS=true --database ps,SETUP_TYPE=gr,QUERY_SOURCE=slowlog --database mariadb'
       pmm_test_flag: '@pmm-ps-integration'
 
   rbac:
