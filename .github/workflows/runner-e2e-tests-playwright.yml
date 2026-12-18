@@ -329,9 +329,10 @@ jobs:
           deadline=$((SECONDS + 300))
           response=
           status=
+          pull_failed=
           until [[ $status == success ]]; do
             if ((SECONDS >= deadline)); then
-              [[ $status == failed ]] || fail "PMM Extensions did not pull PMM's inventory in 5 minutes (last status: ${status:-none})."
+              [[ -n $pull_failed ]] || fail "PMM Extensions did not pull PMM's inventory in 5 minutes (last status: ${status:-none})."
               # A pull ends failed when any one item does; the host check below says whether the nodes arrived.
               echo "::warning::PMM Extensions' pulls of PMM's inventory ended failed; checking the nodes anyway"
               break
@@ -344,6 +345,9 @@ jobs:
             status=$(jq -r --arg syncer "$syncer" --arg since "$since" \
               '[(.last_runs // [])[] | select(.syncer == $syncer and .started_at[:19] >= $since) | .status]
               | if any(.[]; . == "success") then "success" else (.[0] // "") end' <<<"$response") || status=
+            if [[ $status == failed ]]; then
+              pull_failed=1
+            fi
           done
           echo "PMM Extensions' pull of PMM's inventory: ${status}"
 
