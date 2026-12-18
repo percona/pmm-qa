@@ -18,6 +18,14 @@ Root password and SSH keys are read from the environment. Do not hardcode them:
 
 `linode-cli` must be configured with its own API token (`linode-cli configure`).
 
+## Start the PMM Server
+
+Run the **PMM perf server - up** workflow (`pmm-perf-server-up.yml`) with the run's
+`perf_run_id`. It starts PMM Server on a Linode from
+`stackscripts/pmm_server.sh`, opens only port 443, and prints the server's URL and the
+client command in the job summary. The admin password is the `PMM_PERF_SERVER_PASSWORD`
+repository secret; use the same value as `PMM_SERVER_PASSWORD` for the clients below.
+
 ## Provision a batch
 
 ```bash
@@ -25,15 +33,19 @@ export LINODE_ROOT_PASS=...          # not in git
 export PMM_PERF_SSH_PUBKEY="ssh-rsa AAAA... you@host"
 export PMM_SERVER_PASSWORD=...
 export PERF_RUN_ID=myrun-01           # optional; defaults to a UTC timestamp
+export PERF_EXPIRES_DAYS=3            # optional; when the reaper may delete the VMs
 ./linode_stackScript_load_pmm3.sh <pmm_server_host> <client_version> <instances> <metrics_mode> <dbtype>
 #   dbtype: mysql | postgresql | mongodb
 ```
 
 Each VM is labelled `sp_fb_<i>_<dbtype>_<metrics_mode>_<PERF_RUN_ID>` and tagged
-`pmm-qa-perf` and `pmm-qa-perf-run:<PERF_RUN_ID>`. The create step prints the
-`PERF_RUN_ID` and the inventory/teardown commands up front, and tears the batch
-down automatically if provisioning fails partway (nothing reaps stray instances,
-so a partial batch would otherwise bill).
+`pmm-qa-perf`, `pmm-qa-perf-run:<PERF_RUN_ID>` and `expires-<epoch>`. The create step
+prints the `PERF_RUN_ID` and the inventory/teardown commands up front, and tears the
+batch down automatically if provisioning fails partway.
+
+The **PMM perf - reap expired** workflow (`pmm-perf-server-reap.yml`) runs hourly and
+deletes every `pmm-qa-perf` VM, server or client, past its `expires-` tag, and any
+`pmm-perf-*` firewall left with no VM. It is the backstop, not the teardown.
 
 ## Inventory + upgrade (one batch)
 
@@ -62,7 +74,8 @@ PMM_PERF_TAG=pmm-qa-perf-run:myrun-01 ./teardown_perf_linodes.sh    # delete jus
 ```
 
 Teardown deletes only instances tagged `pmm-qa-perf` (this harness's own tag),
-never the account-wide `pmm-qa-ephemeral`.
+never the account-wide `pmm-qa-ephemeral`, and then the `pmm-perf-*` firewalls those
+instances leave with nothing attached.
 
 ## Reports (GitHub Pages)
 
