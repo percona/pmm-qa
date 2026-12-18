@@ -4162,6 +4162,16 @@
       "link": "https://pmm.cd.percona.com/job/pmm3-ha-eks/469/",
       "by": "Investigator routine",
       "at": "2026-12-18T04:29:03Z"
+    },
+    {
+      "suites": [
+        "Nightly"
+      ],
+      "verdict": "product bug",
+      "summary": "HA re-run (#1772): PMM-T1226 failed 3/3 with a node_exporter whose process_exec_path is empty, the same failure as PMM-15716 (lost agent status writes in HA). This is the fifth HA nightly to hit it (#123, #133, #140, #141, and this re-run).",
+      "link": "https://perconadev.atlassian.net/browse/PMM-15716",
+      "by": "Investigator routine",
+      "at": "2026-12-18T04:29:33Z"
     }
   ],
   "claims": []
