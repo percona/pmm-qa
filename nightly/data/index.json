@@ -324934,15 +324934,18 @@
         "duration_s": null
       }
     ],
-    "investigations": [],
-    "claims": [
+    "investigations": [
       {
-        "by": "Investigator routine",
-        "at": "2026-12-18T03:06:34Z",
         "suites": [
           "Nightly"
-        ]
+        ],
+        "verdict": "unstable",
+        "summary": "HA: PMM HA install on EKS (pmm3-ha-eks #468) failed when 2 of the 3 pg-db pods (pmm-ha-pg-db-instance1) were not ready within 600 s after helm reported deployed, so no tests ran; the setup passed on the re-run with the same parameters (#469), and the failure is the first in 20 runs. Cause not found: the job saves pod state only when helm fails, so nothing was kept.",
+        "link": "https://pmm.cd.percona.com/job/pmm3-ha-eks/469/",
+        "by": "Investigator routine",
+        "at": "2026-12-18T04:29:03Z"
       }
-    ]
+    ],
+    "claims": []
   }
 ]
