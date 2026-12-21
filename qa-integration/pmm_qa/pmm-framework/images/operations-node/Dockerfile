@@ -1,9 +1,5 @@
 # check=skip=InvalidDefaultArgInFrom
-# An empty host on systemd for the Operations for MongoDB tests: no MongoDB, and
-# what an install needs (sudo, python3 with venv and pip, ss, curl). Rocky Linux
-# 9 or Ubuntu 24.04, the systems an install supports. setup_operations_nodes
-# installs PMM Client from a tarball at run time and applies each node's fault.
-# Built by build_operations_node_image in lib/images.sh.
+# An empty Rocky Linux 9 or Ubuntu 24.04 host for the Operations for MongoDB tests; PMM Client and faults are applied at run time.
 ARG BASE_OS
 
 FROM ${BASE_OS}
