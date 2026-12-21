@@ -13,7 +13,7 @@ import { AgentStatus, ServiceType } from '@interfaces/inventory';
 import { expect } from '@playwright/test';
 
 const offByDefault = '--enable-collectors=long_running_transactions,wal';
-// PMM Server turns off postgres_exporter's database collector for every service, whatever the service's own options.
+// PMM Server turns off postgres_exporter's database collector for every service that doesn't enable it.
 const collectorFlags = (...flags: string[]) => [...flags, '--no-collector.database'].sort();
 let container: string;
 const nodeIds: string[] = [];
