@@ -57,7 +57,7 @@ on:
         default: false
         required: false
       enable_mongodb_operations:
-        description: 'Start PMM Server with Operations for MongoDB on (PMM_ENABLE_OM=1); implies enable_extensions'
+        description: 'Turn on Operations for MongoDB through the settings API once PMM Extensions answers; implies enable_extensions'
         type: boolean
         default: false
         required: false
@@ -234,7 +234,6 @@ jobs:
             export PMM_EXTENSIONS_IMAGE
             echo "PMM Extensions image: $PMM_EXTENSIONS_IMAGE"
             if [[ $ENABLE_MONGODB_OPERATIONS == true ]]; then
-              export PMM_ENABLE_OM=1
               # Operations for MongoDB also scans the runner's own PMM Client node, in a venv of its python3.
               if ! python3 -m venv --copies /tmp/pmm-qa-venv-check >/dev/null 2>&1; then
                 sudo apt-get update -qq
@@ -264,6 +263,25 @@ jobs:
             fi
           fi
 
+      # Not PMM_ENABLE_OM: any value of it locks the setting, and a test switches Operations off and on.
+      - name: Turn on Operations for MongoDB
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' && env.ENABLE_MONGODB_OPERATIONS == 'true' }}
+        run: |
+          # PMM refuses until it reaches PMM Extensions, so keep asking for five minutes.
+          deadline=$((SECONDS + 300))
+          until response=$(curl -sS --max-time 30 --fail-with-body --user "admin:${ADMIN_PASSWORD}" -X PUT -H 'Content-Type: application/json' \
+            -d '{"enable_om": true}' http://127.0.0.1/v1/server/settings) &&
+            jq -e '.settings.om_enabled == true' <<<"$response" >/dev/null; do
+            if ((SECONDS >= deadline)); then
+              response=${response:-none}
+              echo "::error::PMM did not turn on Operations for MongoDB in 5 minutes. Its last answer: ${response//$'\n'/ }"
+              docker logs --tail 100 pmm-extensions
+              exit 1
+            fi
+            sleep 10
+          done
+          echo 'Operations for MongoDB is on.'
+
       - name: Setup PMM-Client
         if: ${{ steps.select_tests.outputs.has_tests == 'true' }}
         working-directory: ./pmm-qa/qa-integration/pmm_qa
@@ -276,6 +294,102 @@ jobs:
           mkdir -p /tmp/backup_data || true
           chmod 777 /tmp/backup_data || true
           ./pmm-framework/pmm-framework --parallel --pmm-server-password=${{ env.ADMIN_PASSWORD }} ${{ env.WIZARD_ARGS }}
+
+      # PMM Extensions pulls PMM's inventory every 15 minutes: until then the nodes just registered are not in Operations.
+      # Inline rather than a script: scripts come from the pmm-qa ref under test, which may predate one.
+      - name: Bring the new nodes into Operations for MongoDB
+        if: ${{ steps.select_tests.outputs.has_tests == 'true' && env.ENABLE_MONGODB_OPERATIONS == 'true' }}
+        run: |
+          # PMM Extensions takes neither a password nor a session for its inventory sync, only a service account token.
+          sa_id=$(curl -sS --max-time 30 --fail-with-body --user "admin:${ADMIN_PASSWORD}" -H 'Content-Type: application/json' \
+            -d '{"name": "ci-operations-inventory", "role": "Admin"}' http://127.0.0.1/graph/api/serviceaccounts | jq -r .id) || sa_id=
+          if [[ ! $sa_id =~ ^[0-9]+$ ]]; then
+            echo "::error::Grafana did not create the service account (id: ${sa_id:-none})"
+            exit 1
+          fi
+          trap 'curl -sS --max-time 30 --fail --user "admin:${ADMIN_PASSWORD}" -X DELETE "http://127.0.0.1/graph/api/serviceaccounts/${sa_id}" >/dev/null ||
+            echo "::warning::Service account ${sa_id} was not removed, so its token stays valid on this runner"' EXIT
+          token=$(curl -sS --max-time 30 --fail-with-body --user "admin:${ADMIN_PASSWORD}" -H 'Content-Type: application/json' \
+            -d '{"name": "ci-operations-inventory"}' "http://127.0.0.1/graph/api/serviceaccounts/${sa_id}/tokens" | jq -r .key) || token=
+          if [[ $token != glsa_* ]]; then
+            echo '::error::Grafana did not issue a service account token'
+            exit 1
+          fi
+          api() { curl -sS --max-time 30 --fail-with-body -H "Authorization: Bearer ${token}" -H 'Content-Type: application/json' "$@"; }
+          fail() {
+            local answer=${response:-none}
+            answer=${answer//$'\n'/ }
+            echo "::error::$1 The last answer: ${answer:0:2000}"
+            docker logs --tail 100 pmm-extensions
+            exit 1
+          }
+
+          syncer=app.extensions.sync.syncers.pmm.PMMSyncer
+          since=$(date -u +%FT%T)
+          deadline=$((SECONDS + 300))
+          response=
+          status=
+          pull_failed=
+          until [[ $status == success ]]; do
+            if ((SECONDS >= deadline)); then
+              [[ -n $pull_failed ]] || fail "PMM Extensions did not pull PMM's inventory in 5 minutes (last status: ${status:-none})."
+              # A pull ends failed when any one item does; the host check below says whether the nodes arrived.
+              echo "::warning::PMM Extensions' pulls of PMM's inventory ended failed; checking the nodes anyway"
+              break
+            fi
+            # A pull already running, such as the scheduled one, drops the request; a failed one is asked for again.
+            [[ $status == pending || $status == running ]] ||
+              api -X POST -d "{\"syncer\": \"${syncer}\"}" http://127.0.0.1/extensions/api/apps/inventory/sync/ || true
+            sleep 10
+            response=$(api http://127.0.0.1/extensions/api/apps/inventory/sync/status/) || true
+            status=$(jq -r --arg syncer "$syncer" --arg since "$since" \
+              '[(.last_runs // [])[] | select(.syncer == $syncer and .started_at[:19] >= $since) | .status]
+              | if any(.[]; . == "success") then "success" else (.[0] // "") end' <<<"$response") || status=
+            if [[ $status == failed ]]; then
+              pull_failed=1
+            fi
+          done
+          echo "PMM Extensions' pull of PMM's inventory: ${status}"
+
+          # A sweep stores the hosts that a scan of one node looks up. PMM refuses one while another runs,
+          # and one that a scheduled sweep overtakes ends skipped, having stored nothing.
+          deadline=$((SECONDS + 600))
+          run_id=
+          status=
+          until [[ $status == RUN_STATUS_SUCCESS || $status == RUN_STATUS_PARTIAL ]]; do
+            if [[ $status == RUN_STATUS_FAILED ]]; then
+              fail "Sweep ${run_id} ended ${status}."
+            fi
+            if ((SECONDS >= deadline)); then
+              fail "No sweep finished in 10 minutes (last: ${run_id:-none}, ${status:-none})."
+            fi
+            status=
+            if response=$(api -X POST -d '{"node_ids": []}' 'http://127.0.0.1/v1/om/inventory/runs:trigger') &&
+              run_id=$(jq -er .run_id <<<"$response"); then
+              until response=$(api "http://127.0.0.1/v1/om/inventory/runs/${run_id}") &&
+                status=$(jq -er '.run.status | select(. != "RUN_STATUS_RUNNING")' <<<"$response"); do
+                if ((SECONDS >= deadline)); then
+                  fail "Sweep ${run_id} did not finish in 10 minutes."
+                fi
+                sleep 10
+              done
+            else
+              sleep 15
+            fi
+          done
+          echo "Sweep ${run_id}: ${status}"
+
+          # Fail here, naming the nodes, rather than in the tests that scan them.
+          response=$(api 'http://127.0.0.1/v1/management/services?service_type=SERVICE_TYPE_MONGODB_SERVICE') ||
+            fail 'PMM did not list its MongoDB services.'
+          missing=()
+          while read -r node_id node_name; do
+            api "http://127.0.0.1/v1/om/inventory/hosts/${node_id}" >/dev/null || missing+=("$node_name")
+          done < <(jq -r '[(.services // [])[] | {node_id, node_name}] | unique_by(.node_id)[] | "\(.node_id) \(.node_name)"' <<<"$response")
+          if ((${#missing[@]})); then
+            fail "Operations has no host for ${missing[*]}."
+          fi
+          echo 'Every node with a MongoDB service is a host in Operations.'
 
       - name: Collect pmm-framework setup logs
         id: framework_logs
