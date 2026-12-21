@@ -42,7 +42,7 @@ pmmTest('PMM-T2117 - Verify view forum button @new-navigation', async ({ helpPag
   });
 });
 
-pmmTest('PMM-T2118 - Verify manage datasets button @new-navigation', async ({ helpPage, page }) => {
+pmmTest('PMM-T2118 - Verify manage datasets button @new-navigation', async ({ dumpPage, helpPage, page }) => {
   await pmmTest.step('Verify navigation to internal URL', async () => {
     await expect(helpPage.buttons.manageDatasets).toBeVisible();
 
@@ -50,7 +50,8 @@ pmmTest('PMM-T2118 - Verify manage datasets button @new-navigation', async ({ he
 
     await expect(href).toHaveAttribute('href');
     await helpPage.buttons.manageDatasets.click();
-    expect(page.url()).toContain('/graph/pmm-dump');
+    await expect(page).toHaveURL(new RegExp(`${dumpPage.url}$`));
+    await expect(dumpPage.elements.pageContainer).toBeVisible();
   });
 });
 

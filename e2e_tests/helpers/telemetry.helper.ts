@@ -54,6 +54,10 @@ export default class TelemetryHelper {
       (entry) => [entry['1'], entry['2']] as [string, string],
     );
 
+  /** Every item of a JSON-transformed key, its fields keyed "1", "2", … in the order of the key's config. */
+  static jsonItems = (value: string | undefined): Record<string, string>[] =>
+    (JSON.parse(value ?? '{"v":[]}') as { v: Record<string, string>[] }).v ?? [];
+
   latestCapture = (keys?: string[]): TelemetryCapture => {
     const capture = this.captures().at(-1) ?? {};
 

@@ -177,8 +177,8 @@ and fails when the venv still does not build. Every member but an arbiter gets `
 registered under its container name (`rs101`, `mongos`), which every container on `pmm-qa` resolves, rather
 than the usual `rs101._<random>`. Registration is forced, so it removes any node of that name with its services and agents.
 The replica set and sharded containers already give Nomad writable cgroups and run `pmm-agent` as root.
-`standalone_no_pbm` runs unprivileged, so it refuses the option. PMM Server needs PMM Extensions and `PMM_ENABLE_OM=1`: see
-[`e2e_tests/docker-compose-extensions.yml`](../../../e2e_tests/docker-compose-extensions.yml).
+`standalone_no_pbm` runs unprivileged, so it refuses the option. PMM Server needs PMM Extensions with Operations for MongoDB on: see
+[`e2e_tests/README.md`](../../../e2e_tests/README.md#getting-started).
 
 ```bash
 qa-integration/pmm_qa/pmm-framework/pmm-framework \

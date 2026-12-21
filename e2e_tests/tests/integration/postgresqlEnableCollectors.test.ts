@@ -197,8 +197,10 @@ pmmTest(
 pmmTest(
   'PMM-T2996 - Verify an unknown collector and a collector that is also disabled are refused @pgss-pmm-integration',
   async ({ api, cliHelper, dockerHelper, editServicePage, page, servicesPage }) => {
-    const unknownCollector =
-      "unknown postgres_exporter collector 'no_such_collector'; the collectors are: database, database_wraparound, extensions, locks, long_running_transactions, postmaster, process_idle, replication, replication_slot, stat_activity_autovacuum, stat_bgwriter, stat_database, stat_io, stat_statements, stat_user_tables, stat_wal_receiver, statio_user_indexes, statio_user_tables, wal";
+    // Checked in two parts: PMM 3.12.0 changed the words between them.
+    const unknownCollector = "unknown postgres_exporter collector 'no_such_collector'";
+    const knownCollectors =
+      'database, database_wraparound, extensions, locks, long_running_transactions, postmaster, process_idle, replication, replication_slot, stat_activity_autovacuum, stat_bgwriter, stat_database, stat_io, stat_statements, stat_user_tables, stat_wal_receiver, statio_user_indexes, statio_user_tables, wal';
     const serviceName = 'pg-collectors-valid-t2996';
     const refusedName = 'pg-collectors-refused-t2996';
     const serviceId = addPostgresqlService(cliHelper, container, serviceName, offByDefault);
@@ -208,7 +210,8 @@ pmmTest(
     await pmmTest.step('pmm-admin add refuses both and adds no service', async () => {
       cliHelper
         .execute(addPostgresqlCommand(container, refusedName, '--enable-collectors=no_such_collector'))
-        .assertFailure(unknownCollector);
+        .assertFailure(unknownCollector)
+        .assertFailure(knownCollectors);
       cliHelper
         .execute(
           addPostgresqlCommand(
@@ -234,7 +237,8 @@ pmmTest(
     await pmmTest.step('pmm-admin update refuses both', async () => {
       cliHelper
         .execute(updatePostgresqlCommand(container, `${serviceName} --enable-collectors=no_such_collector`))
-        .assertFailure(unknownCollector);
+        .assertFailure(unknownCollector)
+        .assertFailure(knownCollectors);
       cliHelper
         .execute(updatePostgresqlCommand(container, `${serviceName} --disable-collectors=wal`))
         .assertFailure('collector wal is both enabled and disabled');
