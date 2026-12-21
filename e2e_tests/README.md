@@ -82,11 +82,11 @@ fault tests need every fault in [`operationsFaults`](./testdata/operationsFaults
 The install tests start MongoDB installs on the port-busy fault node and on empty install targets, one alone and three
 Rocky Linux ones together; the fault install fails and one install is aborted, each rolling back, and `afterEach`
 aborts any install a failed test left running. The successful installs clean up their targets with `docker exec` on
-the node's name, so each target must be a container of that name on the runner's Docker host; they skip before
-installing when one is not. Operations has no
-uninstall yet, so a successful install test removes the replica set's services from PMM, removes the install from
-each target (its MongoDB packages and configuration, the mongod user and group and the default MongoDB directories),
-and rescans the targets until Operations finds them empty again; `afterEach` does the same when the test stops early. The role tests create a Viewer and an
+the container PMM Extensions reports as each node's executor host, so that container must run on the runner's Docker
+host; they skip before installing when one does not. Operations has no uninstall yet, so a successful install test
+removes the replica set's services from PMM, removes the install from each target (its MongoDB packages and
+configuration, the mongod user and group and the default MongoDB directories), and rescans the targets until
+Operations finds them empty again; `afterEach` does the same when the test stops early. The role tests create a Viewer and an
 Editor user, sign in as each, and delete them again. The Settings test changes one scan setting and resets it, the
 switch test turns Operations off and on again in PMM's settings, and the node removal test removes one empty target's
 entry until a scan brings it back; each `afterEach` puts its change back through the API.

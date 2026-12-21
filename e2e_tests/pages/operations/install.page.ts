@@ -73,7 +73,6 @@ export default class OperationsInstallPage extends BasePage {
   };
   messages = {};
 
-  // The services holding the name, in any order.
   readonly nameInUse = (replicaSetName: string, serviceNames: string[]) => {
     const serviceName = `(${serviceNames.map((name) => escapeRegExp(name)).join('|')})`;
 

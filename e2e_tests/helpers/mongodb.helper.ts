@@ -127,7 +127,6 @@ export default class MongoDBHelper {
       .assertSuccess()
       .stdout.trim();
 
-  // Each member's state keyed by its host:port, read with mongosh inside a node as that user.
   getMemberStatesFromNode = (container: string, member: string, username: string, password: string) => {
     const result = new CliHelper().execSilent(
       `docker exec ${container} mongosh "mongodb://${encodeURIComponent(username)}:${encodeURIComponent(password)}@${member}/admin" --quiet --eval 'JSON.stringify(Object.fromEntries(rs.status().members.map((m) => [m.name, m.stateStr])))'`,

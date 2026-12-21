@@ -3,7 +3,6 @@ import OperationsApi from '@api/operations.api';
 import CliHelper from '@helpers/cli.helper';
 import { OperationsNode } from '@interfaces/operations';
 
-// Undoes an install: its MongoDB packages, configuration, mongod account and default directories.
 const removeInstallScript = [
   '[ -f /etc/mongod.om-bootstrap ] || exit 0',
   'systemctl disable --now mongod || true',
