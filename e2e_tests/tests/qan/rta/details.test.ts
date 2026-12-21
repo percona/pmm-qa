@@ -114,3 +114,108 @@ pmmTest(
     });
   },
 );
+
+pmmTest.describe(() => {
+  const collectionName = 'rta_details_auto_refresh';
+
+  pmmTest.afterEach(async ({ mongoDbHelper }) => {
+    await mongoDbHelper.dropCollection('admin', collectionName);
+  });
+
+  pmmTest(
+    'PMM-T2969 - Verify closing Real-Time Analytics query details restores the earlier auto-refresh state and Escape alone does not change it @rta',
+    async ({ mongoDbHelper, page, queryAnalytics }) => {
+      const labelPrefix = `rta-details-auto-refresh-${Date.now()}`;
+      const firstQuery = `${labelPrefix}-1`;
+      const secondQuery = `${labelPrefix}-2`;
+
+      await pmmTest.step('Start two labelled long-running queries, the first one earlier', async () => {
+        for (const queryLabel of [firstQuery, secondQuery]) {
+          void mongoDbHelper.simulateLongRunningQuery({
+            collectionName,
+            delayMs: Timeouts.FIVE_MINUTES,
+            queryLabel,
+          });
+
+          await expect(queryAnalytics.rta.builders.rowByQueryText(queryLabel)).toBeVisible({
+            timeout: Timeouts.TEN_SECONDS,
+          });
+        }
+
+        await queryAnalytics.rta.verifyAutoRefreshState('running');
+      });
+
+      await pmmTest.step('Filter by the label prefix and verify the row order', async () => {
+        await queryAnalytics.rta.filterQueriesByText(labelPrefix);
+
+        await expect(queryAnalytics.rta.elements.realTimeTableRow).toHaveCount(2);
+        await expect(queryAnalytics.rta.builders.queryByRowIndex('1')).toContainText(firstQuery);
+        await expect(queryAnalytics.rta.builders.queryByRowIndex('2')).toContainText(secondQuery);
+      });
+
+      await pmmTest.step('Close details after Next and Previous and verify refresh resumes', async () => {
+        await queryAnalytics.rta.openDetailsForRow('1');
+        await expect(queryAnalytics.rta.elements.detailsQueryText).toContainText(firstQuery);
+        await queryAnalytics.rta.buttons.detailsNextQuery.click();
+        await expect(queryAnalytics.rta.elements.detailsQueryText).toContainText(secondQuery);
+        await queryAnalytics.rta.buttons.detailsPreviousQuery.click();
+        await expect(queryAnalytics.rta.elements.detailsQueryText).toContainText(firstQuery);
+
+        await queryAnalytics.rta.buttons.closeDetailsPane.click();
+        await expect(queryAnalytics.rta.elements.detailsPane).toBeHidden();
+        await queryAnalytics.rta.verifyAutoRefreshState('running');
+        await queryAnalytics.rta.verifyElapsedTimeIncreases(firstQuery);
+      });
+
+      await pmmTest.step('Press Escape after Previous and verify auto-refresh resumes', async () => {
+        await queryAnalytics.rta.openDetailsForRow('2');
+        await expect(queryAnalytics.rta.elements.detailsQueryText).toContainText(secondQuery);
+        await queryAnalytics.rta.buttons.detailsPreviousQuery.click();
+        await expect(queryAnalytics.rta.elements.detailsQueryText).toContainText(firstQuery);
+
+        await page.keyboard.press('Escape');
+        await expect(queryAnalytics.rta.elements.detailsPane).toBeHidden();
+        await queryAnalytics.rta.verifyAutoRefreshState('running');
+        await queryAnalytics.rta.verifyElapsedTimeIncreases(secondQuery);
+      });
+
+      await pmmTest.step('Close details without the arrows and verify refresh stays on', async () => {
+        await queryAnalytics.rta.openDetailsForRow('1');
+        await expect(queryAnalytics.rta.elements.detailsQueryText).toContainText(firstQuery);
+
+        await queryAnalytics.rta.buttons.closeDetailsPane.click();
+        await expect(queryAnalytics.rta.elements.detailsPane).toBeHidden();
+        await queryAnalytics.rta.verifyAutoRefreshState('running');
+      });
+
+      await pmmTest.step('Pause auto-refresh and verify Escape does not resume it', async () => {
+        await queryAnalytics.rta.buttons.pauseRealTimeAnalytics.click();
+        await queryAnalytics.rta.verifyAutoRefreshState('paused');
+
+        await page.keyboard.press('Escape');
+        await queryAnalytics.rta.verifyAutoRefreshState('paused');
+        await queryAnalytics.rta.verifyElapsedTimeUnchanged(firstQuery);
+      });
+
+      await pmmTest.step('Close details after Next and verify auto-refresh stays paused', async () => {
+        await queryAnalytics.rta.openDetailsForRow('1');
+        await expect(queryAnalytics.rta.elements.detailsQueryText).toContainText(firstQuery);
+        await queryAnalytics.rta.buttons.detailsNextQuery.click();
+        await expect(queryAnalytics.rta.elements.detailsQueryText).toContainText(secondQuery);
+
+        await queryAnalytics.rta.buttons.closeDetailsPane.click();
+        await expect(queryAnalytics.rta.elements.detailsPane).toBeHidden();
+        await queryAnalytics.rta.verifyAutoRefreshState('paused');
+      });
+
+      await pmmTest.step('Resume auto-refresh and verify Escape does not pause it', async () => {
+        await queryAnalytics.rta.buttons.resumeRealTimeAnalytics.click();
+        await queryAnalytics.rta.verifyAutoRefreshState('running');
+
+        await page.keyboard.press('Escape');
+        await queryAnalytics.rta.verifyAutoRefreshState('running');
+        await queryAnalytics.rta.verifyElapsedTimeIncreases(firstQuery);
+      });
+    },
+  );
+});

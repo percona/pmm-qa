@@ -75,7 +75,7 @@ pmmTest('PMM-T2197 RBAC/permissions @new-navigation', async ({ grafanaHelper, le
 
     await expect(configurationLocator).toBeHidden();
     await leftNavigation.selectMenuItem('help');
-    await expect(leftNavigation.elements.dumpLogs).toBeHidden();
+    await expect(leftNavigation.elements.dumpCard).toBeHidden();
   });
 });
 

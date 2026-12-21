@@ -238,8 +238,17 @@ pcsm_handover() {
   sleep "$PCSM_HANDOVER_SECONDS"
   # A new ACTIVE resumes from the checkpoint the old one saves every 15 s, and
   # fails for good if it still shows the clone running.
-  retry 60 'a PCSM checkpoint of the finished clone' psmdb_true "${tgt_nodes[0]}" "$PSMDB_ROOT_URI" \
-    'const cp = db.getSiblingDB("percona_clustersync_mongodb").checkpoints.findOne({ _id: "pcsm" }); !!(cp && cp.data.clone && cp.data.clone.finishTime)'
+  if ! (retry 60 'a PCSM checkpoint of the finished clone' psmdb_true "${tgt_nodes[0]}" "$PSMDB_ROOT_URI" \
+    'const cp = db.getSiblingDB("percona_clustersync_mongodb").checkpoints.findOne({ _id: "pcsm" }); !!(cp && cp.data.clone && cp.data.clone.finishTime)'); then
+    log_info "ACTIVE PCSM instance before the wait: $first"
+    for node in "${pcsm_nodes[@]}"; do
+      log_info "Last lines of /var/log/pcsm.log on $node:"
+      docker exec "$node" tail -40 /var/log/pcsm.log >&2 || true
+    done
+    psmdb_js "${tgt_nodes[0]}" "$PSMDB_ROOT_URI" \
+      'printjson(db.getSiblingDB("percona_clustersync_mongodb").checkpoints.findOne({ _id: "pcsm" }))' >&2 || true
+    die 'PCSM saved no checkpoint of the finished clone.'
+  fi
   for node in "${pcsm_nodes[@]}"; do
     if [[ $node != "$first" ]]; then
       pcsm_take_lease "$node" "$PCSM_HANDOVER_SECONDS"

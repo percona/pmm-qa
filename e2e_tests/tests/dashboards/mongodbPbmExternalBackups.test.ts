@@ -1,6 +1,7 @@
 import pmmTest from '@fixtures/pmmTest';
 import { expect } from '@playwright/test';
 import { Timeouts } from '@helpers/timeouts';
+import { getServerVersion, serverVersionBelow } from '@helpers/version.helper';
 
 // Runs on the host of `pmm-framework --database psmdb,EXTERNAL_PBM=true`: PBM runs in the pbm-external container,
 // which no PMM backup feature drives, and the replica set rs101-rs103 is monitored by PMM.
@@ -110,6 +111,38 @@ pmmTest(
     await pmmTest.step('Backup Sizes and Backup Duration show the backups', async () => {
       await dashboard.verifyPanelHasDataAfterRefresh('Backup Sizes', Timeouts.TWO_MINUTES);
       await dashboard.verifyPanelHasDataAfterRefresh('Backup Duration', Timeouts.TWO_MINUTES);
+    });
+
+    await pmmTest.step('Before the first backup, Backup history shows No data and no error', async (step) => {
+      step.skip(
+        serverVersionBelow(await getServerVersion(api.serverApi), '3.13.0'),
+        'PMM-15808 is fixed in PMM Server 3.13.0',
+      );
+
+      const { snapshots } = JSON.parse(
+        cliHelper
+          .execute(`docker exec -e PBM_MONGODB_URI='${pbmUri}' pbm-external pbm list -o json`)
+          .assertSuccess().stdout,
+      ) as { snapshots: { name: string }[] };
+      // The setup takes its first backup before it adds the replica set to PMM, so only a range before it has none.
+      const to = Math.min(...snapshots.map(({ name }) => Date.parse(name))) - Timeouts.ONE_MINUTE;
+
+      await page.goto(
+        urlHelper.buildUrlWithParameters(backupDetails.url, {
+          cluster,
+          environment,
+          from: String(to - Timeouts.THIRTY_MINUTES),
+          to: String(to),
+        }),
+      );
+      await dashboard.loadAllPanels();
+      await dashboard.builders.panelByExactName('Backup history').scrollIntoViewIfNeeded();
+      await expect(dashboard.builders.panelContentByExactName('Backup history')).not.toBeEmpty();
+      await expect(
+        dashboard.builders.panelStatus('Backup history', 'error'),
+        'Backup history should show no red error icon',
+      ).toHaveCount(0);
+      await expect(dashboard.builders.panelContentByExactName('Backup history')).toHaveText('No data');
     });
   },
 );

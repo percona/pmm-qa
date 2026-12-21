@@ -345,6 +345,25 @@ export async function countBackupRecords(container: string, filter: string): Pro
   return Number(output.stdout.trim());
 }
 
+/**
+ * Start a backup that fails at once, as one to a broken storage does, and wait until PBM has recorded one more failed backup.
+ * "Starting backup" proves no record: a command sent in the second of the previous one shares its name and the agents drop it.
+ *
+ * @param   container   docker container to run pbm in
+ */
+export async function failBackup(container: string) {
+  const failed = await countBackupRecords(container, '{ status: "error" }');
+
+  await expect(async () => {
+    await startOperation(container, 'backup');
+    await expect.poll(async () => countBackupRecords(container, '{ status: "error" }'), {
+      message: 'failed backups PBM recorded',
+      intervals: [1_000],
+      timeout: 30_000,
+    }).toBeGreaterThan(failed);
+  }).toPass({ intervals: [1_000], timeout: 180_000 });
+}
+
 export async function backupStatus(container: string, name: string): Promise<string> {
   const backup = await pbmJson<{ status: string }>(container, `describe-backup ${name}`);
 
