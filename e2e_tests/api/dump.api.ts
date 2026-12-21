@@ -52,4 +52,15 @@ export default class DumpApi {
 
     return ((await response.json()) as { dumps?: Dump[] }).dumps?.find((dump) => dump.dump_id === dumpId);
   };
+
+  getDumpLogs = async (dumpId: string): Promise<string[]> => {
+    const response = await this.request.get(`${apiEndpoints.dumps.list}/${dumpId}/logs`, {
+      headers: GrafanaHelper.getAuthHeader(),
+      timeout: Timeouts.ONE_MINUTE,
+    });
+
+    expect(response.status()).toEqual(200);
+
+    return ((await response.json()) as { logs?: { data: string }[] }).logs?.map(({ data }) => data) ?? [];
+  };
 }
