@@ -120,6 +120,8 @@ export default class Dashboards extends BasePage {
       this.grafanaIframe().getByTestId(`data-testid Panel menu item ${menuItemName}`),
     panelPlotByName: (panelName: string) =>
       this.builders.panelContentByExactName(panelName).locator('.u-over'),
+    panelStatus: (panelName: string, status: 'error' | 'warning') =>
+      this.builders.panelByExactName(panelName).getByTestId(`data-testid Panel status ${status}`),
     removeAdHocFilter: (key: string) =>
       this.grafanaIframe().getByRole('button', { name: `Remove filter with key ${key}` }),
     removeSelectedVariableValue: (variableName: DropdownName) =>
