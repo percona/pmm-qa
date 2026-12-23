@@ -337424,6 +337424,22 @@
         "duration_s": null
       }
     ],
-    "investigations": []
+    "investigations": [],
+    "claims": [
+      {
+        "by": "Investigator routine",
+        "at": "2026-12-23T03:22:35Z",
+        "suites": [
+          "CLI Integration"
+        ]
+      },
+      {
+        "by": "Investigator routine",
+        "at": "2026-12-23T03:22:35Z",
+        "suites": [
+          "Integrations"
+        ]
+      }
+    ]
   }
 ]
