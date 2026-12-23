@@ -4152,21 +4152,18 @@
       "duration_s": null
     }
   ],
-  "investigations": [],
-  "claims": [
+  "investigations": [
     {
-      "by": "Investigator routine",
-      "at": "2026-12-23T03:22:35Z",
       "suites": [
-        "CLI Integration"
-      ]
-    },
-    {
-      "by": "Investigator routine",
-      "at": "2026-12-23T03:22:35Z",
-      "suites": [
+        "CLI Integration",
         "Integrations"
-      ]
+      ],
+      "verdict": "product bug",
+      "summary": "PSMDB replica sets (6.0, 7.0, 8.0; 5 jobs): after the PBM logical restores in PMM-T2842/PMM-T2845 one member's mongodb_exporter stays logged out (getCmdLineOpts Unauthorized), so its restore series are missing and PMM-T2005, PMM-T2828 and PMM-T2832 fail on that member; tracked in PMM-16118, fix in the still-open percona/mongodb_exporter#1441.",
+      "link": "https://perconadev.atlassian.net/browse/PMM-16118",
+      "by": "Investigator routine",
+      "at": "2026-12-23T03:26:04Z"
     }
-  ]
+  ],
+  "claims": []
 }
